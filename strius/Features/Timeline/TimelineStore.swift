@@ -176,10 +176,10 @@ final class TimelineStore {
     var lastAttempt: TimelineAttemptRecord? { lastAttemptID.flatMap { machine.attempts[$0] } }
     var answeredToday: Int { machine.answeredToday }
 
-    /// 今日はここまでの画面の「直した 1 · 定着 1」(どちらも 0 なら出さない)。
+    /// 今日はここまでの画面の「× → ○ 1 · 定着 1」(どちらも 0 なら出さない)。
     var progressTodayLine: String? {
         let (fixed, mastered) = machine.progressToday
-        let parts = [fixed > 0 ? "直した \(fixed)" : nil, mastered > 0 ? "定着 \(mastered)" : nil].compactMap { $0 }
+        let parts = [fixed > 0 ? "× → ○ \(fixed)" : nil, mastered > 0 ? "定着 \(mastered)" : nil].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

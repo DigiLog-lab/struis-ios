@@ -283,11 +283,11 @@ struct TimelineResultView: View {
         let slips = entries.compactMap { $0["kind"]?.stringValue == "calculation" ? ($0["where"]?.stringValue ?? "") : nil }
         return !entries.isEmpty && slips.count == entries.count ? slips : nil
     }
-    /// 数値を変えた類題で直した、日を置いた不意打ちで解けた(結果の見出しの右に出す)。
+    /// 数値を変えた類題で ○(さっきの × が ○ になった)、日を置いた不意打ちで解けた(結果の見出しの右に出す)。
     private var progressChip: String? {
         guard correct else { return nil }
         if card.payload["surprise"]?.stringValue != nil { return "定着" }
-        return card.origin == "variant" ? "直した" : nil
+        return card.origin == "variant" ? "× → ○" : nil
     }
     private var title: String { correct ? "正解" : calculationSlips != nil ? "計算ミス" : partial ? "途中に誤り" : "誤答" }
 
