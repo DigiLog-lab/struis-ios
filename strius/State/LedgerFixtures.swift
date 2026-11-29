@@ -117,6 +117,9 @@ nonisolated enum LedgerFixtures {
         let at: String = LedgerClock.now()
         let variant: LedgerJSON = .object(["level": .number(2), "prompt": .string("次の関数の最小値を求めなさい。"), "math": .string("y = 2x^2 - 8x + 1 \\quad (0 \\le x \\le 3)"),
                                            "question": .string(""), "answer_key": .string("最小値 -7(x = 2)"), "answer_expr": .string("-7"), "checkpoints": .array([])])
+        // 数値を変えた類題は、やさしい版もあるカードにしか出ない(`TimelineRules.next` が `easier` を見て分岐する)。
+        let easier: LedgerJSON = .object(["level": .number(1), "prompt": .string("次の放物線の最小値を求めなさい。"), "math": .string("y = 2(x - 2)^2 - 5"),
+                                          "question": .string(""), "answer_key": .string("最小値 -5(x = 2) "), "answer_expr": .string("-5"), "checkpoints": .array([])])
         func card(_ id: String, math: String, answer: String, payload: [String: LedgerJSON], status: String, position: Int) -> TimelineCardRecord {
             TimelineCardRecord(id: id, batchId: nil, position: position, kind: "solve", level: 2, skills: ["quad.vertex_form"], typeName: "二次関数の最大最小",
                                prompt: "次の関数の最小値を求めなさい。", math: math, question: "", answerKey: answer, answerExpr: "", checkpoints: [], commonMistakes: [],
@@ -124,7 +127,7 @@ nonisolated enum LedgerFixtures {
                                status: status, createdAt: at, updatedAt: at)
         }
         timeline.put("fixture", card("pg-now", math: "y = 2x^2 - 8x + 3 \\quad (0 \\le x \\le 3)", answer: MockTurnRunner.timelineProgressFirstKey,
-                                     payload: ["variant": variant], status: "shown", position: 0))
+                                     payload: ["variant": variant, "easier": easier], status: "shown", position: 0))
         timeline.put("fixture", card("pg-surprise", math: "y = x^2 - 6x + 5", answer: "最小値 -4(x = 3)",
                                      payload: ["surprise": .string("quad.vertex_form")], status: "unused", position: 1))
         return timeline.events

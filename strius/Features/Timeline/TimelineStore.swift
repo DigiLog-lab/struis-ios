@@ -179,8 +179,8 @@ final class TimelineStore {
     /// 今日はここまでの画面の「直した 1 · 定着 1」(どちらも 0 なら出さない)。
     var progressTodayLine: String? {
         let (fixed, mastered) = machine.progressToday
-        guard fixed + mastered > 0 else { return nil }
-        return "直した \(fixed) · 定着 \(mastered)"
+        let parts = [fixed > 0 ? "直した \(fixed)" : nil, mastered > 0 ? "定着 \(mastered)" : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// 下の帯に出す次の 1 枚。答えた後は決めた 1 枚、答える前は手元の次のカード。
