@@ -276,7 +276,20 @@ struct TimelineResultView: View {
     /// 答えは合うが途中に誤り。
     private var partial: Bool { attempt.grade == "partial" }
     private var checkpoints: [LedgerJSON] { attempt.checkpointResults.arrayValue?.filter { $0["text"] != nil } ?? [] }
-    private var title: String { correct ? "正解" : partial ? "途中に誤り" : "誤答" }
+    /// 立式は合っていて、計算だけで外れた(採点の `errors` が計算の誤りだけ)。外れた計算の名前を返す。
+    private var calculationSlips: [String]? {
+        guard !correct else { return nil }
+        let entries = TimelineMachine.errorEntries(attempt)
+        let slips = entries.compactMap { $0["kind"]?.stringValue == "calculation" ? ($0["where"]?.stringValue ?? "") : nil }
+        return !entries.isEmpty && slips.count == entries.count ? slips : nil
+    }
+    /// 数値を変えた類題で直した、日を置いた不意打ちで解けた(結果の見出しの右に出す)。
+    private var progressChip: String? {
+        guard correct else { return nil }
+        if card.payload["surprise"]?.stringValue != nil { return "定着" }
+        return card.origin == "variant" ? "直した" : nil
+    }
+    private var title: String { correct ? "正解" : calculationSlips != nil ? "計算ミス" : partial ? "途中に誤り" : "誤答" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -294,9 +307,27 @@ struct TimelineResultView: View {
                     .padding(.leading, 2)
                 Text(title).font(Typography.sans(size: 24, weight: .bold))
                 Text("\(Int(attempt.seconds.rounded()))秒").font(Typography.sans(size: 15, weight: .medium)).foregroundStyle(Theme.secondaryText)
+                if let progressChip {
+                    Spacer(minLength: 8)
+                    TimelineChip(text: progressChip, tinted: true)
+                }
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(correct ? "timeline-result-correct" : partial ? "timeline-result-partial" : "timeline-result-wrong")
+            if let slips = calculationSlips {
+                // 立式は ○、外れた計算は ×(どこで外れたかを1行で)。
+                HStack(spacing: 16) {
+                    HStack(spacing: 6) { TimelineMark(correct: true, size: 13); Text("立式") }
+                    ForEach(Array(slips.enumerated()), id: \.offset) { _, slip in
+                        HStack(spacing: 6) { TimelineMark(correct: false, size: 13); Text(slip.isEmpty ? "計算" : slip) }
+                    }
+                }
+                .font(Typography.sans(size: 14, weight: .medium))
+                .foregroundStyle(Theme.primaryText)
+                .padding(.top, -6)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("timeline-calculation-slip")
+            }
             if partial {
                 Text("答えは合っていますが、途中に誤りがあります。")
                     .font(Typography.sans(size: 14, weight: .medium)).foregroundStyle(Theme.secondaryText)

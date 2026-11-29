@@ -73,6 +73,9 @@ nonisolated enum LedgerFixtures {
             if arguments.contains("-timeline-order-demo") {
                 timelineEvents += try seedOrderDemo(db)
             }
+            if arguments.contains("-timeline-progress-demo") {
+                timelineEvents += try seedProgressDemo(db)
+            }
             if arguments.contains("-timeline-panel-demo") {
                 timelineEvents += try seedPanelDemo(db, solveFirst: arguments.contains("-timeline-panel-solve"))
             }
@@ -104,6 +107,26 @@ nonisolated enum LedgerFixtures {
                 feedback: "", createdAt: at, gradedAt: at))
         }
         timeline.put("fixture", card("demo-c1", prompt: "次の2次関数の頂点を求めなさい。", math: "y = x^2 - 6x + 5", answer: "(3, -4)", skills: [], status: "shown", position: 3))
+        return timeline.events
+    }
+
+    /// 進みの見せ方(計算ミス・直した・定着)の確かめ用: 今の1枚(数値を変えた類題つき)と、次の不意打ちの1枚。
+    /// 採点はモック(`STRUIS_MOCK_TIMELINE_PROGRESS=1` で今の1枚だけ誤答)。
+    private static func seedProgressDemo(_ db: Database) throws -> [LedgerEvent] {
+        var timeline = try TimelineMachine(loading: db)
+        let at: String = LedgerClock.now()
+        let variant: LedgerJSON = .object(["level": .number(2), "prompt": .string("次の関数の最小値を求めなさい。"), "math": .string("y = 2x^2 - 8x + 1 \\quad (0 \\le x \\le 3)"),
+                                           "question": .string(""), "answer_key": .string("最小値 -7(x = 2)"), "answer_expr": .string("-7"), "checkpoints": .array([])])
+        func card(_ id: String, math: String, answer: String, payload: [String: LedgerJSON], status: String, position: Int) -> TimelineCardRecord {
+            TimelineCardRecord(id: id, batchId: nil, position: position, kind: "solve", level: 2, skills: ["quad.vertex_form"], typeName: "二次関数の最大最小",
+                               prompt: "次の関数の最小値を求めなさい。", math: math, question: "", answerKey: answer, answerExpr: "", checkpoints: [], commonMistakes: [],
+                               estimatedSeconds: 60, chain: nil, easierOf: nil, subunitId: nil, unitId: nil, payload: .object(payload), origin: "batch",
+                               status: status, createdAt: at, updatedAt: at)
+        }
+        timeline.put("fixture", card("pg-now", math: "y = 2x^2 - 8x + 3 \\quad (0 \\le x \\le 3)", answer: MockTurnRunner.timelineProgressFirstKey,
+                                     payload: ["variant": variant], status: "shown", position: 0))
+        timeline.put("fixture", card("pg-surprise", math: "y = x^2 - 6x + 5", answer: "最小値 -4(x = 3)",
+                                     payload: ["surprise": .string("quad.vertex_form")], status: "unused", position: 1))
         return timeline.events
     }
 

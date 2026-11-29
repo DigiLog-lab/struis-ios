@@ -319,6 +319,55 @@ final class TimelineUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["timeline-dip"].firstMatch.exists, "2回続けて飛ばしたら2択カードが出た")
     }
 
+    /// 進みの見せ方の画面(スクショだけ。持ち主に前後で見せる): 計算だけの誤答 → 数値を変えた類題で直す → 不意打ちで解ける → 今日はここまで。
+    /// `STRUIS_SHOTS_DIR`(`TEST_RUNNER_` を付けて渡す)があれば、そこに PNG を書く。
+    @MainActor
+    func testProgressShots() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["-skip-onboarding", "-timeline-progress-demo"]
+        app.launchEnvironment["STRUIS_MOCK_TIMELINE_PROGRESS"] = "1"
+        app.launchEnvironment["STRUIS_MOCK_TIMELINE_CALC_SLIP"] = "平方完成の計算"
+        app.launchEnvironment["STRUIS_MOCK_TIMELINE_LEARNER_ANSWER"] = "最小値 -3(x = 2)"
+        app.launchEnvironment["STRUIS_DEVICE_TURNS"] = "mock"
+        app.launchEnvironment["STRUIS_DEVICE_RUNTIME"] = "0"
+        app.launchEnvironment["STRUIS_TEST_CAMERA_IMAGE"] = UITestSupport.paperImagePath
+        app.launchEnvironment["STRUIS_TEST_CAPTURE_FINISH_SECONDS"] = UITestSupport.captureFinishSecondsWithoutRace
+        app.launch()
+        waitForProblem(app)
+        let directory = ProcessInfo.processInfo.environment["STRUIS_SHOTS_DIR"].map { URL(fileURLWithPath: $0) }
+        if let directory { try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+        func shot(_ name: String) {
+            Thread.sleep(forTimeInterval: 1.5)
+            let screenshot = XCUIScreen.main.screenshot()
+            if let directory { try? screenshot.pngRepresentation.write(to: directory.appendingPathComponent("\(name).png")) }
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        func answer(_ name: String) {
+            XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 15), "撮るが出ない")
+            app.buttons["timeline-capture"].drag(by: Self.toCamera)
+            let shutter = app.buttons["chat-camera-shutter"]
+            XCTAssertTrue(shutter.appears(timeout: 10))
+            shutter.tap()
+            let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'timeline-result-'")).firstMatch
+            XCTAssertTrue(result.appears(timeout: 30), "採点の結果が出ない")
+            shot(name)
+        }
+        answer("1-calculation-slip")
+        app.buttons["timeline-next"].tap()
+        answer("2-fixed-with-variant")
+        app.buttons["timeline-next"].tap()
+        answer("3-surprise")
+        app.buttons["timeline-today-count"].tap()
+        XCTAssertTrue(app.buttons["timeline-stop-today"].appears(timeout: 5))
+        app.buttons["timeline-stop-today"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["timeline-finished"].firstMatch.appears(timeout: 5))
+        shot("4-today")
+    }
+
     /// やめようとしたときのシート: 今日の問題数と時間、「あと 1 つ」と「今日はここまで」。
     @MainActor
     func testStopSheetOffersOneMoreOrStop() throws {

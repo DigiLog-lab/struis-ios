@@ -90,6 +90,13 @@ nonisolated struct TimelineMachine {
         return attempts.values.filter { TimelineRules.day($0.createdAt, calendar: calendar) == today && $0.verdict != "skipped" }.count
     }
 
+    /// 今日、数値を変えた類題で直した数(×の直後の類題で ○)と、日を置いた不意打ちで解けた数。
+    var progressToday: (fixed: Int, mastered: Int) {
+        let today = today
+        let correct = attempts.values.filter { TimelineRules.day($0.createdAt, calendar: calendar) == today && $0.verdict == "correct" }.compactMap { cards[$0.cardId] }
+        return (correct.filter { $0.origin == "variant" }.count, correct.filter { $0.payload["surprise"]?.stringValue != nil }.count)
+    }
+
     /// 今日の最初の解答の時刻(「時計 14分」)。
     var firstAnswerToday: Date? {
         let today = today

@@ -620,6 +620,10 @@ struct LearningTimelineView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("今日はここまで").font(Typography.sans(size: 26, weight: .bold))
                 Text("✓ \(store.answeredToday) 問").font(Typography.sans(size: 17, weight: .medium)).foregroundStyle(Theme.secondaryText)
+                if let progress = store.progressTodayLine {
+                    Text(progress).font(Typography.sans(size: 17, weight: .medium)).foregroundStyle(Theme.secondaryText).monospacedDigit()
+                        .accessibilityIdentifier("timeline-progress-today")
+                }
                 Button("続ける") { store.resumeAfterFinish() }.buttonStyle(.bordered).accessibilityIdentifier("timeline-resume")
             }
             .accessibilityElement(children: .contain)

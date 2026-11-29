@@ -176,6 +176,13 @@ final class TimelineStore {
     var lastAttempt: TimelineAttemptRecord? { lastAttemptID.flatMap { machine.attempts[$0] } }
     var answeredToday: Int { machine.answeredToday }
 
+    /// 今日はここまでの画面の「直した 1 · 定着 1」(どちらも 0 なら出さない)。
+    var progressTodayLine: String? {
+        let (fixed, mastered) = machine.progressToday
+        guard fixed + mastered > 0 else { return nil }
+        return "直した \(fixed) · 定着 \(mastered)"
+    }
+
     /// 下の帯に出す次の 1 枚。答えた後は決めた 1 枚、答える前は手元の次のカード。
     var upcoming: TimelineCardRecord? {
         if case .rapid(let index) = phase { return rapidIDs.dropFirst(index + 1).first.flatMap { machine.cards[$0] } }

@@ -549,10 +549,14 @@ actor MockTurnRunner: TurnRunning {
     }
 
     nonisolated static func timelineGrading(_ request: JSONObject, redPen: Bool = false) -> JSONObject {
-        let wrong = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_WRONG"] == "1"
-        // 結果の列が画面に入りきらない長さの講評(`STRUIS_MOCK_TIMELINE_LONG_COMMENT=1`。結果の列のスクロールを確かめる)。
-        let longComment = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_LONG_COMMENT"] == "1"
+        let environment = ProcessInfo.processInfo.environment
         let key = request["answer_key"] as? String ?? ""
+        // 進みの見せ方の確かめ用(`STRUIS_MOCK_TIMELINE_PROGRESS=1`、`-timeline-progress-demo`): 今の1枚だけ誤答にする。
+        let wrong = environment["STRUIS_MOCK_TIMELINE_PROGRESS"] == "1" ? key == timelineProgressFirstKey : environment["STRUIS_MOCK_TIMELINE_WRONG"] == "1"
+        // 立式は合っていて計算だけ外れた(`STRUIS_MOCK_TIMELINE_CALC_SLIP` に外れた計算の名前)。
+        let slip = wrong ? environment["STRUIS_MOCK_TIMELINE_CALC_SLIP"].flatMap { $0.isEmpty ? nil : $0 } : nil
+        // 結果の列が画面に入りきらない長さの講評(`STRUIS_MOCK_TIMELINE_LONG_COMMENT=1`。結果の列のスクロールを確かめる)。
+        let longComment = environment["STRUIS_MOCK_TIMELINE_LONG_COMMENT"] == "1"
         let comment: String = !wrong ? "" : longComment
             ? Array(repeating: "a ≥ 2 の場合が抜けています。軸 x = a が範囲の右にある時は、x = 2 で最小になります。", count: 12).joined(separator: "\n")
             : "a ≥ 2 の場合が抜けています。"
@@ -565,8 +569,12 @@ actor MockTurnRunner: TurnRunning {
             "comment": comment, "key_suspect": false,
             // 書く面の答案(採点の指示に赤ペンの節が付く)の誤答だけ、赤ペンを 1 か所返す。
             "marks": wrong && redPen ? timelineRedPen() : [],
+            "errors": slip.map { [["kind": "calculation", "where": $0, "wrote": "-3", "correct": "-5", "detail": ""]] } ?? [],
         ]
     }
+
+    /// 進みの見せ方の確かめ用の今の1枚の答え(これだけ誤答にする)。
+    nonisolated static let timelineProgressFirstKey = "最小値 -5(x = 2)"
 
 }
 
