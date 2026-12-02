@@ -561,7 +561,8 @@ actor MockTurnRunner: TurnRunning {
             // 誤答の「あなたの答え」の文は、`STRUIS_MOCK_TIMELINE_LEARNER_ANSWER` で差し替えられる(答えの欄の書き方を画面で確かめる時)。
             "learner_answer": request["target_vertex"] != nil ? "2(x-2)^2-5"
                 : (wrong ? (ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_LEARNER_ANSWER"] ?? "-3") : key),
-            "skill_ids": [], "transcript": wrong ? "y = 2(x-2)^2 - 5\n最小値 -3" : key, "notes": wrong ? "a ≥ 2 の場合を書いていません。" : "",
+            // 採点がスキルを 1 つ挙げた時の画面を確かめる時は、`STRUIS_MOCK_TIMELINE_GRADED_SKILL` でその点の ID を渡す(無ければ挙げない)。
+            "skill_ids": ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_GRADED_SKILL"].map { [$0] } ?? [String](), "transcript": wrong ? "y = 2(x-2)^2 - 5\n最小値 -3" : key, "notes": wrong ? "a ≥ 2 の場合を書いていません。" : "",
             "comment": comment, "key_suspect": false,
             // 書く面の答案(採点の指示に赤ペンの節が付く)の誤答だけ、赤ペンを 1 か所返す。
             "marks": wrong && redPen ? timelineRedPen() : [],

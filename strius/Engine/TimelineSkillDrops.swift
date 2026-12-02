@@ -68,7 +68,9 @@ nonisolated struct TimelineSkillDropGraph: Equatable, Sendable {
         for end in marks.indices {
             best = max(best, marks[...end].suffix(TimelineRules.clearWindow).filter { $0 }.count)
         }
-        return min(0.9, max(0.14, Double(best) / Double(TimelineRules.clearNeeded) * 0.9))
+        // ○ がまだ無い(× だけ)時は、底が濡れる程度にする(始めたことだけが分かる)。
+        guard best > 0 else { return 0.06 }
+        return min(0.9, Double(best) / Double(TimelineRules.clearNeeded) * 0.9)
     }
 }
 

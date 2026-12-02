@@ -24,6 +24,8 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         app.launchArguments = ["-skip-onboarding"] + arguments
         if wrong { app.launchEnvironment["STRUIS_MOCK_TIMELINE_WRONG"] = "1" }
         app.launchEnvironment["STRUIS_DEVICE_TURNS"] = "mock"
+        // 採点が「平方完成」を 1 つ挙げた、という応答にする(挙げないと、スキルの ○× が付かず、粒が動かない)。
+        app.launchEnvironment["STRUIS_MOCK_TIMELINE_GRADED_SKILL"] = "quad.vertex_form"
         app.launchEnvironment["STRUIS_DEVICE_RUNTIME"] = "0"
         app.launchEnvironment["STRUIS_TEST_CAMERA_IMAGE"] = UITestSupport.paperImagePath
         app.launchEnvironment["STRUIS_TEST_CAPTURE_FINISH_SECONDS"] = UITestSupport.captureFinishSecondsWithoutRace
@@ -66,7 +68,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         let directory: URL = try outputDirectory()
         continueAfterFailure = true
         let cases: [(name: String, arguments: [String], wrong: Bool, count: Int)] = [
-            ("real-correct", [], false, 2), ("real-wrong", [], true, 2), ("demo", ["-skill-drops-demo"], false, 1),
+            ("real-correct", [], false, 3), ("real-wrong", [], true, 2), ("demo", ["-skill-drops-demo"], false, 1),
         ]
         for item in cases {
             let app: XCUIApplication = answerFirstProblem(arguments: item.arguments, wrong: item.wrong, count: item.count)
