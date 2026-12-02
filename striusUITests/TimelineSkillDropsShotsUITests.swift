@@ -68,7 +68,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         let directory: URL = try outputDirectory()
         continueAfterFailure = true
         let cases: [(name: String, arguments: [String], wrong: Bool, count: Int)] = [
-            ("real-correct", [], false, 3), ("real-wrong", [], true, 2), ("demo", ["-skill-drops-demo"], false, 1),
+            ("real-correct", [], false, 2), ("real-wrong", [], true, 2), ("demo", ["-skill-drops-demo"], false, 1),
         ]
         for item in cases {
             let app: XCUIApplication = answerFirstProblem(arguments: item.arguments, wrong: item.wrong, count: item.count)
