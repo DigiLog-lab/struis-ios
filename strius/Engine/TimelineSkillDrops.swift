@@ -177,23 +177,28 @@ extension TimelineRules {
 extension TimelineMachine {
     /// そのカードの「区切りまでの問題数」。区切りは、カードのスキルが「先へ進んでよい」(直近5問中4問 ○)になる所。
     /// 点は 5 つ(判定の窓の大きさ)で、区切りの時に窓に残る答案(○ か ×)と、最短であと解く分(空)を左から並べる。
-    /// カードのスキルが 2 つ以上ある時は、区切りが一番遠いスキルで数える。カードのスキルが知識グラフに無ければ nil。
+    /// カードのスキルが 2 つ以上ある時は、いちばん最近 ○× が付いたスキルで数える(採点は ○× を 1 つのスキルに付けるので、
+    /// 解いた直後に点が動くのはそのスキル)。どれにもまだ ○× が無ければ、区切りが一番遠いスキルで数える。
+    /// カードのスキルが知識グラフに無ければ nil。
     func goalDots(for card: TimelineCardRecord) -> [TimelineGoalDot]? {
         let focus: [TimelineSkillRecord] = card.skills.compactMap { skills[$0] }.filter(\.isActive)
         guard !focus.isEmpty else { return nil }
-        let marks: [String: [Bool]] = countedMarks.mapValues { $0.map(\.correct) }
-        var farthest: (remaining: Int, marks: [Bool]) = (remaining: -1, marks: [])
-        for skill in focus {
-            let list: [Bool] = marks[skill.id] ?? []
+        let counted: [String: [CountedMark]] = countedMarks
+        func remaining(_ skill: TimelineSkillRecord) -> Int {
+            let list: [Bool] = (counted[skill.id] ?? []).map(\.correct)
             // 定着した点と、答案の無い「できると推定」の点は、もう区切りを越えている。
             let passed: Bool = skill.status == "mastered" || (skill.status == "assumed" && list.isEmpty)
-            let remaining: Int = passed ? 0 : TimelineRules.remainingToClear(list)
-            if remaining > farthest.remaining { farthest = (remaining: remaining, marks: list) }
+            return passed ? 0 : TimelineRules.remainingToClear(list)
         }
-        let done: Int = TimelineRules.clearWindow - farthest.remaining
-        let kept: [Bool] = Array(farthest.marks.suffix(done))
+        let latest: TimelineSkillRecord? = focus
+            .compactMap { skill in (counted[skill.id]?.last?.at).map { (skill: skill, at: $0) } }
+            .max { $0.at < $1.at }?.skill
+        guard let chosen: TimelineSkillRecord = latest ?? focus.max(by: { remaining($0) < remaining($1) }) else { return nil }
+        let left: Int = remaining(chosen)
+        let done: Int = TimelineRules.clearWindow - left
+        let kept: [Bool] = Array((counted[chosen.id] ?? []).map(\.correct).suffix(done))
         let padding: [TimelineGoalDot] = Array(repeating: TimelineGoalDot.correct, count: max(0, done - kept.count))
         let solved: [TimelineGoalDot] = kept.map { $0 ? TimelineGoalDot.correct : TimelineGoalDot.wrong }
-        return padding + solved + Array(repeating: TimelineGoalDot.empty, count: farthest.remaining)
+        return padding + solved + Array(repeating: TimelineGoalDot.empty, count: left)
     }
 }
