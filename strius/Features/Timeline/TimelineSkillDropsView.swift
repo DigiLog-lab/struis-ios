@@ -369,6 +369,10 @@ struct TimelineSkillDropsView: View {
                 .foregroundStyle(drop.isFocus ? Theme.primaryText : Theme.secondaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
+                // 名前の下を通る線とくびれは、名前の地で隠す(銅色のくびれの上では、名前が読めなかった)。
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(Theme.ground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .frame(width: labelWidth, height: labelHeight, alignment: .top)
                 .position(x: point.x, y: point.y + treeSize / 2 + labelGap + labelHeight / 2)
                 .allowsHitTesting(false)
