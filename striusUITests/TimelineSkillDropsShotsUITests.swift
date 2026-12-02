@@ -89,6 +89,21 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         }
     }
 
+    /// 開く・畳む動きを 4 秒かけて動かす(`-skill-drops-slow`。録画して、列からグラフへ動く途中の形を確かめる用)。
+    @MainActor
+    func testOpeningSlowly() throws {
+        _ = try outputDirectory()
+        continueAfterFailure = true
+        let app: XCUIApplication = answerFirstProblem(arguments: ["-skill-drops-demo", "-skill-drops-slow"], wrong: false)
+        bringDropsIntoView(app)
+        let card: XCUIElement = app.descendants(matching: .any)["timeline-skill-drops"].firstMatch
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 22)).tap()
+        sleep(6)
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 22)).tap()
+        sleep(6)
+        app.terminate()
+    }
+
     /// 列を押して開き、粒を指で引っぱり、押して畳む(録画して動きを見る用)。練習中の粒を定着した塊に近づけ、次に、定着した粒を塊から引き離す。
     @MainActor
     func testPullingDrops() throws {

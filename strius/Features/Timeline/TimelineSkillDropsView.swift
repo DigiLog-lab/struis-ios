@@ -39,11 +39,19 @@ struct TimelineSkillDropsCard: View {
         .background(Theme.accentColor.opacity(0.10), in: shape)
         .contentShape(shape)
         .onTapGesture {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { isExpanded.toggle() }
+            withAnimation(Self.toggleAnimation) { isExpanded.toggle() }
         }
         .timelineInkPassThrough()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-skill-drops")
+    }
+
+    /// 開く・畳む動き。DEBUG の `-skill-drops-slow` では 4 秒かけて動かす(途中の形を録画で確かめる用)。
+    private static var toggleAnimation: Animation {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-skill-drops-slow") { return Animation.linear(duration: 4) }
+        #endif
+        return Animation.spring(response: 0.5, dampingFraction: 0.8)
     }
 
     private static func line(_ caption: TimelineSkillDropGraph.Caption) -> AttributedString {
