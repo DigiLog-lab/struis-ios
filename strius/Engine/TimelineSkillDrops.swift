@@ -177,10 +177,13 @@ extension TimelineRules {
 extension TimelineMachine {
     /// そのカードの「区切りまでの問題数」。区切りは、カードのスキルが「先へ進んでよい」(直近5問中4問 ○)になる所。
     /// 点は 5 つ(判定の窓の大きさ)で、区切りの時に窓に残る答案(○ か ×)と、最短であと解く分(空)を左から並べる。
-    /// カードのスキルが 2 つ以上ある時は、いちばん最近 ○× が付いたスキルで数える(採点は ○× を 1 つのスキルに付けるので、
-    /// 解いた直後に点が動くのはそのスキル)。どれにもまだ ○× が無ければ、区切りが一番遠いスキルで数える。
+    /// カードのスキルが 2 つ以上ある時に、どのスキルで数えるか:
+    ///   - 答えた直後(`attemptID` がその答案): その答案で ○× が付いたスキル(解いた直後に点が動くのはそのスキル。区切りに
+    ///     届いた時は、点が全部埋まる)。
+    ///   - 解いている間: まだ区切りに届いていないスキルのうち、いちばん最近 ○× が付いたもの。どれにもまだ ○× が無ければ、
+    ///     区切りが一番遠いもの。全部届いていれば、点は全部埋まる。
     /// カードのスキルが知識グラフに無ければ nil。
-    func goalDots(for card: TimelineCardRecord) -> [TimelineGoalDot]? {
+    func goalDots(for card: TimelineCardRecord, answeredBy attemptID: String? = nil) -> [TimelineGoalDot]? {
         let focus: [TimelineSkillRecord] = card.skills.compactMap { skills[$0] }.filter(\.isActive)
         guard !focus.isEmpty else { return nil }
         let counted: [String: [CountedMark]] = countedMarks
@@ -190,10 +193,14 @@ extension TimelineMachine {
             let passed: Bool = skill.status == "mastered" || (skill.status == "assumed" && list.isEmpty)
             return passed ? 0 : TimelineRules.remainingToClear(list)
         }
-        let latest: TimelineSkillRecord? = focus
-            .compactMap { skill in (counted[skill.id]?.last?.at).map { (skill: skill, at: $0) } }
-            .max { $0.at < $1.at }?.skill
-        guard let chosen: TimelineSkillRecord = latest ?? focus.max(by: { remaining($0) < remaining($1) }) else { return nil }
+        func latest(_ candidates: [TimelineSkillRecord]) -> TimelineSkillRecord? {
+            candidates
+                .compactMap { skill in (counted[skill.id]?.last?.at).map { (skill: skill, at: $0) } }
+                .max { $0.at < $1.at }?.skill
+        }
+        let marked: TimelineSkillRecord? = attemptID.flatMap { id in focus.first { counted[$0.id]?.last?.attemptID == id } }
+        let ahead: [TimelineSkillRecord] = focus.filter { remaining($0) > 0 }
+        guard let chosen: TimelineSkillRecord = marked ?? latest(ahead) ?? ahead.max(by: { remaining($0) < remaining($1) }) ?? focus.first else { return nil }
         let left: Int = remaining(chosen)
         let done: Int = TimelineRules.clearWindow - left
         let kept: [Bool] = Array((counted[chosen.id] ?? []).map(\.correct).suffix(done))

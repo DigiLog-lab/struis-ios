@@ -513,7 +513,8 @@ struct LearningTimelineView: View {
     }
 
     private func goalDotValues(_ card: TimelineCardRecord) -> [TimelineGoalDot]? {
-        guard let dots: [TimelineGoalDot] = store.machine.goalDots(for: card) else { return nil }
+        // 答えた直後は、その答案で ○× が付いたスキルの点を出す(区切りに届いた時に、点が全部埋まって見える)。
+        guard let dots: [TimelineGoalDot] = store.machine.goalDots(for: card, answeredBy: isResult ? store.lastAttempt?.id : nil) else { return nil }
         #if DEBUG
         if TimelineSkillDropsDemo.isEnabled { return TimelineSkillDropsDemo.goalDots }
         #endif
