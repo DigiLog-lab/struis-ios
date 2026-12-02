@@ -303,6 +303,7 @@
 		E8D804369E0D11DD721A81EC /* ChatGPTAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = E812BBF9B4A870DF6114AEAA /* ChatGPTAccount.swift */; };
 		E80345A365DA38D8BF690F82 /* ChatGPTSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = E817F33FEAFDA44594850C68 /* ChatGPTSignIn.swift */; };
 		E843F116962D38040F28E540 /* ResponsesTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8D08A4B4FFE1144DF084558 /* ResponsesTranslation.swift */; };
+		E8C0285B7E7CC04DE7028BA9 /* ProgressLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80D8B2DB6EBBC00722D149D /* ProgressLabView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -635,6 +636,7 @@
 		E812BBF9B4A870DF6114AEAA /* ChatGPTAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTAccount.swift; sourceTree = "<group>"; };
 		E817F33FEAFDA44594850C68 /* ChatGPTSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTSignIn.swift; sourceTree = "<group>"; };
 		E8D08A4B4FFE1144DF084558 /* ResponsesTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponsesTranslation.swift; sourceTree = "<group>"; };
+		E80D8B2DB6EBBC00722D149D /* ProgressLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressLabView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -1196,6 +1198,7 @@
 			children = (
 				E8FD469FF1F5DA79433642A1 /* TimelineFigureView.swift */,
 				E8698DE2583FF53B576AE056 /* TimelineProblemPanel.swift */,
+				E80D8B2DB6EBBC00722D149D /* ProgressLabView.swift */,
 			);
 			path = Timeline;
 			sourceTree = "<group>";
@@ -1905,6 +1908,7 @@
 				E8D804369E0D11DD721A81EC /* ChatGPTAccount.swift in Sources */,
 				E80345A365DA38D8BF690F82 /* ChatGPTSignIn.swift in Sources */,
 				E843F116962D38040F28E540 /* ResponsesTranslation.swift in Sources */,
+				E8C0285B7E7CC04DE7028BA9 /* ProgressLabView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
