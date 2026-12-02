@@ -363,16 +363,20 @@ struct TimelineResultView: View {
             if let text = store.revealText { reveal(text) }
             // 知識グラフの粒(検討中の見せ方。2026-12-02)。正解でも誤答でも出す。
             if let graph: TimelineSkillDropGraph = skillDrops {
-                TimelineSkillDropsCard(graph: graph, unitTitle: store.unitProgress(for: card)?.title)
-                    // 次のカードでは、畳んだ列から始める。
+                TimelineSkillDropsCard(graph: graph, unitTitle: store.unitProgress(for: card)?.title) { skillTree ?? graph }
                     .id(card.id)
             }
         }
     }
 
     /// 今のカードのスキルと、その前後 1 段の粒。カードのスキルが知識グラフに無ければ nil。
-    private var skillDrops: TimelineSkillDropGraph? {
-        guard let graph: TimelineSkillDropGraph = store.machine.skillDropGraph(for: card) else { return nil }
+    private var skillDrops: TimelineSkillDropGraph? { skillDropGraph(wide: false) }
+
+    /// 今のカードのスキルと、前提の線でつながるスキル全体(知識グラフの画面)。
+    private var skillTree: TimelineSkillDropGraph? { skillDropGraph(wide: true) }
+
+    private func skillDropGraph(wide: Bool) -> TimelineSkillDropGraph? {
+        guard let graph: TimelineSkillDropGraph = store.machine.skillDropGraph(for: card, wide: wide) else { return nil }
         #if DEBUG
         if TimelineSkillDropsDemo.isEnabled { return TimelineSkillDropsDemo.apply(graph) }
         #endif

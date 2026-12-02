@@ -62,15 +62,16 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         }
     }
 
-    /// 粒のカードの見出しの所を押して、開く・畳む(開いている間の粒は押しても畳まないので、粒の無い所を押す)。
+    /// 粒の列を押して、知識グラフの画面を開く。
     @MainActor
-    private func toggle(_ app: XCUIApplication) {
-        let card: XCUIElement = app.descendants(matching: .any)["timeline-skill-drops"].firstMatch
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 22)).tap()
+    private func openTree(_ app: XCUIApplication) {
+        app.descendants(matching: .any)["timeline-skill-drops"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["timeline-skill-tree-close"].appears(timeout: 10), "知識グラフの画面が開かない")
+        // 開く動きが落ち着くまで待つ。
         sleep(2)
     }
 
-    /// 実際の状態(正解・誤答)と、全部の状態を並べた確かめ用の状態を、畳んだ列と開いたグラフの両方で撮る。
+    /// 実際の状態(正解・誤答)と、全部の状態を並べた確かめ用の状態を、解いた後のカードの列と知識グラフの画面の両方で撮る。
     @MainActor
     func testSkillDropsOnTheResult() throws {
         let directory: URL = try outputDirectory()
@@ -81,30 +82,14 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         for item in cases {
             let app: XCUIApplication = answerFirstProblem(arguments: item.arguments, wrong: item.wrong, count: item.count)
             bringDropsIntoView(app)
-            try shot(item.name + "-closed", into: directory)
-            toggle(app)
-            bringDropsIntoView(app)
-            try shot(item.name + "-open", into: directory)
+            try shot(item.name + "-row", into: directory)
+            openTree(app)
+            try shot(item.name + "-tree", into: directory)
             app.terminate()
         }
     }
 
-    /// 開く・畳む動きを 4 秒かけて動かす(`-skill-drops-slow`。録画して、列からグラフへ動く途中の形を確かめる用)。
-    @MainActor
-    func testOpeningSlowly() throws {
-        _ = try outputDirectory()
-        continueAfterFailure = true
-        let app: XCUIApplication = answerFirstProblem(arguments: ["-skill-drops-demo", "-skill-drops-slow"], wrong: false)
-        bringDropsIntoView(app)
-        let card: XCUIElement = app.descendants(matching: .any)["timeline-skill-drops"].firstMatch
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 22)).tap()
-        sleep(6)
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 22)).tap()
-        sleep(6)
-        app.terminate()
-    }
-
-    /// 列を押して開き、粒を指で引っぱり、押して畳む(録画して動きを見る用)。練習中の粒を定着した塊に近づけ、次に、定着した粒を塊から引き離す。
+    /// 列を押して知識グラフの画面を開き、粒を指で引っぱり、閉じる(録画して動きを見る用)。練習中の粒を定着した塊に近づけ、次に、定着した粒を塊から引き離す。
     @MainActor
     func testPullingDrops() throws {
         let directory: URL = try outputDirectory()
@@ -112,8 +97,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         let app: XCUIApplication = answerFirstProblem(arguments: ["-skill-drops-demo"], wrong: false)
         bringDropsIntoView(app)
         sleep(1)
-        toggle(app)
-        bringDropsIntoView(app)
+        openTree(app)
         func drop(_ id: String) -> XCUIElement { app.descendants(matching: .any)["timeline-skill-drop-" + id].firstMatch }
         let open: XCUIElement = drop("quad.axis_vs_range")
         let settled: XCUIElement = drop("quad.vertex_form")
@@ -122,16 +106,16 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         try shot("pull-0-before", into: directory)
         let middle: CGVector = CGVector(dx: 0.5, dy: 0.5)
         // 練習中の粒を、定着した粒のすぐ隣まで引いて止める。
-        open.coordinate(withNormalizedOffset: middle).press(forDuration: 0.3, thenDragTo: settled.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 1.35)),
+        open.coordinate(withNormalizedOffset: middle).press(forDuration: 0.3, thenDragTo: settled.coordinate(withNormalizedOffset: CGVector(dx: 1.3, dy: 0.5)),
                                                              withVelocity: 110, thenHoldForDuration: 1.6)
         sleep(2)
-        // 定着した粒を、つながった塊から下へ引き離して止める(くびれが細くなって切れる)。
+        // 定着した粒を、つながった塊から横へ引き離して止める(くびれが細くなって切れる)。
         let start: XCUICoordinate = root.coordinate(withNormalizedOffset: middle)
-        start.press(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: -4, dy: 150)), withVelocity: 70, thenHoldForDuration: 1.6)
+        start.press(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: -70, dy: -110)), withVelocity: 70, thenHoldForDuration: 1.6)
         sleep(2)
         try shot("pull-1-after", into: directory)
-        toggle(app)
-        sleep(1)
+        app.buttons["timeline-skill-tree-close"].tap()
+        sleep(2)
         app.terminate()
     }
 }

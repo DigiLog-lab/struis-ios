@@ -44,8 +44,10 @@ nonisolated struct TimelineSkillDropGraph: Equatable, Sendable {
         let tail: String
     }
 
-    /// 一度に出す粒の数の上限(これより多いと、粒の名前が読めなくなる)。
+    /// 解いた後のカードの列に出す粒の数の上限。
     static let limit: Int = 9
+    /// 知識グラフの画面に出す粒の数の上限。
+    static let wideLimit: Int = 40
 
     var layerCount: Int { (drops.map(\.layer).max() ?? 0) + 1 }
     var rowCount: Int { Dictionary(grouping: drops, by: \.layer).values.map(\.count).max() ?? 1 }
@@ -76,7 +78,9 @@ nonisolated struct TimelineSkillDropGraph: Equatable, Sendable {
 
 extension TimelineMachine {
     /// そのカードの粒のグラフ。カードのスキルが知識グラフに無ければ nil。
-    func skillDropGraph(for card: TimelineCardRecord) -> TimelineSkillDropGraph? {
+    /// `wide` が偽なら、カードのスキルと前後 1 段(解いた後のカードの列)。真なら、カードのスキルと前提の線でつながるスキル全体
+    /// (知識グラフの画面。近い順に上限まで)。
+    func skillDropGraph(for card: TimelineCardRecord, wide: Bool = false) -> TimelineSkillDropGraph? {
         let active: [String: TimelineSkillRecord] = Dictionary(uniqueKeysWithValues: activeSkills.map { ($0.id, $0) })
         let focus: [String] = card.skills.filter { active[$0] != nil }
         guard !focus.isEmpty else { return nil }
@@ -87,16 +91,27 @@ extension TimelineMachine {
         func prerequisites(_ id: String) -> [String] { allLinks.filter { $0.to == id }.map(\.from) }
         func dependents(_ id: String) -> [String] { allLinks.filter { $0.from == id }.map(\.to) }
 
-        // 今のカードのスキル → それを使う先 → その前提 → 先の前提、の順に、上限まで入れる。
+        let limit: Int = wide ? TimelineSkillDropGraph.wideLimit : TimelineSkillDropGraph.limit
         var chosen: [String] = []
         func add(_ ids: [String]) {
-            for id in ids where !chosen.contains(id) && chosen.count < TimelineSkillDropGraph.limit { chosen.append(id) }
+            for id in ids where !chosen.contains(id) && chosen.count < limit { chosen.append(id) }
         }
-        let next: [String] = focus.flatMap(dependents)
         add(focus)
-        add(next)
-        add(focus.flatMap(prerequisites))
-        add(next.flatMap(prerequisites))
+        if wide {
+            // 今のカードのスキルから、前提の線を両方向へ 1 段ずつ広げる(近い順に、上限まで)。
+            var frontier: [String] = focus
+            while !frontier.isEmpty, chosen.count < limit {
+                let before: Int = chosen.count
+                add(frontier.flatMap { dependents($0) + prerequisites($0) })
+                frontier = Array(chosen[before...])
+            }
+        } else {
+            // 今のカードのスキル → それを使う先 → その前提 → 先の前提、の順に、上限まで入れる。
+            let next: [String] = focus.flatMap(dependents)
+            add(next)
+            add(focus.flatMap(prerequisites))
+            add(next.flatMap(prerequisites))
+        }
         let links: [TimelineSkillDropLink] = allLinks.filter { chosen.contains($0.from) && chosen.contains($0.to) }
 
         // 段: 切り出した中で、前提をたどった一番長い道の長さ。
