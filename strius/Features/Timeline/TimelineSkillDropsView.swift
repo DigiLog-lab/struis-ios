@@ -187,8 +187,8 @@ struct TimelineSkillDropsView: View {
     // 知識グラフ。
     private let treeSize: CGFloat = 50
     private let labelWidth: CGFloat = 92
-    private let labelHeight: CGFloat = 30
-    private let labelGap: CGFloat = 6
+    private let labelHeight: CGFloat = 36
+    private let labelGap: CGFloat = 5
     private let layerGap: CGFloat = 26
     private let columnPitch: CGFloat = 100
     /// 輪は粒の外側に、この分だけ離して描く。
@@ -369,6 +369,9 @@ struct TimelineSkillDropsView: View {
                 .foregroundStyle(drop.isFocus ? Theme.primaryText : Theme.secondaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
+                // 2 行まで、要るだけの高さを取る(下の余白と地の分で 1 行に切られないように)。
+                .frame(maxWidth: labelWidth - 10)
+                .fixedSize(horizontal: false, vertical: true)
                 // 名前の下を通る線とくびれは、名前の地で隠す(銅色のくびれの上では、名前が読めなかった)。
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
