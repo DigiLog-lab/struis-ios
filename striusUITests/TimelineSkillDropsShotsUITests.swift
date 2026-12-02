@@ -1,6 +1,6 @@
 import XCTest
 
-/// 解いた後のカードの「知識グラフの粒」を、実際のタイムラインの画面で撮る(持ち主に見せる確かめ用。CI では流さない)。
+/// 上の帯の「区切りまでの問題数」の点と知識グラフの画面を、実際のタイムラインの画面で撮る(持ち主に見せる確かめ用。CI では流さない)。
 ///
 /// `STRUIS_SKILL_DROPS_SHOTS`(撮った画面を置く場所。`TEST_RUNNER_` を付けて渡す)が無ければ飛ばす。
 /// モデルの応答はモック(`STRUIS_DEVICE_TURNS=mock`)で、知識グラフも固定のもの(点 5 つ、前提の線 4 本)。
@@ -40,7 +40,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
             shutter.tap()
             XCTAssertTrue(result.appears(timeout: 40), "採点の結果が出ない")
         }
-        XCTAssertTrue(app.descendants(matching: .any)["timeline-skill-drops"].firstMatch.appears(timeout: 10), "粒のカードが出ない")
+        XCTAssertTrue(app.descendants(matching: .any)["timeline-goal-dots"].firstMatch.appears(timeout: 10), "区切りまでの点が出ない")
         // 結果が出る動きが落ち着くまで待つ。
         sleep(3)
         return app
@@ -51,27 +51,16 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent(name + ".png"))
     }
 
-    /// 粒のカードが画面の下に隠れている時は、結果を上へ送る(粒の上では引かない)。
-    @MainActor
-    private func bringDropsIntoView(_ app: XCUIApplication) {
-        let card: XCUIElement = app.descendants(matching: .any)["timeline-skill-drops"].firstMatch
-        for _ in 0..<3 where card.frame.maxY > app.frame.height - 170 {
-            let from: XCUICoordinate = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
-            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -220)), withVelocity: 500, thenHoldForDuration: 0.3)
-            sleep(1)
-        }
-    }
-
-    /// 粒の列を押して、知識グラフの画面を開く。
+    /// 上の帯の点の列を押して、知識グラフの画面を開く。
     @MainActor
     private func openTree(_ app: XCUIApplication) {
-        app.descendants(matching: .any)["timeline-skill-drops"].firstMatch.tap()
+        app.descendants(matching: .any)["timeline-goal-dots"].firstMatch.tap()
         XCTAssertTrue(app.buttons["timeline-skill-tree-close"].appears(timeout: 10), "知識グラフの画面が開かない")
         // 開く動きが落ち着くまで待つ。
         sleep(2)
     }
 
-    /// 実際の状態(正解・誤答)と、全部の状態を並べた確かめ用の状態を、解いた後のカードの列と知識グラフの画面の両方で撮る。
+    /// 実際の状態(正解・誤答)と、全部の状態を並べた確かめ用の状態を、結果の画面(上の帯の点)と知識グラフの画面の両方で撮る。
     @MainActor
     func testSkillDropsOnTheResult() throws {
         let directory: URL = try outputDirectory()
@@ -81,8 +70,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         ]
         for item in cases {
             let app: XCUIApplication = answerFirstProblem(arguments: item.arguments, wrong: item.wrong, count: item.count)
-            bringDropsIntoView(app)
-            try shot(item.name + "-row", into: directory)
+            try shot(item.name + "-result", into: directory)
             openTree(app)
             try shot(item.name + "-tree", into: directory)
             app.terminate()
@@ -95,7 +83,6 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         let directory: URL = try outputDirectory()
         continueAfterFailure = true
         let app: XCUIApplication = answerFirstProblem(arguments: ["-skill-drops-demo"], wrong: false)
-        bringDropsIntoView(app)
         sleep(1)
         openTree(app)
         func drop(_ id: String) -> XCUIElement { app.descendants(matching: .any)["timeline-skill-drop-" + id].firstMatch }

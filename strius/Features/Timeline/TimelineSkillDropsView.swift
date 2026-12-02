@@ -1,65 +1,55 @@
 import SwiftUI
 
-// 解いた後のカードに出す、知識グラフの粒(検討中の見せ方。2026-12-02)。
-// - タイムラインでは、小さい粒が横に 1 列に並ぶだけ(名前も線も出さない)。今解いた問題のスキルの粒だけ、一回り大きくして輪で囲む。
-// - 列を押すと、知識グラフの画面(`TimelineSkillTreeScreen`)が、列から広がる形で開く。上が前提、下がそれを使う先。
+// 「区切りまでの問題数」の点と、知識グラフの画面(検討中の見せ方。2026-12-02)。
+// - タイムラインの上の帯に、小さい点が並ぶ。区切り(今解いている問題のスキルが「先へ進んでよい」になる所)までの問題数を表す。
+//   解いた後のカードには何も足さない(粒のカードは目立ちすぎた)。
+// - 点の列を押すと、知識グラフの画面(`TimelineSkillTreeScreen`)が、点の列から広がる形で開く。上が前提、下がそれを使う先。
+//   今解いている問題のスキルの粒は、輪で囲む。
 // - 粒はスキル 1 つ。定着した粒は銅色の Liquid Glass で、前提でつながる定着した粒とは、ガラスのくびれでつながって 1 つの塊になる。
-//   練習中の粒は液体が溜まる(量は進み。必要な正解数は見せない)。確かめ待ちの粒は薄い銅色に点線。まだ答案が無い粒は薄い輪。
+//   練習中の粒は液体が溜まる(量は進み)。確かめ待ちの粒は薄い銅色に点線。まだ答案が無い粒は薄い輪。
 // - 知識グラフの画面では、粒を指で引っぱれる。離すとバネで戻る。1つの `GlassEffectContainer` に入れてあるので、引っぱって
 //   近づけた粒どうしは溶け合い、つながった塊を引き離すと、くびれが細くなって切れる。
 
-/// 解いた後のカード(今の `timeline-reveal` と同じ地と角丸)。粒の横 1 列。押すと知識グラフの画面が開く。
-struct TimelineSkillDropsCard: View {
-    /// 列に出す粒(今のカードのスキルと、その前後 1 段)。
-    let graph: TimelineSkillDropGraph
+/// 上の帯に出す「区切りまでの問題数」。小さい点の列。押すと、知識グラフの画面が点の列から広がって開く。
+struct TimelineGoalDotsButton: View {
+    let dots: [TimelineGoalDot]
     let unitTitle: String?
     /// 知識グラフの画面に出す粒(今のカードとつながるスキル全体)。開く時にだけ計算する。
-    let makeTree: () -> TimelineSkillDropGraph
+    let makeTree: () -> TimelineSkillDropGraph?
 
-    @State private var isTreePresented: Bool = false
+    @State private var tree: TimelineSkillDropGraph?
     @Namespace private var zoom: Namespace.ID
-    private static let zoomID: String = "timeline-skill-drops"
+    private static let zoomID: String = "timeline-goal-dots"
 
     var body: some View {
-        let shape: RoundedRectangle = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                if let title: String = unitTitle {
-                    Text(title).font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
+        HStack(spacing: 5) {
+            ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
+                switch dot {
+                case .correct: Circle().fill(Theme.accentColor)
+                case .wrong: Circle().strokeBorder(Theme.accentColor.opacity(0.7), lineWidth: 1.5)
+                case .empty: Circle().fill(Theme.primaryText.opacity(0.13))
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.tertiaryText)
             }
-            TimelineSkillDropsView(graph: graph, style: .row)
-            if let caption: TimelineSkillDropGraph.Caption = graph.caption {
-                Text(Self.line(caption)).fixedSize(horizontal: false, vertical: true)
-            }
+            .frame(width: 8, height: 8)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.accentColor.opacity(0.10), in: shape)
-        .contentShape(shape)
-        // 知識グラフの画面は、この列から広がって開き、閉じる時はこの列へ戻る。
+        .padding(.horizontal, 10)
+        .frame(height: 40)
+        .contentShape(Rectangle())
+        // 知識グラフの画面は、この点の列から広がって開き、閉じる時はここへ戻る。
         .matchedTransitionSource(id: Self.zoomID, in: zoom)
-        .onTapGesture { isTreePresented = true }
+        .onTapGesture { tree = makeTree() }
         .timelineInkPassThrough()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("timeline-skill-drops")
-        .fullScreenCover(isPresented: $isTreePresented) {
-            TimelineSkillTreeScreen(graph: makeTree(), unitTitle: unitTitle)
-                .navigationTransition(.zoom(sourceID: Self.zoomID, in: zoom))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("区切りまで あと \(dots.filter { $0 == .empty }.count) 問")
+        .accessibilityHint("スキルのつながりを開く")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("timeline-goal-dots")
+        .fullScreenCover(isPresented: Binding(get: { tree != nil }, set: { if !$0 { tree = nil } })) {
+            if let graph: TimelineSkillDropGraph = tree {
+                TimelineSkillTreeScreen(graph: graph, unitTitle: unitTitle)
+                    .navigationTransition(.zoom(sourceID: Self.zoomID, in: zoom))
+            }
         }
-    }
-
-    private static func line(_ caption: TimelineSkillDropGraph.Caption) -> AttributedString {
-        // スキルの名前の途中では改行しない(文字の間に WORD JOINER)。
-        var name: AttributedString = AttributedString(caption.name.map { String($0) }.joined(separator: "\u{2060}"))
-        name.font = Typography.sans(size: 15, weight: .bold)
-        name.foregroundColor = Theme.primaryText
-        var tail: AttributedString = AttributedString(caption.tail)
-        tail.font = Typography.sans(size: 15, weight: .medium)
-        tail.foregroundColor = Theme.secondaryText
-        return name + tail
     }
 }
 
@@ -287,7 +277,7 @@ struct TimelineSkillDropsView: View {
             let end: CGPoint = center(to)
             let stretch: CGFloat = Self.distance(start, end) / max(1, Self.distance(home(from), home(to)))
             // 切れた時もビューは残し、幅を 0 にする(ガラスのビューを足し引きすると、近くのガラスへ形が飛んで見える)。
-            let width: CGFloat = stretch < 1.9 ? max(5, 18 / max(1, stretch * stretch)) : 0
+            let width: CGFloat = stretch < 1.9 ? max(4, 13 / max(1, stretch * stretch)) : 0
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .glassEffect(.regular.tint(Theme.accentColor), in: TimelineDropNeck(from: start, to: end, width: width))
@@ -410,7 +400,7 @@ struct TimelineDropLine: Shape {
     }
 }
 
-/// 粒と粒をつなぐ帯(ガラスで描くくびれ)。
+/// 粒と粒をつなぐ、ガラスで描くくびれ。両端は `width` の太さで粒に付き、真ん中はその 4 割まで細くなる(液体の橋の形)。
 struct TimelineDropNeck: Shape {
     var from: CGPoint
     var to: CGPoint
@@ -428,12 +418,18 @@ struct TimelineDropNeck: Shape {
     func path(in rect: CGRect) -> Path {
         guard width > 0.01 else { return Path() }
         let length: CGFloat = max(1, hypot(to.x - from.x, to.y - from.y))
-        let normal: CGVector = CGVector(dx: -(to.y - from.y) / length * width / 2, dy: (to.x - from.x) / length * width / 2)
+        // 線に直角な向き(長さ 1)。
+        let side: CGVector = CGVector(dx: -(to.y - from.y) / length, dy: (to.x - from.x) / length)
+        let end: CGFloat = width / 2
+        // 曲線の制御点は、真ん中で線の側へ寄せる(制御点を線の上に置くと、真ん中の太さは両端の半分になる。少し外に置いて 4 割にする)。
+        let waist: CGFloat = -end * 0.2
+        let middle: CGPoint = CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
+        func point(_ base: CGPoint, _ offset: CGFloat) -> CGPoint { CGPoint(x: base.x + side.dx * offset, y: base.y + side.dy * offset) }
         var path: Path = Path()
-        path.move(to: CGPoint(x: from.x + normal.dx, y: from.y + normal.dy))
-        path.addLine(to: CGPoint(x: to.x + normal.dx, y: to.y + normal.dy))
-        path.addLine(to: CGPoint(x: to.x - normal.dx, y: to.y - normal.dy))
-        path.addLine(to: CGPoint(x: from.x - normal.dx, y: from.y - normal.dy))
+        path.move(to: point(from, end))
+        path.addQuadCurve(to: point(to, end), control: point(middle, waist))
+        path.addLine(to: point(to, -end))
+        path.addQuadCurve(to: point(from, -end), control: point(middle, -waist))
         path.closeSubpath()
         return path
     }
@@ -464,6 +460,9 @@ struct TimelineDropWave: Shape {
 /// 画面の確かめ用(`-skill-drops-demo`): 実際の知識グラフの粒に、全部の状態が並ぶように状態だけを割り当てる。
 enum TimelineSkillDropsDemo {
     static var isEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-skill-drops-demo") }
+
+    /// 上の帯の点(○ 2 つ、× 1 つ、残り 2 つ)。
+    static let goalDots: [TimelineGoalDot] = [.correct, .correct, .wrong, .empty, .empty]
 
     static func apply(_ graph: TimelineSkillDropGraph) -> TimelineSkillDropGraph {
         var result: TimelineSkillDropGraph = graph

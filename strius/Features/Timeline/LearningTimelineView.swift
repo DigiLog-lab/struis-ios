@@ -387,6 +387,7 @@ struct LearningTimelineView: View {
             if layout.isPad {
                 // iPad: 「今日」は「単元」の隣に置き、右上は書く道具にする。
                 todayCount.padding(.leading, 16)
+                goalDots.padding(.leading, 6)
                 #if STRUIS_TIME_ATTACK
                 timeAttackButton.padding(.leading, 8)
                 #endif
@@ -394,6 +395,7 @@ struct LearningTimelineView: View {
                 if showsInkTools { inkTools }
             } else {
                 Spacer()
+                goalDots
                 #if STRUIS_TIME_ATTACK
                 timeAttackButton
                 #endif
@@ -499,6 +501,32 @@ struct LearningTimelineView: View {
             .accessibilityAction { pullOut.open(.scope) }
             .accessibilityIdentifier("timeline-scope-chip")
         }
+    }
+
+    /// 区切りまでの問題数(検討中の見せ方。2026-12-02)。区切りは、今のカードのスキルが「先へ進んでよい」になる所。
+    /// 押すと、知識グラフの画面が開く。カードのスキルが知識グラフに無い時は出さない。
+    @ViewBuilder
+    private var goalDots: some View {
+        if let card: TimelineCardRecord = store.current, let dots: [TimelineGoalDot] = goalDotValues(card) {
+            TimelineGoalDotsButton(dots: dots, unitTitle: store.unitProgress(for: card)?.title) { skillTree(card) }
+        }
+    }
+
+    private func goalDotValues(_ card: TimelineCardRecord) -> [TimelineGoalDot]? {
+        guard let dots: [TimelineGoalDot] = store.machine.goalDots(for: card) else { return nil }
+        #if DEBUG
+        if TimelineSkillDropsDemo.isEnabled { return TimelineSkillDropsDemo.goalDots }
+        #endif
+        return dots
+    }
+
+    /// 今のカードのスキルと、前提の線でつながるスキル全体(知識グラフの画面)。
+    private func skillTree(_ card: TimelineCardRecord) -> TimelineSkillDropGraph? {
+        guard let graph: TimelineSkillDropGraph = store.machine.skillDropGraph(for: card, wide: true) else { return nil }
+        #if DEBUG
+        if TimelineSkillDropsDemo.isEnabled { return TimelineSkillDropsDemo.apply(graph) }
+        #endif
+        return graph
     }
 
     private var todayCount: some View {

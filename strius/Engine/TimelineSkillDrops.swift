@@ -150,3 +150,50 @@ extension TimelineMachine {
         return TimelineSkillDropGraph(drops: drops, links: links, caption: TimelineSkillDropGraph.caption(for: drops))
     }
 }
+
+/// 上の帯に出す「区切りまでの問題数」の点 1 つ。
+nonisolated enum TimelineGoalDot: Equatable, Sendable {
+    /// 解いて ○ だった。
+    case correct
+    /// 解いて × だった。
+    case wrong
+    /// これから解く分。
+    case empty
+}
+
+extension TimelineRules {
+    /// 「先へ進んでよい」になるまでに、最短であと何問か(この先が全部 ○ だった場合)。もう先へ進んでよいなら 0。
+    static func remainingToClear(_ marks: [Bool]) -> Int {
+        var list: [Bool] = marks
+        var count: Int = 0
+        while !isCleared(list), count < clearWindow {
+            list.append(true)
+            count += 1
+        }
+        return count
+    }
+}
+
+extension TimelineMachine {
+    /// そのカードの「区切りまでの問題数」。区切りは、カードのスキルが「先へ進んでよい」(直近5問中4問 ○)になる所。
+    /// 点は 5 つ(判定の窓の大きさ)で、区切りの時に窓に残る答案(○ か ×)と、最短であと解く分(空)を左から並べる。
+    /// カードのスキルが 2 つ以上ある時は、区切りが一番遠いスキルで数える。カードのスキルが知識グラフに無ければ nil。
+    func goalDots(for card: TimelineCardRecord) -> [TimelineGoalDot]? {
+        let focus: [TimelineSkillRecord] = card.skills.compactMap { skills[$0] }.filter(\.isActive)
+        guard !focus.isEmpty else { return nil }
+        let marks: [String: [Bool]] = countedMarks.mapValues { $0.map(\.correct) }
+        var farthest: (remaining: Int, marks: [Bool]) = (remaining: -1, marks: [])
+        for skill in focus {
+            let list: [Bool] = marks[skill.id] ?? []
+            // 定着した点と、答案の無い「できると推定」の点は、もう区切りを越えている。
+            let passed: Bool = skill.status == "mastered" || (skill.status == "assumed" && list.isEmpty)
+            let remaining: Int = passed ? 0 : TimelineRules.remainingToClear(list)
+            if remaining > farthest.remaining { farthest = (remaining: remaining, marks: list) }
+        }
+        let done: Int = TimelineRules.clearWindow - farthest.remaining
+        let kept: [Bool] = Array(farthest.marks.suffix(done))
+        let padding: [TimelineGoalDot] = Array(repeating: TimelineGoalDot.correct, count: max(0, done - kept.count))
+        let solved: [TimelineGoalDot] = kept.map { $0 ? TimelineGoalDot.correct : TimelineGoalDot.wrong }
+        return padding + solved + Array(repeating: TimelineGoalDot.empty, count: farthest.remaining)
+    }
+}
