@@ -364,6 +364,8 @@ struct TimelineResultView: View {
             // 知識グラフの粒(検討中の見せ方。2026-12-02)。正解でも誤答でも出す。
             if let graph: TimelineSkillDropGraph = skillDrops {
                 TimelineSkillDropsCard(graph: graph, unitTitle: store.unitProgress(for: card)?.title)
+                    // 次のカードでは、畳んだ列から始める。
+                    .id(card.id)
             }
         }
     }

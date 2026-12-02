@@ -1,6 +1,8 @@
 import SwiftUI
 
 // 解いた後のカードに出す、知識グラフの粒(検討中の見せ方。2026-12-02)。
+// - タイムラインでは、小さい粒が横に 1 列に並ぶだけ(名前も線も出さない)。カードを押すと、同じ粒がその場でグラフの位置へ動き、
+//   名前と線が出る。もう一度押すと列に戻る。粒を引っぱれるのは、開いている間だけ。
 // - 粒はスキル 1 つ。左が前提、右がそれを使う先。線は「○○を解くには××が要る」。
 // - 粒はどれも Liquid Glass。定着した粒は銅色で、前提でつながる定着した粒とは、ガラスのくびれでつながって 1 つの塊になる。
 //   練習中の粒は液体が溜まる(量は進み。必要な正解数は見せない)。確かめ待ちの粒は薄い銅色に点線。
@@ -11,20 +13,35 @@ import SwiftUI
 struct TimelineSkillDropsCard: View {
     let graph: TimelineSkillDropGraph
     let unitTitle: String?
+    /// 開いている(グラフの並び)か、畳んでいる(横 1 列)か。
+    @State private var isExpanded: Bool = false
 
     var body: some View {
+        let shape: RoundedRectangle = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         VStack(alignment: .leading, spacing: 12) {
-            if let title: String = unitTitle {
-                Text(title).font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
+            HStack(spacing: 6) {
+                if let title: String = unitTitle {
+                    Text(title).font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .rotationEffect(Angle.degrees(isExpanded ? 180 : 0))
             }
-            TimelineSkillDropsView(graph: graph)
+            TimelineSkillDropsView(graph: graph, isExpanded: isExpanded)
             if let caption: TimelineSkillDropGraph.Caption = graph.caption {
                 Text(Self.line(caption)).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .background(Theme.accentColor.opacity(0.10), in: shape)
+        .contentShape(shape)
+        .onTapGesture {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { isExpanded.toggle() }
+        }
+        .timelineInkPassThrough()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-skill-drops")
     }
@@ -43,25 +60,36 @@ struct TimelineSkillDropsCard: View {
 
 struct TimelineSkillDropsView: View {
     let graph: TimelineSkillDropGraph
+    /// 開いている時はグラフの並び(名前と線も出す)、畳んでいる時は小さい粒の横 1 列。
+    let isExpanded: Bool
 
     /// 指で引っぱっている分(粒の ID ごと)。離すとバネで 0 に戻る。
     @State private var pulls: [String: CGSize] = [:]
     @State private var width: CGFloat = 0
 
     private static let space: String = "timeline-skill-drops"
-    private let size: CGFloat = 46
+    private let fullSize: CGFloat = 46
+    private let smallSize: CGFloat = 26
+    private let smallGap: CGFloat = 10
+    private var size: CGFloat { isExpanded ? fullSize : smallSize }
     private let labelWidth: CGFloat = 88
     private let labelHeight: CGFloat = 30
     private let labelGap: CGFloat = 5
     private let rowGap: CGFloat = 10
-    private var rowPitch: CGFloat { size + labelGap + labelHeight + rowGap }
-    private var height: CGFloat { CGFloat(max(1, graph.rowCount)) * rowPitch - rowGap }
+    private var rowPitch: CGFloat { fullSize + labelGap + labelHeight + rowGap }
+    private var graphHeight: CGFloat { CGFloat(max(1, graph.rowCount)) * rowPitch - rowGap }
+    private var height: CGFloat { isExpanded ? graphHeight : smallSize }
+    /// 畳んだ列での並び(段の順、同じ段の中は並びの順)。
+    private var rowOrder: [String] {
+        graph.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) }.map(\.id)
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if width > 0 {
                 ForEach(graph.links) { link in line(link) }
-                GlassEffectContainer(spacing: 14) {
+                // 畳んだ列では、隣の粒と溶け合わせない(状態の違う粒までつながって見えるため)。
+                GlassEffectContainer(spacing: isExpanded ? 14 : 4) {
                     ZStack(alignment: .topLeading) {
                         ForEach(graph.links) { link in neck(link) }
                         ForEach(graph.drops) { drop in bead(drop) }
@@ -75,20 +103,23 @@ struct TimelineSkillDropsView: View {
         .frame(height: height)
         .coordinateSpace(.named(Self.space))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .timelineInkPassThrough()
     }
 
     // MARK: 置く場所
 
-    /// 引っぱっていない時の粒の中心。段は左から右へ、同じ段の粒は縦に並べる。
+    /// 引っぱっていない時の粒の中心。畳んでいる時は横 1 列。開いている時は、段は左から右へ、同じ段の粒は縦に並べる。
     private func home(_ drop: TimelineSkillDrop) -> CGPoint {
+        guard isExpanded else {
+            let index: Int = rowOrder.firstIndex(of: drop.id) ?? 0
+            return CGPoint(x: smallSize / 2 + CGFloat(index) * (smallSize + smallGap), y: smallSize / 2)
+        }
         let layers: Int = graph.layerCount
-        let inset: CGFloat = max(0, (labelWidth - size) / 2)
-        let span: CGFloat = max(0, width - size - inset * 2)
+        let inset: CGFloat = max(0, (labelWidth - fullSize) / 2)
+        let span: CGFloat = max(0, width - fullSize - inset * 2)
         let step: CGFloat = layers > 1 ? min(132, span / CGFloat(layers - 1)) : 0
         let members: Int = graph.drops.filter { $0.layer == drop.layer }.count
-        let top: CGFloat = (height - (CGFloat(members) * rowPitch - rowGap)) / 2
-        return CGPoint(x: inset + size / 2 + step * CGFloat(drop.layer), y: top + size / 2 + CGFloat(drop.row) * rowPitch)
+        let top: CGFloat = (graphHeight - (CGFloat(members) * rowPitch - rowGap)) / 2
+        return CGPoint(x: inset + fullSize / 2 + step * CGFloat(drop.layer), y: top + fullSize / 2 + CGFloat(drop.row) * rowPitch)
     }
 
     private func center(_ drop: TimelineSkillDrop) -> CGPoint {
@@ -111,6 +142,7 @@ struct TimelineSkillDropsView: View {
             TimelineDropLine(from: center(from), to: center(to), inset: size / 2 + 3)
                 .stroke(reached ? Theme.accentColor.opacity(0.55) : Theme.primaryText.opacity(0.14),
                         style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: reached ? [] : [2, 5]))
+                .opacity(isExpanded ? 1 : 0)
                 .allowsHitTesting(false)
         }
     }
@@ -123,7 +155,7 @@ struct TimelineSkillDropsView: View {
             let end: CGPoint = center(to)
             let stretch: CGFloat = Self.distance(start, end) / max(1, Self.distance(home(from), home(to)))
             // 切れた時もビューは残し、幅を 0 にする(ガラスのビューを足し引きすると、近くのガラスへ形が飛んで見える)。
-            let width: CGFloat = stretch < 1.9 ? max(5, 18 / max(1, stretch * stretch)) : 0
+            let width: CGFloat = isExpanded && stretch < 1.9 ? max(5, 18 / max(1, stretch * stretch)) : 0
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .glassEffect(.regular.tint(Theme.accentColor), in: TimelineDropNeck(from: start, to: end, width: width))
@@ -141,6 +173,8 @@ struct TimelineSkillDropsView: View {
             .accessibilityElement()
             .accessibilityLabel(drop.name)
             .accessibilityIdentifier("timeline-skill-drop-" + drop.id)
+            // 開いている間は、粒を押してもカードは畳まない(押した手応えだけ)。畳んでいる間は、押したらカードが開く。
+            .onTapGesture {}
             .gesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.space))
                     .onChanged { value in pulls[drop.id] = value.translation }
@@ -148,6 +182,7 @@ struct TimelineSkillDropsView: View {
                         withAnimation(.spring(response: 0.5, dampingFraction: 0.5)) { pulls[drop.id] = nil }
                     }
             )
+            .allowsHitTesting(isExpanded)
             .position(center(drop))
     }
 
@@ -183,6 +218,7 @@ struct TimelineSkillDropsView: View {
             .lineLimit(2)
             .frame(width: labelWidth, height: labelHeight, alignment: .top)
             .position(x: point.x, y: point.y + size / 2 + labelGap + labelHeight / 2)
+            .opacity(isExpanded ? 1 : 0)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

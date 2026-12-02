@@ -62,7 +62,15 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         }
     }
 
-    /// 実際の状態(正解・誤答)と、全部の状態を並べた確かめ用の状態を撮る。
+    /// 粒のカードの見出しの所を押して、開く・畳む(開いている間の粒は押しても畳まないので、粒の無い所を押す)。
+    @MainActor
+    private func toggle(_ app: XCUIApplication) {
+        let card: XCUIElement = app.descendants(matching: .any)["timeline-skill-drops"].firstMatch
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0)).withOffset(CGVector(dx: 0, dy: 22)).tap()
+        sleep(2)
+    }
+
+    /// 実際の状態(正解・誤答)と、全部の状態を並べた確かめ用の状態を、畳んだ列と開いたグラフの両方で撮る。
     @MainActor
     func testSkillDropsOnTheResult() throws {
         let directory: URL = try outputDirectory()
@@ -72,19 +80,24 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         ]
         for item in cases {
             let app: XCUIApplication = answerFirstProblem(arguments: item.arguments, wrong: item.wrong, count: item.count)
-            try shot(item.name + "-top", into: directory)
             bringDropsIntoView(app)
-            try shot(item.name, into: directory)
+            try shot(item.name + "-closed", into: directory)
+            toggle(app)
+            bringDropsIntoView(app)
+            try shot(item.name + "-open", into: directory)
             app.terminate()
         }
     }
 
-    /// 粒を指で引っぱる(録画して動きを見る用)。練習中の粒を定着した塊に近づけ、次に、定着した粒を塊から引き離す。
+    /// 列を押して開き、粒を指で引っぱり、押して畳む(録画して動きを見る用)。練習中の粒を定着した塊に近づけ、次に、定着した粒を塊から引き離す。
     @MainActor
     func testPullingDrops() throws {
         let directory: URL = try outputDirectory()
         continueAfterFailure = true
         let app: XCUIApplication = answerFirstProblem(arguments: ["-skill-drops-demo"], wrong: false)
+        bringDropsIntoView(app)
+        sleep(1)
+        toggle(app)
         bringDropsIntoView(app)
         func drop(_ id: String) -> XCUIElement { app.descendants(matching: .any)["timeline-skill-drop-" + id].firstMatch }
         let open: XCUIElement = drop("quad.axis_vs_range")
@@ -102,6 +115,8 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         start.press(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: -4, dy: 150)), withVelocity: 70, thenHoldForDuration: 1.6)
         sleep(2)
         try shot("pull-1-after", into: directory)
+        toggle(app)
+        sleep(1)
         app.terminate()
     }
 }
