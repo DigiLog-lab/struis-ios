@@ -64,7 +64,9 @@ struct ProgressLabScene: Identifiable {
     func line(size: CGFloat) -> AttributedString {
         var result: AttributedString = AttributedString()
         for phrase in phrases {
-            var part: AttributedString = AttributedString(phrase.text)
+            // 小単元の名前の途中では改行しない(文字の間に WORD JOINER)。
+            let text: String = phrase.strong ? phrase.text.map { String($0) }.joined(separator: "\u{2060}") : phrase.text
+            var part: AttributedString = AttributedString(text)
             part.font = Typography.sans(size: size, weight: phrase.strong ? .bold : .medium)
             part.foregroundColor = phrase.strong ? Theme.primaryText : Theme.secondaryText
             result.append(part)
@@ -469,6 +471,7 @@ private struct ProgressLabEdgeCard: View {
 
     var body: some View {
         let shape: RoundedRectangle = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        let outline: ProgressLabOutline = ProgressLabOutline(radius: Theme.Radius.card)
         VStack(alignment: .leading, spacing: 8) {
             Text(ProgressLabScene.unitTitle).font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
             Text(scene.line(size: 15)).fixedSize(horizontal: false, vertical: true)
@@ -478,13 +481,13 @@ private struct ProgressLabEdgeCard: View {
         .background(Theme.accentColor.opacity(0.10), in: shape)
         .overlay {
             ZStack {
-                ForEach(scene.subunits) { subunit in edge(subunit, shape: shape) }
+                ForEach(scene.subunits) { subunit in edge(subunit, shape: outline) }
             }
         }
     }
 
     @ViewBuilder
-    private func edge(_ subunit: ProgressLabSubunit, shape: RoundedRectangle) -> some View {
+    private func edge(_ subunit: ProgressLabSubunit, shape: ProgressLabOutline) -> some View {
         let count: Double = Double(scene.subunits.count)
         let gap: Double = 0.012
         let from: Double = Double(subunit.id) / count + gap
@@ -501,6 +504,26 @@ private struct ProgressLabEdgeCard: View {
         case .closed:
             shape.trim(from: from, to: to).stroke(progressLabTrack, style: solid)
         }
+    }
+}
+
+/// 角の丸い四角の縁。左上の角のすぐ右から始まり、時計回りに 1 周する(`trim` の 0 が左上になる)。
+private struct ProgressLabOutline: Shape {
+    let radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let r: CGFloat = min(radius, min(rect.width, rect.height) / 2)
+        var path: Path = Path()
+        path.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+        path.addArc(center: CGPoint(x: rect.maxX - r, y: rect.minY + r), radius: r, startAngle: Angle.degrees(-90), endAngle: Angle.degrees(0), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
+        path.addArc(center: CGPoint(x: rect.maxX - r, y: rect.maxY - r), radius: r, startAngle: Angle.degrees(0), endAngle: Angle.degrees(90), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+        path.addArc(center: CGPoint(x: rect.minX + r, y: rect.maxY - r), radius: r, startAngle: Angle.degrees(90), endAngle: Angle.degrees(180), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+        path.addArc(center: CGPoint(x: rect.minX + r, y: rect.minY + r), radius: r, startAngle: Angle.degrees(180), endAngle: Angle.degrees(270), clockwise: false)
+        return path
     }
 }
 #endif
