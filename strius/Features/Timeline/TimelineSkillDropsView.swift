@@ -459,11 +459,22 @@ enum TimelineSkillDropsDemo {
     static var isEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-skill-drops-demo") }
 
     static func apply(_ graph: TimelineSkillDropGraph) -> TimelineSkillDropGraph {
-        let states: [TimelineSkillDropState] = [.settled, .open(0.62), .closed, .settled, .waiting]
         var result: TimelineSkillDropGraph = graph
-        for index in result.drops.indices { result.drops[index].state = states[index % states.count] }
+        for index in result.drops.indices { result.drops[index].state = state(for: result.drops[index].id) }
         result.caption = TimelineSkillDropGraph.caption(for: result.drops)
         return result
+    }
+
+    /// 粒の ID ごとに決まった状態(列と知識グラフの画面で、同じ粒が同じ状態になるように、並びの順ではなく ID で決める)。
+    private static func state(for id: String) -> TimelineSkillDropState {
+        switch id {
+        case "quad.vertex_form", "quad.expand": return .settled
+        case "quad.axis_vs_range": return .open(0.62)
+        default:
+            let pool: [TimelineSkillDropState] = [.waiting, .closed, .settled, .open(0.35), .closed]
+            let sum: Int = id.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+            return pool[sum % pool.count]
+        }
     }
 }
 #endif

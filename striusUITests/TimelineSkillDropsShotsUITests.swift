@@ -111,7 +111,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         sleep(2)
         // 定着した粒を、つながった塊から横へ引き離して止める(くびれが細くなって切れる)。
         let start: XCUICoordinate = root.coordinate(withNormalizedOffset: middle)
-        start.press(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: -70, dy: -110)), withVelocity: 70, thenHoldForDuration: 1.6)
+        start.press(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: -130, dy: -70)), withVelocity: 70, thenHoldForDuration: 1.6)
         sleep(2)
         try shot("pull-1-after", into: directory)
         app.buttons["timeline-skill-tree-close"].tap()
