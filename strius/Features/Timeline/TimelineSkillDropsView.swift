@@ -261,7 +261,8 @@ struct TimelineSkillDropsView: View {
     private func line(_ link: TimelineSkillDropLink) -> some View {
         if isTree, let from: TimelineSkillDrop = drop(link.from), let to: TimelineSkillDrop = drop(link.to),
            !(from.state == .settled && to.state == .settled) {
-            let reached: Bool = from.state == .settled
+            // 前提の側が通っていれば(定着・確かめ待ち)、その先へ届く線として実線にする。
+            let reached: Bool = from.state == .settled || from.state == .waiting
             TimelineDropLine(from: center(from), to: center(to), inset: treeSize / 2 + 3)
                 .stroke(reached ? Theme.accentColor.opacity(0.55) : Theme.primaryText.opacity(0.14),
                         style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: reached ? [] : [2, 5]))

@@ -202,3 +202,94 @@ extension TimelineMachine {
         return padding + solved + Array(repeating: TimelineGoalDot.empty, count: left)
     }
 }
+
+// MARK: - 区切りの直後の次の 1 枚(検討中。2026-12-02)
+
+/// 区切り(スキルが「先へ進んでよい」になった)の直後に出す 1 枚。
+nonisolated struct TimelineStepUp: Equatable, Sendable {
+    /// 次に出すカード。
+    let cardID: String
+    /// そのカードで新しく使うスキル(通ったスキルの先にある、まだ通っていないスキル)。
+    let skillID: String
+    /// 手元から外すカード(通ったスキルだけを使う、同じ形の繰り返し)。
+    let discardIDs: [String]
+}
+
+extension TimelineRules {
+    /// 区切りの直後の 1 枚を、手元のカードから選ぶ(AI は呼ばない)。通ったばかりのスキルを使い、まだ通っていないスキルが
+    /// 新しく要る問題にする。順に:
+    ///   1. 通ったスキルを前提にするスキル(知識グラフの線の先)を使うカード
+    ///   2. 通ったスキルと、まだ通っていない別のスキルを一緒に使う、今のカードより段が上のカード
+    /// どちらも手元に無ければ nil(今まで通りの順で出す)。
+    /// - Parameters:
+    ///   - cleared: この答案で通ったスキル。
+    ///   - queue: 手元の未使用のカード(出す順)。
+    ///   - requires: スキル → その前提のスキル。
+    ///   - passed: もう通っているスキル(先へ進んでよい・できると推定・定着。`cleared` を含む)。
+    static func stepUp(
+        cleared: [String], after card: TimelineCardRecord, queue: [TimelineCardRecord], requires: [String: Set<String>], passed: Set<String>
+    ) -> TimelineStepUp? {
+        guard !cleared.isEmpty else { return nil }
+        let done: Set<String> = Set(cleared)
+        let rest: [TimelineCardRecord] = queue.filter { $0.id != card.id }
+        func ahead(_ candidate: TimelineCardRecord) -> String? {
+            candidate.skills.first { skill in !passed.contains(skill) && !(requires[skill] ?? []).isDisjoint(with: done) }
+        }
+        func together(_ candidate: TimelineCardRecord) -> String? {
+            guard candidate.level > card.level, !done.isDisjoint(with: candidate.skills) else { return nil }
+            return candidate.skills.first { !passed.contains($0) }
+        }
+        var chosen: (card: TimelineCardRecord, skill: String)?
+        for pick in [ahead, together] where chosen == nil {
+            for candidate in rest {
+                if let skill: String = pick(candidate) {
+                    chosen = (card: candidate, skill: skill)
+                    break
+                }
+            }
+        }
+        guard let chosen else { return nil }
+        // 通ったスキルだけを使うカードは、もう粘らせない(ゴールと不意打ちのカードは残す)。
+        let discard: [String] = rest
+            .filter { $0.id != chosen.card.id && !$0.skills.isEmpty && done.isSuperset(of: $0.skills) && !isProtected($0) }
+            .map(\.id)
+        return TimelineStepUp(cardID: chosen.card.id, skillID: chosen.skill, discardIDs: discard)
+    }
+}
+
+extension TimelineMachine {
+    /// その答案で「先へ進んでよい」になったスキル(その答案の前は、まだなっていなかったもの)。
+    func skillsCleared(by attemptID: String) -> [String] {
+        countedMarks.compactMap { id, marks -> String? in
+            guard marks.last?.attemptID == attemptID else { return nil }
+            let list: [Bool] = marks.map(\.correct)
+            return TimelineRules.isCleared(list) && !TimelineRules.isCleared(Array(list.dropLast())) ? id : nil
+        }.sorted()
+    }
+
+    /// 区切りの直後の 1 枚(その答案でスキルが通っていなければ nil)。
+    func stepUp(after card: TimelineCardRecord, attemptID: String) -> TimelineStepUp? {
+        let cleared: [String] = skillsCleared(by: attemptID)
+        guard !cleared.isEmpty else { return nil }
+        var requires: [String: Set<String>] = [:]
+        for edge in edges.values where edge.relation == "prerequisite" { requires[edge.skillId, default: []].insert(edge.requiresSkillId) }
+        let settled: [String] = skills.values.filter { $0.status == "mastered" || $0.status == "assumed" }.map(\.id)
+        let passed: Set<String> = clearedSkills.union(settled).union(cleared)
+        return TimelineRules.stepUp(cleared: cleared, after: card, queue: queue, requires: requires, passed: passed)
+    }
+
+    #if DEBUG
+    /// 画面の確かめ用: きのう解いた ○ を、スキルに `count` 個付ける(区切りの直前の状態を作る)。答案は `cardID` のカードに付ける。
+    mutating func seedCorrectMarks(skillID: String, count: Int, cardID: String) {
+        let yesterday: Date = Date().addingTimeInterval(-86_400)
+        for index in 0..<count {
+            let at: String = LedgerClock.iso(yesterday.addingTimeInterval(Double(index)))
+            put("timeline.attempt_recorded", TimelineAttemptRecord(
+                id: newID(), cardId: cardID, capturePath: nil, verdict: "correct", checkpointResults: .emptyArray, errors: .emptyArray,
+                learnerAnswer: "", cause: "unknown", seconds: 30, firstTry: index == 0, assisted: false, skipReason: nil, keySuspect: false,
+                countsForAccuracy: true, feedback: "", createdAt: at, gradedAt: at, grade: "correct", skillMarks: [skillID: "correct"]
+            ))
+        }
+    }
+    #endif
+}

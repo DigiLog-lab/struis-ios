@@ -170,6 +170,12 @@ final class TimelineStore {
 
     // MARK: - 読む
 
+    /// 区切りの直後に決めた次の 1 枚(下の帯に、新しく使うスキルの名前を出す)。次のカードへ進んでも、そのカードの間は残す。
+    private(set) var stepUp: TimelineStepUp?
+    #if DEBUG
+    private var didSeedDemoMarks: Bool = false
+    #endif
+
     var current: TimelineCardRecord? { currentID.flatMap { machine.cards[$0] } }
     /// 今のカードをヒントありとして記録するか(やり方の確認を開いた)。
     var isAssisted: Bool { assisted }
@@ -811,9 +817,27 @@ final class TimelineStore {
         }
     }
 
+    /// 区切りの直後の次の 1 枚を出すか(検討中の出し方。`-timeline-step-up YES` で入れる。既定は今まで通り)。
+    static var isStepUpEnabled: Bool { UserDefaults.standard.bool(forKey: "timeline-step-up") }
+
+    #if DEBUG
+    /// 画面の確かめ用(`STRUIS_MOCK_TIMELINE_SEED_MARKS=スキルのID:個数`): きのうの ○ をスキルに付けて、区切りの直前の状態を作る。
+    private func seedMarksForDemoIfNeeded() async {
+        guard !didSeedDemoMarks, let text: String = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_SEED_MARKS"] else { return }
+        didSeedDemoMarks = true
+        let parts: [Substring] = text.split(separator: ":")
+        guard parts.count == 2, let count: Int = Int(parts[1]), let cardID: String = machine.queue.last?.id ?? current?.id else { return }
+        let skillID: String = String(parts[0])
+        await commit { machine in machine.seedCorrectMarks(skillID: skillID, count: count, cardID: cardID) }
+    }
+    #endif
+
     /// 採点の結果が出た後、次の 1 枚を決める(AI を待たない)。カードの種類(並べ替え・間違い探しなど)は、今日の記録を
     /// 読んだモデルが5枚の中で決める(アプリの決まりで差し込まない)。
     private func decide() async {
+        #if DEBUG
+        await seedMarksForDemoIfNeeded()
+        #endif
         guard let card = current, let attempt = lastAttempt else { return }
         if let session = machine.warmupSession(of: card) {
             await decideWarmup(after: card, session: session)
@@ -826,8 +850,17 @@ final class TimelineStore {
         default: return
         }
         let base = card.easierOf.flatMap { machine.cards[$0] }
-        let initial = TimelineRules.next(after: card, outcome: outcome, queue: machine.queue.filter { $0.id != card.id }, rapid: machine.rapidCards,
+        var initial = TimelineRules.next(after: card, outcome: outcome, queue: machine.queue.filter { $0.id != card.id }, rapid: machine.rapidCards,
                                          wrongBefore: card.origin == "easier", base: base)
+        // 区切りの直後の次の 1 枚(検討中。`-timeline-step-up YES` の時だけ): この答案でスキルが通ったら、手元のカードから、
+        // 通ったスキルを使って新しいスキルが要る問題を次に出し、通ったスキルだけの問題は外す。
+        stepUp = nil
+        if Self.isStepUpEnabled, outcome == .correct, card.origin != "easier", let step: TimelineStepUp = machine.stepUp(after: card, attemptID: attempt.id) {
+            initial.cardID = step.cardID
+            initial.requestBatch = false
+            initial.discardIDs += step.discardIDs
+            stepUp = step
+        }
         let returnTo = returnToID
         let next = await commitValue { machine -> TimelineRules.Next in
             var next = initial

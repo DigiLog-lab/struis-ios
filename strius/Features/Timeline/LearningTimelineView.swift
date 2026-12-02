@@ -1031,7 +1031,16 @@ struct LearningTimelineView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 if let next = store.upcoming {
-                    Label(stripLabel(next), systemImage: stripSymbol(next)).font(Typography.sans(size: 13, weight: .bold))
+                    if let name: String = stepUpSkillName(next) {
+                        // 区切りの直後の 1 枚: 新しく使うスキルの名前を、まだ空の粒と一緒に出す(言葉での誘いは足さない)。
+                        HStack(spacing: 6) {
+                            Circle().strokeBorder(Theme.accentColor, lineWidth: 1.5).frame(width: 12, height: 12)
+                            Text(name).font(Typography.sans(size: 13, weight: .bold)).lineLimit(1)
+                        }
+                        .accessibilityIdentifier("timeline-step-up-label")
+                    } else {
+                        Label(stripLabel(next), systemImage: stripSymbol(next)).font(Typography.sans(size: 13, weight: .bold))
+                    }
                 }
                 Spacer()
                 Text("Next").font(Typography.ordinal).foregroundStyle(Theme.tertiaryText)
@@ -1088,6 +1097,12 @@ struct LearningTimelineView: View {
         }
         let text = next.kind == "solve" && !next.question.isEmpty ? next.question : next.prompt
         return TimelineRichText.source(text)
+    }
+
+    /// 下の帯のカードが「区切りの直後の 1 枚」なら、そのカードで新しく使うスキルの名前。
+    private func stepUpSkillName(_ next: TimelineCardRecord) -> String? {
+        guard let step: TimelineStepUp = store.stepUp, step.cardID == next.id else { return nil }
+        return store.machine.skills[step.skillID].map { MathPlainText.preview($0.name) }
     }
 
     private func stripLabel(_ next: TimelineCardRecord) -> String {

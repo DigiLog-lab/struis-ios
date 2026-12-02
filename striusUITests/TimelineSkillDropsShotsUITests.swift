@@ -18,7 +18,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
 
     /// 起動して `count` 問を撮って送り、最後の結果の画面まで進める(その日の最初の 1 問はスキルの ○× に数えないので、実際の状態は 2 問目で撮る)。
     @MainActor
-    private func answerFirstProblem(arguments: [String], wrong: Bool, count: Int = 1) -> XCUIApplication {
+    private func answerFirstProblem(arguments: [String], wrong: Bool, count: Int = 1, environment: [String: String] = [:]) -> XCUIApplication {
         XCUIDevice.shared.orientation = .portrait
         let app: XCUIApplication = XCUIApplication()
         app.launchArguments = ["-skip-onboarding"] + arguments
@@ -29,6 +29,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         app.launchEnvironment["STRUIS_DEVICE_RUNTIME"] = "0"
         app.launchEnvironment["STRUIS_TEST_CAMERA_IMAGE"] = UITestSupport.paperImagePath
         app.launchEnvironment["STRUIS_TEST_CAPTURE_FINISH_SECONDS"] = UITestSupport.captureFinishSecondsWithoutRace
+        for (key, value) in environment { app.launchEnvironment[key] = value }
         app.launch()
         let result: XCUIElement = app.descendants(matching: .any)[wrong ? "timeline-result-wrong" : "timeline-result-correct"].firstMatch
         for index in 0..<count {
@@ -75,6 +76,27 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
             try shot(item.name + "-tree", into: directory)
             app.terminate()
         }
+    }
+
+    /// 区切りの直後の次の 1 枚(`-timeline-step-up YES`)。「平方完成」にきのうの ○ を 4 つ付けておき、今日の 2 問目の ○ で区切りに届かせる。
+    /// 区切りに届いた結果の画面、その時の知識グラフ、「次へ」で進んだ次の問題を撮る。
+    @MainActor
+    func testStepUpAfterTheGoal() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        let app: XCUIApplication = answerFirstProblem(arguments: ["-timeline-step-up", "YES"], wrong: false, count: 2,
+                                                      environment: ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:4"])
+        try shot("stepup-result", into: directory)
+        XCTAssertTrue(app.descendants(matching: .any)["timeline-step-up-label"].firstMatch.exists, "区切りの直後の 1 枚の名前が下の帯に出ていない")
+        openTree(app)
+        try shot("stepup-tree", into: directory)
+        app.buttons["timeline-skill-tree-close"].tap()
+        sleep(2)
+        app.buttons["timeline-next"].tap()
+        XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 30), "次の問題が出ない")
+        sleep(2)
+        try shot("stepup-next", into: directory)
+        app.terminate()
     }
 
     /// 列を押して知識グラフの画面を開き、粒を指で引っぱり、閉じる(録画して動きを見る用)。練習中の粒を定着した塊に近づけ、次に、定着した粒を塊から引き離す。
