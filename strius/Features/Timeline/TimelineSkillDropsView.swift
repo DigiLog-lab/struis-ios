@@ -108,7 +108,7 @@ struct TimelineSkillDropsView: View {
     private func line(_ link: TimelineSkillDropLink) -> some View {
         if let from: TimelineSkillDrop = drop(link.from), let to: TimelineSkillDrop = drop(link.to), !(from.state == .settled && to.state == .settled) {
             let reached: Bool = from.state == .settled
-            TimelineDropLine(from: center(from), to: center(to))
+            TimelineDropLine(from: center(from), to: center(to), inset: size / 2 + 3)
                 .stroke(reached ? Theme.accentColor.opacity(0.55) : Theme.primaryText.opacity(0.14),
                         style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: reached ? [] : [2, 5]))
                 .allowsHitTesting(false)
@@ -122,13 +122,13 @@ struct TimelineSkillDropsView: View {
             let start: CGPoint = center(from)
             let end: CGPoint = center(to)
             let stretch: CGFloat = Self.distance(start, end) / max(1, Self.distance(home(from), home(to)))
-            if stretch < 1.9 {
-                Color.clear
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .glassEffect(.regular.tint(Theme.accentColor),
-                                 in: TimelineDropNeck(from: start, to: end, width: max(5, 18 / max(1, stretch * stretch))))
-                    .allowsHitTesting(false)
-            }
+            // 切れた時もビューは残し、幅を 0 にする(ガラスのビューを足し引きすると、近くのガラスへ形が飛んで見える)。
+            let width: CGFloat = stretch < 1.9 ? max(5, 18 / max(1, stretch * stretch)) : 0
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .glassEffect(.regular.tint(Theme.accentColor), in: TimelineDropNeck(from: start, to: end, width: width))
+                .opacity(width > 0 ? 1 : 0)
+                .allowsHitTesting(false)
         }
     }
 
@@ -166,8 +166,11 @@ struct TimelineSkillDropsView: View {
             }
             .glassEffect(.regular.interactive(), in: Circle())
         case .closed:
-            Circle().strokeBorder(Theme.primaryText.opacity(0.14), lineWidth: 1.5)
-                .glassEffect(.clear.interactive(), in: Circle())
+            // ガラスにしない(透明のガラスは、この地の上では白く光って一番目立った)。
+            ZStack {
+                Circle().fill(Theme.card.opacity(0.45))
+                Circle().strokeBorder(Theme.primaryText.opacity(0.14), lineWidth: 1.5)
+            }
         }
     }
 
@@ -189,6 +192,8 @@ struct TimelineSkillDropsView: View {
 struct TimelineDropLine: Shape {
     var from: CGPoint
     var to: CGPoint
+    /// 両端を縮める長さ(粒の半径の分。粒の中に線を入れない)。
+    var inset: CGFloat = 0
 
     var animatableData: AnimatablePair<CGPoint.AnimatableData, CGPoint.AnimatableData> {
         get { AnimatablePair(from.animatableData, to.animatableData) }
@@ -200,8 +205,11 @@ struct TimelineDropLine: Shape {
 
     func path(in rect: CGRect) -> Path {
         var path: Path = Path()
-        path.move(to: from)
-        path.addLine(to: to)
+        let length: CGFloat = hypot(to.x - from.x, to.y - from.y)
+        guard length > inset * 2 + 1 else { return path }
+        let unit: CGVector = CGVector(dx: (to.x - from.x) / length, dy: (to.y - from.y) / length)
+        path.move(to: CGPoint(x: from.x + unit.dx * inset, y: from.y + unit.dy * inset))
+        path.addLine(to: CGPoint(x: to.x - unit.dx * inset, y: to.y - unit.dy * inset))
         return path
     }
 }
@@ -222,6 +230,7 @@ struct TimelineDropNeck: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        guard width > 0.01 else { return Path() }
         let length: CGFloat = max(1, hypot(to.x - from.x, to.y - from.y))
         let normal: CGVector = CGVector(dx: -(to.y - from.y) / length * width / 2, dy: (to.x - from.x) / length * width / 2)
         var path: Path = Path()

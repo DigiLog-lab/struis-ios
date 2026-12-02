@@ -16,9 +16,9 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         return URL(fileURLWithPath: out)
     }
 
-    /// 起動して 1 問目を撮って送り、結果の画面まで進める。
+    /// 起動して `count` 問を撮って送り、最後の結果の画面まで進める(その日の最初の 1 問はスキルの ○× に数えないので、実際の状態は 2 問目で撮る)。
     @MainActor
-    private func answerFirstProblem(arguments: [String], wrong: Bool) -> XCUIApplication {
+    private func answerFirstProblem(arguments: [String], wrong: Bool, count: Int = 1) -> XCUIApplication {
         XCUIDevice.shared.orientation = .portrait
         let app: XCUIApplication = XCUIApplication()
         app.launchArguments = ["-skip-onboarding"] + arguments
@@ -28,13 +28,16 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         app.launchEnvironment["STRUIS_TEST_CAMERA_IMAGE"] = UITestSupport.paperImagePath
         app.launchEnvironment["STRUIS_TEST_CAPTURE_FINISH_SECONDS"] = UITestSupport.captureFinishSecondsWithoutRace
         app.launch()
-        XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 60), "1問目が出ない")
-        app.buttons["timeline-capture"].drag(by: Self.toCamera)
-        let shutter: XCUIElement = app.buttons["chat-camera-shutter"]
-        XCTAssertTrue(shutter.appears(timeout: 10), "撮る画面が出ない")
-        shutter.tap()
         let result: XCUIElement = app.descendants(matching: .any)[wrong ? "timeline-result-wrong" : "timeline-result-correct"].firstMatch
-        XCTAssertTrue(result.appears(timeout: 40), "採点の結果が出ない")
+        for index in 0..<count {
+            if index > 0 { app.buttons["timeline-next"].tap() }
+            XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 60), "\(index + 1)問目が出ない")
+            app.buttons["timeline-capture"].drag(by: Self.toCamera)
+            let shutter: XCUIElement = app.buttons["chat-camera-shutter"]
+            XCTAssertTrue(shutter.appears(timeout: 10), "撮る画面が出ない")
+            shutter.tap()
+            XCTAssertTrue(result.appears(timeout: 40), "採点の結果が出ない")
+        }
         XCTAssertTrue(app.descendants(matching: .any)["timeline-skill-drops"].firstMatch.appears(timeout: 10), "粒のカードが出ない")
         // 結果が出る動きが落ち着くまで待つ。
         sleep(3)
@@ -62,11 +65,11 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
     func testSkillDropsOnTheResult() throws {
         let directory: URL = try outputDirectory()
         continueAfterFailure = true
-        let cases: [(name: String, arguments: [String], wrong: Bool)] = [
-            ("real-correct", [], false), ("real-wrong", [], true), ("demo", ["-skill-drops-demo"], false),
+        let cases: [(name: String, arguments: [String], wrong: Bool, count: Int)] = [
+            ("real-correct", [], false, 2), ("real-wrong", [], true, 2), ("demo", ["-skill-drops-demo"], false, 1),
         ]
         for item in cases {
-            let app: XCUIApplication = answerFirstProblem(arguments: item.arguments, wrong: item.wrong)
+            let app: XCUIApplication = answerFirstProblem(arguments: item.arguments, wrong: item.wrong, count: item.count)
             try shot(item.name + "-top", into: directory)
             bringDropsIntoView(app)
             try shot(item.name, into: directory)
