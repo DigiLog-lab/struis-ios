@@ -1,0 +1,271 @@
+import SwiftUI
+
+// 解いた後のカードに出す、知識グラフの粒(検討中の見せ方。2026-12-02)。
+// - 粒はスキル 1 つ。左が前提、右がそれを使う先。線は「○○を解くには××が要る」。
+// - 粒はどれも Liquid Glass。定着した粒は銅色で、前提でつながる定着した粒とは、ガラスのくびれでつながって 1 つの塊になる。
+//   練習中の粒は液体が溜まる(量は進み。必要な正解数は見せない)。確かめ待ちの粒は薄い銅色に点線。
+// - 粒は指で引っぱれる。離すとバネで戻る。1つの `GlassEffectContainer` に入れてあるので、引っぱって近づけた粒どうしは溶け合い、
+//   つながった塊を引き離すと、くびれが細くなって切れる。
+
+/// 粒のグラフを載せたカード(今の `timeline-reveal` と同じ地と角丸)。
+struct TimelineSkillDropsCard: View {
+    let graph: TimelineSkillDropGraph
+    let unitTitle: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let title: String = unitTitle {
+                Text(title).font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
+            }
+            TimelineSkillDropsView(graph: graph)
+            if let caption: TimelineSkillDropGraph.Caption = graph.caption {
+                Text(Self.line(caption)).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("timeline-skill-drops")
+    }
+
+    private static func line(_ caption: TimelineSkillDropGraph.Caption) -> AttributedString {
+        // スキルの名前の途中では改行しない(文字の間に WORD JOINER)。
+        var name: AttributedString = AttributedString(caption.name.map { String($0) }.joined(separator: "\u{2060}"))
+        name.font = Typography.sans(size: 15, weight: .bold)
+        name.foregroundColor = Theme.primaryText
+        var tail: AttributedString = AttributedString(caption.tail)
+        tail.font = Typography.sans(size: 15, weight: .medium)
+        tail.foregroundColor = Theme.secondaryText
+        return name + tail
+    }
+}
+
+struct TimelineSkillDropsView: View {
+    let graph: TimelineSkillDropGraph
+
+    /// 指で引っぱっている分(粒の ID ごと)。離すとバネで 0 に戻る。
+    @State private var pulls: [String: CGSize] = [:]
+    @State private var width: CGFloat = 0
+
+    private static let space: String = "timeline-skill-drops"
+    private let size: CGFloat = 46
+    private let labelWidth: CGFloat = 88
+    private let labelHeight: CGFloat = 30
+    private let labelGap: CGFloat = 5
+    private let rowGap: CGFloat = 10
+    private var rowPitch: CGFloat { size + labelGap + labelHeight + rowGap }
+    private var height: CGFloat { CGFloat(max(1, graph.rowCount)) * rowPitch - rowGap }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if width > 0 {
+                ForEach(graph.links) { link in line(link) }
+                GlassEffectContainer(spacing: 14) {
+                    ZStack(alignment: .topLeading) {
+                        ForEach(graph.links) { link in neck(link) }
+                        ForEach(graph.drops) { drop in bead(drop) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                ForEach(graph.drops) { drop in label(drop) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: height)
+        .coordinateSpace(.named(Self.space))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .timelineInkPassThrough()
+    }
+
+    // MARK: 置く場所
+
+    /// 引っぱっていない時の粒の中心。段は左から右へ、同じ段の粒は縦に並べる。
+    private func home(_ drop: TimelineSkillDrop) -> CGPoint {
+        let layers: Int = graph.layerCount
+        let inset: CGFloat = max(0, (labelWidth - size) / 2)
+        let span: CGFloat = max(0, width - size - inset * 2)
+        let step: CGFloat = layers > 1 ? min(132, span / CGFloat(layers - 1)) : 0
+        let members: Int = graph.drops.filter { $0.layer == drop.layer }.count
+        let top: CGFloat = (height - (CGFloat(members) * rowPitch - rowGap)) / 2
+        return CGPoint(x: inset + size / 2 + step * CGFloat(drop.layer), y: top + size / 2 + CGFloat(drop.row) * rowPitch)
+    }
+
+    private func center(_ drop: TimelineSkillDrop) -> CGPoint {
+        let base: CGPoint = home(drop)
+        let pull: CGSize = pulls[drop.id] ?? CGSize.zero
+        return CGPoint(x: base.x + pull.width, y: base.y + pull.height)
+    }
+
+    private func drop(_ id: String) -> TimelineSkillDrop? { graph.drops.first { $0.id == id } }
+
+    private static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
+
+    // MARK: 線とくびれ
+
+    /// 前提の線。定着した粒どうしの線は、ガラスのくびれ(`neck`)で描くので、ここでは描かない。
+    @ViewBuilder
+    private func line(_ link: TimelineSkillDropLink) -> some View {
+        if let from: TimelineSkillDrop = drop(link.from), let to: TimelineSkillDrop = drop(link.to), !(from.state == .settled && to.state == .settled) {
+            let reached: Bool = from.state == .settled
+            TimelineDropLine(from: center(from), to: center(to))
+                .stroke(reached ? Theme.accentColor.opacity(0.55) : Theme.primaryText.opacity(0.14),
+                        style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: reached ? [] : [2, 5]))
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// 定着した粒どうしをつなぐ、ガラスのくびれ。引き離すほど細くなり、元の 1.9 倍の長さで切れる。
+    @ViewBuilder
+    private func neck(_ link: TimelineSkillDropLink) -> some View {
+        if let from: TimelineSkillDrop = drop(link.from), let to: TimelineSkillDrop = drop(link.to), from.state == .settled, to.state == .settled {
+            let start: CGPoint = center(from)
+            let end: CGPoint = center(to)
+            let stretch: CGFloat = Self.distance(start, end) / max(1, Self.distance(home(from), home(to)))
+            if stretch < 1.9 {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .glassEffect(.regular.tint(Theme.accentColor),
+                                 in: TimelineDropNeck(from: start, to: end, width: max(5, 18 / max(1, stretch * stretch))))
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    // MARK: 粒
+
+    private func bead(_ drop: TimelineSkillDrop) -> some View {
+        surface(drop)
+            .frame(width: size, height: size)
+            .contentShape(Circle())
+            .accessibilityElement()
+            .accessibilityLabel(drop.name)
+            .accessibilityIdentifier("timeline-skill-drop-" + drop.id)
+            .gesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.space))
+                    .onChanged { value in pulls[drop.id] = value.translation }
+                    .onEnded { _ in
+                        withAnimation(.spring(response: 0.5, dampingFraction: 0.5)) { pulls[drop.id] = nil }
+                    }
+            )
+            .position(center(drop))
+    }
+
+    @ViewBuilder
+    private func surface(_ drop: TimelineSkillDrop) -> some View {
+        switch drop.state {
+        case .settled:
+            Color.clear.glassEffect(.regular.tint(Theme.accentColor).interactive(), in: Circle())
+        case .waiting:
+            Circle().strokeBorder(Theme.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
+                .glassEffect(.regular.tint(Theme.accentColor.opacity(0.35)).interactive(), in: Circle())
+        case .open(let level):
+            ZStack {
+                TimelineDropWave(level: level, amplitude: 2.2).fill(Theme.accentColor).clipShape(Circle())
+                Circle().strokeBorder(Theme.accentColor.opacity(drop.isFocus ? 0.8 : 0.5), lineWidth: 1.5)
+            }
+            .glassEffect(.regular.interactive(), in: Circle())
+        case .closed:
+            Circle().strokeBorder(Theme.primaryText.opacity(0.14), lineWidth: 1.5)
+                .glassEffect(.clear.interactive(), in: Circle())
+        }
+    }
+
+    private func label(_ drop: TimelineSkillDrop) -> some View {
+        let point: CGPoint = center(drop)
+        return Text(drop.name)
+            .font(Typography.sans(size: 11, weight: drop.isFocus ? .bold : .medium, relativeTo: .caption2))
+            .foregroundStyle(drop.isFocus ? Theme.primaryText : Theme.secondaryText)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .frame(width: labelWidth, height: labelHeight, alignment: .top)
+            .position(x: point.x, y: point.y + size / 2 + labelGap + labelHeight / 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 粒と粒をつなぐ線(端の点が動く時は、線も一緒に動かす)。
+struct TimelineDropLine: Shape {
+    var from: CGPoint
+    var to: CGPoint
+
+    var animatableData: AnimatablePair<CGPoint.AnimatableData, CGPoint.AnimatableData> {
+        get { AnimatablePair(from.animatableData, to.animatableData) }
+        set {
+            from.animatableData = newValue.first
+            to.animatableData = newValue.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path: Path = Path()
+        path.move(to: from)
+        path.addLine(to: to)
+        return path
+    }
+}
+
+/// 粒と粒をつなぐ帯(ガラスで描くくびれ)。
+struct TimelineDropNeck: Shape {
+    var from: CGPoint
+    var to: CGPoint
+    var width: CGFloat
+
+    var animatableData: AnimatablePair<AnimatablePair<CGPoint.AnimatableData, CGPoint.AnimatableData>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(from.animatableData, to.animatableData), width) }
+        set {
+            from.animatableData = newValue.first.first
+            to.animatableData = newValue.first.second
+            width = newValue.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let length: CGFloat = max(1, hypot(to.x - from.x, to.y - from.y))
+        let normal: CGVector = CGVector(dx: -(to.y - from.y) / length * width / 2, dy: (to.x - from.x) / length * width / 2)
+        var path: Path = Path()
+        path.move(to: CGPoint(x: from.x + normal.dx, y: from.y + normal.dy))
+        path.addLine(to: CGPoint(x: to.x + normal.dx, y: to.y + normal.dy))
+        path.addLine(to: CGPoint(x: to.x - normal.dx, y: to.y - normal.dy))
+        path.addLine(to: CGPoint(x: from.x - normal.dx, y: from.y - normal.dy))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// 下から `level`(0〜1)まで満ちた液体。水面はゆるい波。
+struct TimelineDropWave: Shape {
+    let level: Double
+    let amplitude: Double
+
+    func path(in rect: CGRect) -> Path {
+        var path: Path = Path()
+        let top: CGFloat = rect.maxY - rect.height * level
+        let steps: Int = 24
+        path.move(to: CGPoint(x: rect.minX, y: top))
+        for step in 0...steps {
+            let t: Double = Double(step) / Double(steps)
+            path.addLine(to: CGPoint(x: rect.minX + rect.width * t, y: top + sin(t * Double.pi * 2) * amplitude))
+        }
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+#if DEBUG
+/// 画面の確かめ用(`-skill-drops-demo`): 実際の知識グラフの粒に、全部の状態が並ぶように状態だけを割り当てる。
+enum TimelineSkillDropsDemo {
+    static var isEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-skill-drops-demo") }
+
+    static func apply(_ graph: TimelineSkillDropGraph) -> TimelineSkillDropGraph {
+        let states: [TimelineSkillDropState] = [.settled, .open(0.62), .closed, .settled, .waiting]
+        var result: TimelineSkillDropGraph = graph
+        for index in result.drops.indices { result.drops[index].state = states[index % states.count] }
+        result.caption = TimelineSkillDropGraph.caption(for: result.drops)
+        return result
+    }
+}
+#endif
