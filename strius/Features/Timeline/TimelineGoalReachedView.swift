@@ -108,7 +108,10 @@ struct TimelineGoalResultScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
+                // 粒へ寄る間、知識グラフの上の方の粒と名前は、見出しの下をくぐって外へ出る(見出しの上を通ると、見出しが隠れた)。
                 header
+                    .background(Theme.ground.padding(.horizontal, -24).padding(.top, -240).padding(.bottom, -12))
+                    .zIndex(2)
                 hero.zIndex(1)
                 unitProgress.opacity(isBallShown ? 1 : 0)
                 numbers.opacity(isBallShown ? 1 : 0)
