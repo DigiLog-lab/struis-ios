@@ -48,6 +48,8 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
             shutter.tap()
             XCTAssertTrue(result.appears(timeout: 40), "採点の結果が出ない")
         }
+        // 1 問も答えない時は、1 問目が出るまで待つ。
+        if count == 0 { XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 60), "1問目が出ない") }
         XCTAssertTrue(app.descendants(matching: .any)["timeline-goal-dots"].firstMatch.appears(timeout: 10), "区切りまでの点が出ない")
         // 結果が出る動きが落ち着くまで待つ。
         sleep(3)
