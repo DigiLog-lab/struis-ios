@@ -241,20 +241,28 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
     func testGoalBallTilt() throws {
         let directory: URL = try outputDirectory()
         continueAfterFailure = true
+        // 確かめたい条件は、テストの環境変数で渡す: 傾きを流し始めるまでの秒(既定 7 = 玉が満ちた後)、動きを遅くする倍率、満ちた時の量。
+        let runner: [String: String] = ProcessInfo.processInfo.environment
+        var environment: [String: String] = [
+            "STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo",
+            "STRUIS_GOAL_TILT_DEMO": runner["STRUIS_GOAL_TILT_DEMO"] ?? "7",
+        ]
+        for key in ["STRUIS_GOAL_SCREEN_SLOW", "STRUIS_GOAL_FULL_LEVEL"] {
+            if let value: String = runner[key], !value.isEmpty { environment[key] = value }
+        }
+        let name: String = "tilt" + (runner["STRUIS_GOAL_TILT_NAME"].map { "-" + $0 } ?? "")
         let app: XCUIApplication = answerFirstProblem(
-            arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"], wrong: false, count: 2,
-            environment: ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:4", "STRUIS_GOAL_TILT_DEMO": "7"]
+            arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"], wrong: false, count: 2, environment: environment
         )
         app.buttons["timeline-next"].tap()
         XCTAssertTrue(app.buttons["timeline-goal-next"].appears(timeout: 20), "区切りの結果の画面が出ない")
-        // 玉が満ちるまで待ってから、傾きの値が流れている間を、間を空けて撮る。
-        sleep(6)
-        for index in 1...9 {
-            try shot("tilt-\(index)", into: directory)
-            usleep(650_000)
+        // 傾きの値が流れている間を、間を空けて撮る。
+        for index in 1...16 {
+            try shot("\(name)-\(String(format: "%02d", index))", into: directory)
+            usleep(700_000)
         }
-        sleep(4)
-        try shot("tilt-end", into: directory)
+        sleep(8)
+        try shot("\(name)-end", into: directory)
         app.terminate()
     }
 

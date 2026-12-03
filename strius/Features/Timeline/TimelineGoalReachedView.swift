@@ -46,7 +46,13 @@ struct TimelineGoalResultScreen: View {
     private static let heroHeight: CGFloat = 196
     private static let lastStep: Int = 5
     /// 満ちた時の液体の量。上に空気を少し残す(全部埋めると水面が消えて、傾けても何も変わらない)。
-    private static let fullLevel: Double = 0.88
+    private static var fullLevel: Double {
+        #if DEBUG
+        // 画面の確かめ用(`STRUIS_GOAL_FULL_LEVEL=0.8`): 空気の量を変えて見比べる。
+        if let text: String = ProcessInfo.processInfo.environment["STRUIS_GOAL_FULL_LEVEL"], let value: Double = Double(text), (0.5...1).contains(value) { return value }
+        #endif
+        return 0.88
+    }
 
     /// 玉の作り(見比べ用。`-timeline-goal-ball A` のように渡す。渡さなければ B)。2026-12-03 に 3 通りを撮って見比べた。
     private enum Ball: String {
@@ -435,10 +441,12 @@ final class TimelineGoalTilt {
             let started: Date = Date()
             while !Task.isCancelled {
                 let t: Double = Date().timeIntervalSince(started)
-                guard t < 9 else { break }
-                // 右へ 30 度 → 戻す → 左へ 30 度 → 戻す、を 1.5 秒ずつ。傾ける動きは 0.25 秒。
-                let poses: [Double] = [30, 0, -30, 0, 30, 0]
-                let index: Int = min(poses.count - 1, Int(t / 1.5))
+                guard t < 18 else { break }
+                // 右へ 30 度 → 戻す → 左へ 30 度 → 戻す、を 1.5 秒ずつ繰り返す。傾ける動きは 0.25 秒。最後は戻して終わる。
+                let cycle: [Double] = [30, 0, -30, 0]
+                let slot: Int = Int(t / 1.5)
+                let poses: [Double] = (0..<12).map { $0 == 11 ? 0 : cycle[$0 % cycle.count] }
+                let index: Int = min(poses.count - 1, slot)
                 let from: Double = index == 0 ? 0 : poses[index - 1]
                 let blend: Double = min(1, (t - Double(index) * 1.5) / 0.25)
                 let degrees: Double = from + (poses[index] - from) * blend
