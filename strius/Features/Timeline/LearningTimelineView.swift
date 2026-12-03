@@ -1194,7 +1194,7 @@ struct LearningTimelineView: View {
     }
 
     /// 送るボタン・採点中・次へ の円の直径(iPad の「送る」は 64pt)。
-    private var slotDiameter: CGFloat { layout.isPad ? TimelineLayout.sendDiameter : 72 }
+    private var slotDiameter: CGFloat { layout.isPad ? TimelineLayout.sendDiameter : TimelineLayout.prominentDiameter }
 
     @discardableResult
     private func sendInk() -> Bool {

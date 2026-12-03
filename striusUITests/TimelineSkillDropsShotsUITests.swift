@@ -191,6 +191,21 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         app.terminate()
     }
 
+    /// 銅色の丸いボタン(答え・次へ)の大きさを、72pt(今まで)・60pt・52pt(ほかのボタンと同じ)で撮って見比べる。
+    @MainActor
+    func testProminentButtonSizes() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        for size in ["72", "60", "52"] {
+            let app: XCUIApplication = answerFirstProblem(
+                arguments: ["-timeline-prominent-diameter", size], wrong: false, count: 1,
+                onProblem: { _ in try? XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("size-\(size)-solving.png")) }
+            )
+            try shot("size-\(size)-result", into: directory)
+            app.terminate()
+        }
+    }
+
     /// 列を押して知識グラフの画面を開き、粒を指で引っぱり、閉じる(録画して動きを見る用)。練習中の粒を定着した塊に近づけ、次に、定着した粒を塊から引き離す。
     @MainActor
     func testPullingDrops() throws {

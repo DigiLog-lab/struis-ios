@@ -449,10 +449,10 @@ struct TimelinePullButton: View {
     @State private var isDragging = false
 
     var body: some View {
-        let size: CGFloat = prominent ? 72 : 52
+        let size: CGFloat = prominent ? TimelineLayout.prominentDiameter : TimelineLayout.buttonDiameter
         VStack(spacing: 6) {
             Image(systemName: symbol)
-                .font(.system(size: prominent ? 26 : 20, weight: .semibold))
+                .font(.system(size: prominent ? TimelineLayout.prominentSymbolSize(size) : TimelineLayout.buttonSymbolSize, weight: .semibold))
                 .foregroundStyle(prominent ? Theme.onAccent : Theme.primaryText)
                 .frame(width: size, height: size)
                 .background {
