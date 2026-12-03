@@ -816,7 +816,7 @@ struct LearningTimelineView: View {
         }
     }
 
-    /// 左下: 前に解いた印(「↺ 2日前 ○」)と通し番号。
+    /// 左下: 前に解いた印(「↺ 2日前 ○」)。通し番号(「No. 7」)は、ほかのどこにも使っていない数字だったので外した。
     private func footnote(_ card: TimelineCardRecord) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             switch store.badge {
@@ -830,7 +830,6 @@ struct LearningTimelineView: View {
             default:
                 EmptyView()
             }
-            Text("No. \(store.problemNumber)").font(Typography.ordinal).foregroundStyle(Theme.tertiaryText)
         }
         .font(Typography.sans(size: 14, weight: .medium))
         .foregroundStyle(Theme.secondaryText)

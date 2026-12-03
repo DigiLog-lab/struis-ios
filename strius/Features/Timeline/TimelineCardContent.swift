@@ -91,7 +91,12 @@ struct TimelineProblemView: View {
             if store.badge == .resume, store.currentID == card.id {
                 TimelineChip(text: "昨日", symbol: TimelineSymbol.past, tinted: true)
             } else if let chain, chain.position > 1 {
-                TimelineChip(text: "続き", symbol: TimelineSymbol.chain, tinted: true)
+                // 続きの何問目かは、このチップの中に入れる(前は右に 3 本線と「3 / 3」を別に出していて、同じことを 2 か所で言っていた)。
+                TimelineChip(text: "続き \(chain.position) / \(chain.total)", symbol: TimelineSymbol.chain, tinted: true)
+                    .monospacedDigit()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("続きの \(chain.position) 問目、全 \(chain.total) 問")
+                    .accessibilityIdentifier("timeline-chain-bar")
             } else if card.origin == "easier" {
                 TimelineChip(text: "一段戻す", symbol: TimelineSymbol.back, tinted: true)
             } else if card.origin == "variant" {
@@ -106,7 +111,6 @@ struct TimelineProblemView: View {
                 TimelineChip(text: TimelineCards.Kind(rawValue: card.kind)?.title, symbol: nil).accessibilityLabel("カード \(number)")
             }
             Spacer(minLength: 0)
-            if let chain { TimelineChainBar(position: chain.position, total: chain.total) }
         }
     }
 }
@@ -156,13 +160,9 @@ struct TimelineProcedureList: View {
                     // 書く面の上にあっても押せるようにする。
                     .timelineInkPassThrough()
                 } else {
-                    HStack {
-                        Text(store.skillName(skill)).font(Typography.sans(size: 15, weight: .medium))
-                        Spacer()
-                        HStack(spacing: 4) {
-                            ForEach(0..<min(3, store.solvedToday(skill)), id: \.self) { _ in TimelineMark(correct: true, size: 11) }
-                        }
-                    }
+                    // 名前だけの札(前は右に、今日正解した回数の ○ を並べていた。上の帯の点と同じスキルの進みを、別の数え方で
+                    // 出していたので外した)。押せないので、幅は名前に合わせる。
+                    Text(store.skillName(skill)).font(Typography.sans(size: 15, weight: .medium))
                     .foregroundStyle(Theme.primaryText)
                     .padding(.horizontal, 16).padding(.vertical, 11)
                     .background(Theme.hairline, in: Capsule())

@@ -18,7 +18,8 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
 
     /// 起動して `count` 問を撮って送り、最後の結果の画面まで進める(その日の最初の 1 問はスキルの ○× に数えないので、実際の状態は 2 問目で撮る)。
     @MainActor
-    private func answerFirstProblem(arguments: [String], wrong: Bool, count: Int = 1, environment: [String: String] = [:]) -> XCUIApplication {
+    private func answerFirstProblem(arguments: [String], wrong: Bool, count: Int = 1, environment: [String: String] = [:],
+                                    onProblem: ((Int) -> Void)? = nil) -> XCUIApplication {
         XCUIDevice.shared.orientation = .portrait
         let app: XCUIApplication = XCUIApplication()
         app.launchArguments = ["-skip-onboarding"] + arguments
@@ -35,6 +36,11 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         for index in 0..<count {
             if index > 0 { app.buttons["timeline-next"].tap() }
             XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 60), "\(index + 1)問目が出ない")
+            if let onProblem {
+                // 問題が出る動きが落ち着くまで待ってから撮る。
+                sleep(2)
+                onProblem(index)
+            }
             app.buttons["timeline-capture"].drag(by: Self.toCamera)
             let shutter: XCUIElement = app.buttons["chat-camera-shutter"]
             XCTAssertTrue(shutter.appears(timeout: 10), "撮る画面が出ない")
@@ -142,6 +148,23 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         }
         sleep(16)
         try shot("goal-miss-5-screen", into: directory)
+        app.terminate()
+    }
+
+    /// 問題を解く画面と結果の画面を、続きの 1 問目・2 問目・3 問目で撮る(画面の部品を減らす前後を見比べる用)。
+    @MainActor
+    func testTimelineScreens() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        let app: XCUIApplication = answerFirstProblem(
+            arguments: ["-timeline-step-up", "YES"], wrong: false, count: 2, environment: ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:4"],
+            onProblem: { index in try? XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("screen-\(index + 1)-solving.png")) }
+        )
+        try shot("screen-2-result", into: directory)
+        app.buttons["timeline-next"].tap()
+        XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 30), "次の問題が出ない")
+        sleep(2)
+        try shot("screen-3-solving", into: directory)
         app.terminate()
     }
 
