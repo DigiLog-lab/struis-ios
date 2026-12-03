@@ -79,7 +79,7 @@ def ask(model, key, with_step_ahead):
     ]
     task = (PROMPTS / "timeline_instructions.md").read_text().strip()
     text = task + "\n\n# 今回の材料\n\n" + json.dumps(materials(with_step_ahead), ensure_ascii=False, indent=2)
-    body = {"model": model, "max_tokens": 12000, "system": system, "messages": [{"role": "user", "content": text}]}
+    body = {"model": model, "max_tokens": 24000, "system": system, "messages": [{"role": "user", "content": text}]}
     req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(body).encode(),
                                  headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
     started = time.time()

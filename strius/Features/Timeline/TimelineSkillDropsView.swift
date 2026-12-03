@@ -6,7 +6,7 @@ import SwiftUI
 // - 点の列を押すと、知識グラフの画面(`TimelineSkillTreeScreen`)が、点の列から広がる形で開く。上が前提、下がそれを使う先。
 //   今解いている問題のスキルの粒は、輪で囲む。
 // - 粒はスキル 1 つ。定着した粒は銅色の Liquid Glass で、前提でつながる定着した粒とは、ガラスのくびれでつながって 1 つの塊になる。
-//   練習中の粒は液体が溜まる(量は進み)。確かめ待ちの粒は薄い銅色に点線。まだ答案が無い粒は薄い輪。
+//   練習中の粒は薄い銅色の液体が溜まる(量は進み)。確かめ待ちの粒は薄い銅色に点線。まだ答案が無い粒は薄い輪。
 // - 知識グラフの画面では、粒を指で引っぱれる。離すとバネで戻る。1つの `GlassEffectContainer` に入れてあるので、引っぱって
 //   近づけた粒どうしは溶け合い、つながった塊を引き離すと、くびれが細くなって切れる。
 
@@ -130,6 +130,9 @@ struct TimelineSkillTreeScreen: View {
 /// 粒の見本(ガラスを使わない小さい絵。凡例に使う)。
 struct TimelineDropSwatch: View {
     let state: TimelineSkillDropState
+    /// 練習中の粒の液体の濃さ。確かめ待ちの粒と同じ薄い銅色にする(濃い銅色の液体だと、満ちて確かめ待ちになった時に色が薄くなり、
+    /// 進んだのに減ったように見えた。薄い液体が満ちる → 確かめ待ち → 定着で濃い銅色、の順に濃くなる)。
+    static let liquidOpacity: Double = 0.5
 
     var body: some View {
         switch state {
@@ -143,7 +146,7 @@ struct TimelineDropSwatch: View {
         case .open(let level):
             ZStack {
                 Circle().fill(Theme.card)
-                TimelineDropWave(level: level, amplitude: 1).fill(Theme.accentColor).clipShape(Circle())
+                TimelineDropWave(level: level, amplitude: 1).fill(Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity)).clipShape(Circle())
                 Circle().strokeBorder(Theme.accentColor.opacity(0.6), lineWidth: 1)
             }
         case .closed:
@@ -338,7 +341,7 @@ struct TimelineSkillDropsView: View {
                 .glassEffect(.regular.tint(Theme.accentColor.opacity(0.35)).interactive(isTree), in: Circle())
         case .open(let level):
             ZStack {
-                TimelineDropWave(level: level, amplitude: isTree ? 2.2 : 1.4).fill(Theme.accentColor).clipShape(Circle())
+                TimelineDropWave(level: level, amplitude: isTree ? 2.2 : 1.4).fill(Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity)).clipShape(Circle())
                 Circle().strokeBorder(Theme.accentColor.opacity(0.55), lineWidth: 1.5)
             }
             .glassEffect(.regular.interactive(isTree), in: Circle())

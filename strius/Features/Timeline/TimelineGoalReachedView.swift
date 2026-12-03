@@ -99,7 +99,18 @@ struct TimelineGoalReachedView: View {
                     .padding(.top, 12)
                     .frame(width: proxy.size.width, alignment: .leading)
                 ZStack(alignment: .topLeading) {
-                    ForEach(goal.graph.links) { link in line(link, m) }
+                    // 線は、名前の所で切る(タイムラインの地は上下で色が変わるので、名前に地の色を敷くと四角く見えた)。
+                    ZStack(alignment: .topLeading) {
+                        ForEach(goal.graph.links) { link in line(link, m) }
+                    }
+                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                    .mask {
+                        ZStack(alignment: .topLeading) {
+                            Rectangle().fill(Color.black)
+                            ForEach(goal.graph.drops) { drop in label(drop, m, asCutout: true).blendMode(.destinationOut) }
+                        }
+                        .compositingGroup()
+                    }
                     pulse(m)
                     nextRing(m)
                     GlassEffectContainer(spacing: 14) {
@@ -109,7 +120,7 @@ struct TimelineGoalReachedView: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
-                    ForEach(goal.graph.drops) { drop in label(drop, m) }
+                    ForEach(goal.graph.drops) { drop in label(drop, m, asCutout: false) }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                 wrongDots(proxy.size)
@@ -279,7 +290,7 @@ struct TimelineGoalReachedView: View {
     private var clearedSurface: some View {
         ZStack {
             ZStack {
-                TimelineDropWave(level: goal.fillBefore, amplitude: 2.2).fill(Theme.accentColor).clipShape(Circle())
+                TimelineDropWave(level: goal.fillBefore, amplitude: 2.2).fill(Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity)).clipShape(Circle())
                 Circle().strokeBorder(Theme.accentColor.opacity(0.55), lineWidth: 1.5)
             }
             .opacity(hasLanded ? 0 : 1)
@@ -299,7 +310,7 @@ struct TimelineGoalReachedView: View {
                 .glassEffect(.regular.tint(Theme.accentColor.opacity(0.35)), in: Circle())
         case .open(let level):
             ZStack {
-                TimelineDropWave(level: level, amplitude: 2.2).fill(Theme.accentColor).clipShape(Circle())
+                TimelineDropWave(level: level, amplitude: 2.2).fill(Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity)).clipShape(Circle())
                 Circle().strokeBorder(Theme.accentColor.opacity(0.55), lineWidth: 1.5)
             }
             .glassEffect(.regular, in: Circle())
@@ -311,7 +322,8 @@ struct TimelineGoalReachedView: View {
         }
     }
 
-    private func label(_ drop: TimelineSkillDrop, _ m: Metrics) -> some View {
+    /// スキルの名前。`asCutout` が真の時は、線を切るための型(名前と同じ大きさの、塗った角丸)。
+    private func label(_ drop: TimelineSkillDrop, _ m: Metrics, asCutout: Bool) -> some View {
         let point: CGPoint = m.center(drop)
         let strong: Bool = drop.id == goal.skillID || (drop.id == goal.nextSkillID && stage >= 5)
         let width: CGFloat = min(Self.labelWidth, m.column - 4)
@@ -324,7 +336,7 @@ struct TimelineGoalReachedView: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
-            .background(Theme.ground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background(asCutout ? Color.black : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .frame(width: width, height: Self.labelHeight, alignment: .top)
             .position(x: point.x, y: point.y + m.size / 2 + Self.labelGap + Self.labelHeight / 2)
     }
@@ -381,10 +393,19 @@ struct TimelineGoalReachedView: View {
         let grow: Double = Self.ease(raw)
         let head: CGFloat = merged + (size / 2 + 0.6 - merged) * grow
         // 尾: 少し遅れてついてくる小さい丸(落ちている間だけ、粒が縦に伸びて見える)。
-        let tails: [(lag: Double, part: CGFloat)] = [(0, 1), (0.1, 0.72), (0.2, 0.46)]
+        let tails: [(lag: Double, part: CGFloat)] = [(0, 1), (0.035, 0.86), (0.07, 0.72), (0.105, 0.58), (0.14, 0.44), (0.175, 0.3)]
         return tails.map { tail in
             (center: Self.mix(hub, target, Self.ease(raw - tail.lag)), radius: head * tail.part)
         }
+    }
+
+    /// 動く液体の濃さ。小さい点の液体が大きい粒に広がるので、落ちる間に、確かめ待ちの粒の薄い銅色まで薄まる。着いたら消える
+    /// (その下で、粒が確かめ待ちに変わっている)。
+    private func flightOpacity(_ t: Double) -> Double {
+        let pale: Double = TimelineDropSwatch.liquidOpacity
+        if t < Beat.fall { return 1 }
+        if t < Beat.land { return 1 - (1 - pale) * Self.ease((t - Beat.fall) / (Beat.land - Beat.fall)) }
+        return pale * max(0, 1 - (t - Beat.land) / Beat.fade)
     }
 
     /// 上の帯の点から、通ったスキルの粒の場所まで動く液体。丸をぼかしてから濃い所だけを塗るので、近い丸どうしはつながって見える。
@@ -409,7 +430,7 @@ struct TimelineGoalReachedView: View {
                         }
                     }
                 }
-                .opacity(t < Beat.land ? 1 : max(0, 1 - (t - Beat.land) / Beat.fade))
+                .opacity(flightOpacity(t))
             }
             .frame(width: area.width, height: area.height + lift)
             .offset(y: -lift)
