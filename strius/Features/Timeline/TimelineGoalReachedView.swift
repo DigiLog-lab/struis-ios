@@ -164,7 +164,8 @@ struct TimelineGoalResultScreen: View {
             let count: Int = max(1, goal.unit.count)
             let gap: CGFloat = count > 14 ? 2 : 4
             let width: CGFloat = max(2, (proxy.size.width - gap * CGFloat(count - 1)) / CGFloat(count))
-            let barY: CGFloat = Self.trackHeight - Self.barHeight / 2
+            // 点が棒に入ったら、点の列の分の高さを畳む(空いた行を残さない)。棒が、点のあった行まで上がる。
+            let barY: CGFloat = (isPlaced ? Self.barHeight : Self.trackHeight) - Self.barHeight / 2
             let dotY: CGFloat = Self.dotSize / 2
             let slot: Int = goal.unit.firstIndex { $0.id == goal.skillID } ?? 0
             let slotCenter: CGPoint = CGPoint(x: CGFloat(slot) * (width + gap) + width / 2, y: barY)
@@ -191,7 +192,7 @@ struct TimelineGoalResultScreen: View {
                     .opacity(isGathered ? 1 : 0)
             }
         }
-        .frame(height: Self.trackHeight)
+        .frame(height: isPlaced ? Self.barHeight : Self.trackHeight)
     }
 
     private func isPassed(_ drop: TimelineSkillDrop) -> Bool { drop.state == .settled || drop.state == .waiting }
