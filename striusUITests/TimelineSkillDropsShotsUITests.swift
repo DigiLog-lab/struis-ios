@@ -210,26 +210,27 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
     }
 
     /// 区切りの結果の画面が、知識グラフから粒へ寄って始まるのを撮る。録画して動きを見る。確かめたい条件は、テストの環境変数で渡す:
-    /// 寄った先の玉をどこから始めるか(`STRUIS_GOAL_ZOOM_START=node` で、粒に溜まっていた量から)と、動きを遅くする倍率。
+    /// 動きを遅くする倍率、スキルの多い知識グラフに差し替えるか(`STRUIS_GOAL_GRAPH_DEMO=big`)、続けて撮る枚数。
     @MainActor
     func testGoalZoomFromGraph() throws {
         let directory: URL = try outputDirectory()
         continueAfterFailure = true
         let runner: [String: String] = ProcessInfo.processInfo.environment
         var environment: [String: String] = ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo"]
-        for key in ["STRUIS_GOAL_SCREEN_SLOW", "STRUIS_GOAL_ZOOM_START"] {
+        for key in ["STRUIS_GOAL_SCREEN_SLOW", "STRUIS_GOAL_GRAPH_DEMO"] {
             if let value: String = runner[key], !value.isEmpty { environment[key] = value }
         }
         let name: String = "zoom" + (runner["STRUIS_GOAL_ZOOM_NAME"].map { "-" + $0 } ?? "")
         let app: XCUIApplication = answerFirstProblem(
             arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"], wrong: false, count: 2, environment: environment
         )
+        let count: Int = Int(runner["STRUIS_GOAL_ZOOM_SHOTS"] ?? "") ?? 14
         app.buttons["timeline-next"].tap()
-        for index in 1...14 {
+        for index in 1...count {
             try shot("\(name)-\(String(format: "%02d", index))", into: directory)
         }
         XCTAssertTrue(app.buttons["timeline-goal-next"].appears(timeout: 20), "区切りの結果の画面が出ない")
-        sleep(14)
+        sleep(count > 14 ? 6 : 14)
         try shot("\(name)-end", into: directory)
         app.terminate()
     }

@@ -10,9 +10,11 @@ import SwiftUI
 // - ガラスは、この玉と「次へ」(主な操作なので色を付ける)の 2 つだけ。ほかの中身は平らに描く(影・カードを使わない)。
 // - 最初に、単元の知識グラフ(今の答案の前の状態)を出す。区切りに届いたスキルの粒へ寄って、その粒が玉になる(2026-12-04。
 //   いきなり大きな玉が出ると、小さい点 5 つで満ちる量と釣り合って見えなかった。玉 = そのスキルの粒、と分かるようにする)。
+//   玉は、粒に溜まっていた量(今の答案の前)と、粒と同じ薄い銅色から始める。空から始めると、寄った直後に、粒に溜まっていた
+//   液体が消えて見えた(2 通りを撮って見比べて、持ち主がこちらに決めた)。
 // - 中身は上から順に出す。出すのは答案の記録から出る事実だけで、点数・バッジ・褒める言葉・こちらで作った段階の名前は出さない。
 //   1. 単元の名前と、区切りに届いたスキルの名前。
-//   2. ガラスの玉。区切りの判定に使った答案の点が 1 つずつ玉に落ちて、○ の分だけ液体が溜まる(× の点は溜まらない)。
+//   2. ガラスの玉。今の答案の点が 1 つ玉に落ちて、最後の分だけ液体が溜まる。満ちたら、薄い銅色が濃い銅色に変わる。
 //   3. 単元の進み(通ったスキルの数 / スキルの数 と、スキル 1 つが 1 本の棒)。玉が満ちたら 1 本増える。
 //   4. 数字 3 つ: 解いた問題の数・かかった時間・解いた日の数。
 //   5. 次の問題。
@@ -67,23 +69,8 @@ struct TimelineGoalResultScreen: View {
         return 0.82
     }
 
-    /// 寄った先の玉を、どこから始めるか(見比べ用。`STRUIS_GOAL_ZOOM_START=node` で、粒に溜まっていた量から)。
-    private enum Start {
-        /// 空から始めて、判定に使った答案の点を全部落とす。
-        case empty
-        /// 粒に溜まっていた量(今の答案の前)から始めて、今の答案の点だけを落とす。満ちるまでは、粒と同じ薄い銅色。
-        case node
-    }
-
-    private var start: Start {
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["STRUIS_GOAL_ZOOM_START"] == "node" { return Start.node }
-        #endif
-        return Start.empty
-    }
-
     /// 最初から玉の中にある点の数(今の答案の前の分)。
-    private var preLanded: Int { start == .node ? max(0, goal.dots.count - 1) : 0 }
+    private var preLanded: Int { max(0, goal.dots.count - 1) }
     private var landedCount: Int { max(landed, preLanded) }
     private var fallingCount: Int { max(falling, preLanded) }
     private var shownLevel: Double { max(level, level(afterLanding: preLanded)) }
@@ -156,7 +143,6 @@ struct TimelineGoalResultScreen: View {
     private func run() async {
         guard !didStart else { return }
         didStart = true
-        isDark = start == .empty
         if reduceMotion {
             skip()
             return
@@ -254,7 +240,7 @@ struct TimelineGoalResultScreen: View {
     /// 寄る前は、見出しの下から「次へ」の上までに収まるように縮める。
     @ViewBuilder
     private func tree(width: CGFloat, ballCenter: CGPoint) -> some View {
-        let layout: TimelineSkillDropsView = TimelineSkillDropsView(graph: goal.graph, style: .tree(width: width))
+        let layout: TimelineSkillDropsView = TimelineSkillDropsView(graph: shownGraph, style: .tree(width: width))
         let size: CGSize = layout.treeContentSize
         if let node: CGPoint = layout.treeCenter(of: goal.skillID), size.width > 0, size.height > 0 {
             let room: CGFloat = max(240, viewHeight - 250)
@@ -271,6 +257,38 @@ struct TimelineGoalResultScreen: View {
         }
     }
 
+    /// 最初に出す知識グラフ。画面の確かめ用(`STRUIS_GOAL_GRAPH_DEMO=big`)に、スキルの多い単元の形(7 段・24 個)に差し替えられる。
+    private var shownGraph: TimelineSkillDropGraph {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["STRUIS_GOAL_GRAPH_DEMO"] == "big" { return Self.bigGraph(focus: goal.skillID, name: goal.skillName) }
+        #endif
+        return goal.graph
+    }
+
+    #if DEBUG
+    private static func bigGraph(focus: String, name: String) -> TimelineSkillDropGraph {
+        let widths: [Int] = [2, 4, 5, 4, 4, 3, 2]
+        var drops: [TimelineSkillDrop] = []
+        var links: [TimelineSkillDropLink] = []
+        for (layer, width) in widths.enumerated() {
+            for row in 0..<width {
+                let isFocus: Bool = layer == 3 && row == 1
+                let state: TimelineSkillDropState = isFocus ? .open(0.675) : (layer < 2 ? .settled : (layer == 2 ? .waiting : (layer == 3 && row == 0 ? .open(0.45) : .closed)))
+                let id: String = isFocus ? focus : "demo.\(layer).\(row)"
+                drops.append(TimelineSkillDrop(id: id, name: isFocus ? name : "スキル \(layer + 1)-\(row + 1)", state: state, isFocus: isFocus, layer: layer, row: row))
+                if layer > 0 {
+                    let above: Int = widths[layer - 1]
+                    for parent in Set([min(above - 1, row * above / width), min(above - 1, (row + 1) * above / width)]) {
+                        let from: String = layer - 1 == 3 && parent == 1 ? focus : "demo.\(layer - 1).\(parent)"
+                        links.append(TimelineSkillDropLink(from: from, to: id))
+                    }
+                }
+            }
+        }
+        return TimelineSkillDropGraph(drops: drops, links: links.sorted { $0.id < $1.id }, caption: nil)
+    }
+    #endif
+
     /// 玉の中の液体。平らな 1 色。端末を傾けた分だけ逆に回して、水面を地面に対して水平に保つ(玉は円なので、回しても量は同じ)。
     /// 揺れている間は、波を少し大きくする。
     private var liquid: some View {
@@ -283,7 +301,9 @@ struct TimelineGoalResultScreen: View {
     /// 区切りの判定に使った答案の点。上の列から、1 つずつ玉の中へ落ちる。
     private func dots(middle: CGFloat, center: CGPoint) -> some View {
         ForEach(Array(goal.dots.enumerated()), id: \.offset) { index, dot in
-            let start: CGPoint = CGPoint(x: middle + (CGFloat(index) - CGFloat(goal.dots.count - 1) / 2) * Self.dotPitch, y: Self.dotSize / 2 + 2)
+            // これから落とす点(今の答案の分)だけを、玉の真上に並べる。
+            let waiting: Int = goal.dots.count - preLanded
+            let start: CGPoint = CGPoint(x: middle + (CGFloat(index - preLanded) - CGFloat(waiting - 1) / 2) * Self.dotPitch, y: Self.dotSize / 2 + 2)
             // 落ちる先は、玉の中の、その時の水面の少し下。
             let target: CGPoint = CGPoint(x: middle, y: center.y + Self.ballSize / 2 - Self.ballSize * max(0.2, shownLevel) + 10)
             Group {
