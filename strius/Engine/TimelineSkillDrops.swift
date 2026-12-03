@@ -264,6 +264,96 @@ extension TimelineRules {
     }
 }
 
+/// 区切りが近いスキルと、その次に要るスキル(5枚を頼む時の材料 `step_ahead`)。
+nonisolated struct TimelineStepAhead: Equatable, Sendable {
+    /// 最短であと 1〜2 問で「先へ進んでよい」になるスキル。
+    let skillID: String
+    /// そのスキルが通った後に、新しく要るスキル(まだ通っていないもの)。
+    let nextSkillIDs: [String]
+}
+
+extension TimelineRules {
+    /// 区切りの直後の次の 1 枚を出すか(検討中の出し方。`-timeline-step-up YES` で入れる。既定は今まで通り)。
+    static var isStepUpEnabled: Bool { UserDefaults.standard.bool(forKey: "timeline-step-up") }
+    /// 「区切りが近い」とみなす、最短の残りの問題数。
+    static let stepAheadWithin: Int = 2
+}
+
+extension TimelineMachine {
+    /// 区切りが近いスキル(最短であと `TimelineRules.stepAheadWithin` 問以内)と、その次に要るスキル。区切りの直後に出す 1 枚を、
+    /// 5枚の中に先に用意してもらうために、5枚を頼む時の材料に入れる(AI を呼ぶ回数は増やさない)。
+    /// 次に要るスキルは、順に:
+    ///   1. 知識グラフでそのスキルを前提にしているスキル(線の先)
+    ///   2. 線の先のスキルが、ほかに前提にしているスキル(同じ先へ向かう、まだ通っていない隣のスキル)
+    /// 小単元のゴールの点(`goal.`)は入れない(ゴールは `goal_ready` で、前提が全部通ってから出す)。
+    /// 近い順に 2 つまで。次に要るスキルが無いスキルは出さない。
+    func stepAhead(inScope: (String) -> Bool = { _ in true }) -> [TimelineStepAhead] {
+        let counted: [String: [CountedMark]] = countedMarks
+        let active: Set<String> = Set(activeSkills.map(\.id))
+        let settled: [String] = skills.values.filter { $0.status == "mastered" || $0.status == "assumed" }.map(\.id)
+        let passed: Set<String> = clearedSkills.union(settled)
+        let links: [TimelineSkillEdgeRecord] = edges.values.filter {
+            $0.relation == "prerequisite" && $0.skillId != $0.requiresSkillId && active.contains($0.skillId) && active.contains($0.requiresSkillId)
+        }
+        func isNew(_ id: String) -> Bool { !passed.contains(id) && !id.hasPrefix("goal.") && inScope(id) }
+        var rows: [(left: Int, row: TimelineStepAhead)] = []
+        for id in active.sorted() where !passed.contains(id) && !id.hasPrefix("goal.") && inScope(id) {
+            let marks: [Bool] = (counted[id] ?? []).map(\.correct)
+            guard !marks.isEmpty else { continue }
+            let left: Int = TimelineRules.remainingToClear(marks)
+            guard left > 0, left <= TimelineRules.stepAheadWithin else { continue }
+            let dependents: [String] = links.filter { $0.requiresSkillId == id }.map(\.skillId).sorted()
+            let together: [String] = dependents.flatMap { dependent in links.filter { $0.skillId == dependent }.map(\.requiresSkillId).sorted() }
+            var next: [String] = []
+            for candidate in dependents + together where candidate != id && isNew(candidate) && !next.contains(candidate) { next.append(candidate) }
+            guard !next.isEmpty else { continue }
+            rows.append((left: left, row: TimelineStepAhead(skillID: id, nextSkillIDs: Array(next.prefix(3)))))
+        }
+        return rows.sorted { ($0.left, $0.row.skillID) < ($1.left, $1.row.skillID) }.prefix(2).map(\.row)
+    }
+}
+
+// MARK: - 区切りの画面(検討中。2026-12-03)
+
+/// 区切りに届いた直後に出す「どのくらい終わったか」の画面の材料。
+nonisolated struct TimelineGoalReached: Equatable, Sendable {
+    /// 区切りに届いたスキル。
+    let skillID: String
+    /// 届く前の、そのスキルの粒の液体の量(0〜1)。
+    let fillBefore: Double
+    /// 届いた後の、そのスキルの周り(前提と、それを使う先)。輪で囲む粒は無い(`isFocus` は全部 false)。
+    let graph: TimelineSkillDropGraph
+    /// 届いた後の、前提の線でつながるスキル全体(段の順)。「どのくらい終わったか」の列に使う。
+    let unit: [TimelineSkillDrop]
+    /// 上の帯に出ていた点(全部埋まっている)。
+    let dots: [TimelineGoalDot]
+    /// 次に出す問題で新しく使うスキル(区切りの直後の 1 枚がある時)。
+    let nextSkillID: String?
+
+    /// 通ったスキルの数(定着・確かめ待ち)。
+    var passedCount: Int { unit.filter { $0.state == .settled || $0.state == .waiting }.count }
+}
+
+extension TimelineMachine {
+    /// その答案でカードのスキルが区切りに届いていれば、区切りの画面の材料。届いていなければ nil。
+    func goalReached(by attemptID: String, card: TimelineCardRecord, nextSkillID: String?) -> TimelineGoalReached? {
+        let cleared: [String] = skillsCleared(by: attemptID)
+        guard let skillID: String = cleared.first(where: { card.skills.contains($0) }),
+              let near: TimelineSkillDropGraph = skillDropGraph(for: card, wide: false), near.drops.contains(where: { $0.id == skillID }),
+              let wide: TimelineSkillDropGraph = skillDropGraph(for: card, wide: true),
+              let dots: [TimelineGoalDot] = goalDots(for: card, answeredBy: attemptID) else { return nil }
+        let before: [Bool] = Array((countedMarks[skillID] ?? []).map(\.correct).dropLast())
+        let plain: [TimelineSkillDrop] = near.drops.map {
+            TimelineSkillDrop(id: $0.id, name: $0.name, state: $0.state, isFocus: false, layer: $0.layer, row: $0.row)
+        }
+        return TimelineGoalReached(
+            skillID: skillID, fillBefore: before.isEmpty ? 0.06 : TimelineSkillDropGraph.fill(before),
+            graph: TimelineSkillDropGraph(drops: plain, links: near.links, caption: nil),
+            unit: wide.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) }, dots: dots, nextSkillID: nextSkillID
+        )
+    }
+}
+
 extension TimelineMachine {
     /// その答案で「先へ進んでよい」になったスキル(その答案の前は、まだなっていなかったもの)。
     func skillsCleared(by attemptID: String) -> [String] {

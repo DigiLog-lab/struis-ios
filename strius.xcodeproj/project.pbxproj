@@ -306,6 +306,7 @@
 		E8C0285B7E7CC04DE7028BA9 /* ProgressLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80D8B2DB6EBBC00722D149D /* ProgressLabView.swift */; };
 		E87A64491A8BAD41B4CC3BFB /* TimelineSkillDrops.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B3EA4E3969958CE2CB86CD /* TimelineSkillDrops.swift */; };
 		E83240CD133059B29514751A /* TimelineSkillDropsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */; };
+		E8E4FA74C615CE902D0B313A /* TimelineGoalReachedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -641,6 +642,7 @@
 		E80D8B2DB6EBBC00722D149D /* ProgressLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressLabView.swift; sourceTree = "<group>"; };
 		E8B3EA4E3969958CE2CB86CD /* TimelineSkillDrops.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSkillDrops.swift; sourceTree = "<group>"; };
 		E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSkillDropsView.swift; sourceTree = "<group>"; };
+		E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineGoalReachedView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -1204,6 +1206,7 @@
 				E8698DE2583FF53B576AE056 /* TimelineProblemPanel.swift */,
 				E80D8B2DB6EBBC00722D149D /* ProgressLabView.swift */,
 				E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */,
+				E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */,
 			);
 			path = Timeline;
 			sourceTree = "<group>";
@@ -1917,6 +1920,7 @@
 				E8C0285B7E7CC04DE7028BA9 /* ProgressLabView.swift in Sources */,
 				E87A64491A8BAD41B4CC3BFB /* TimelineSkillDrops.swift in Sources */,
 				E83240CD133059B29514751A /* TimelineSkillDropsView.swift in Sources */,
+				E8E4FA74C615CE902D0B313A /* TimelineGoalReachedView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

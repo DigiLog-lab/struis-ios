@@ -99,6 +99,33 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         app.terminate()
     }
 
+    /// 区切りの画面(`-timeline-goal-screen YES`)。区切りに届いた結果の画面で「次へ」を押すと、問題の欄が区切りの画面に替わり、
+    /// 同じ場所の「次へ」をもう一度押すと次の問題へ進む。録画して動きを見る(`STRUIS_GOAL_SCREEN_SLOW` があれば、動きを遅くする)。
+    @MainActor
+    func testGoalReachedScreen() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        var environment: [String: String] = ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:4"]
+        let slowText: String = ProcessInfo.processInfo.environment["STRUIS_GOAL_SCREEN_SLOW"] ?? ""
+        let slow: Double = Double(slowText) ?? 1
+        if slow != 1 { environment["STRUIS_GOAL_SCREEN_SLOW"] = slowText }
+        let prefix: String = slow == 1 ? "goal" : "goal-slow"
+        let app: XCUIApplication = answerFirstProblem(arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"], wrong: false, count: 2,
+                                                      environment: environment)
+        try shot(prefix + "-0-result", into: directory)
+        app.buttons["timeline-next"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["timeline-goal-reached"].firstMatch.appears(timeout: 20), "区切りの画面が出ない")
+        // 動きが終わるまで待つ。
+        sleep(UInt32((4.5 * slow).rounded(.up)))
+        try shot(prefix + "-1-screen", into: directory)
+        XCTAssertFalse(app.buttons["timeline-capture"].exists, "区切りの画面の間に、次の問題が出ている")
+        app.buttons["timeline-next"].tap()
+        XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 30), "次の問題が出ない")
+        sleep(2)
+        try shot(prefix + "-2-next", into: directory)
+        app.terminate()
+    }
+
     /// 列を押して知識グラフの画面を開き、粒を指で引っぱり、閉じる(録画して動きを見る用)。練習中の粒を定着した塊に近づけ、次に、定着した粒を塊から引き離す。
     @MainActor
     func testPullingDrops() throws {

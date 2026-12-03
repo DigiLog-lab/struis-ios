@@ -172,6 +172,10 @@ final class TimelineStore {
 
     /// 区切りの直後に決めた次の 1 枚(下の帯に、新しく使うスキルの名前を出す)。次のカードへ進んでも、そのカードの間は残す。
     private(set) var stepUp: TimelineStepUp?
+    /// 区切りの画面の材料(検討中)。この答案でカードのスキルが区切りに届いた時だけ入る。次の問題へ進むと消える。
+    private(set) var goalReached: TimelineGoalReached?
+    /// 区切りの画面を出しているか。
+    private(set) var isGoalScreenPresented: Bool = false
     #if DEBUG
     private var didSeedDemoMarks: Bool = false
     #endif
@@ -818,7 +822,12 @@ final class TimelineStore {
     }
 
     /// 区切りの直後の次の 1 枚を出すか(検討中の出し方。`-timeline-step-up YES` で入れる。既定は今まで通り)。
-    static var isStepUpEnabled: Bool { UserDefaults.standard.bool(forKey: "timeline-step-up") }
+    static var isStepUpEnabled: Bool { TimelineRules.isStepUpEnabled }
+    /// 区切りの画面(「どのくらい終わったか」)を出すか(検討中。`-timeline-goal-screen YES` で入れる。既定は今まで通り)。
+    /// iPhone だけ(iPad の並びは、まだ作っていない)。
+    static var isGoalScreenEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "timeline-goal-screen") && UIDevice.current.userInterfaceIdiom == .phone
+    }
 
     #if DEBUG
     /// 画面の確かめ用(`STRUIS_MOCK_TIMELINE_SEED_MARKS=スキルのID:個数`): きのうの ○ をスキルに付けて、区切りの直前の状態を作る。
@@ -861,6 +870,13 @@ final class TimelineStore {
             initial.discardIDs += step.discardIDs
             stepUp = step
         }
+        // 区切りの画面(検討中。`-timeline-goal-screen YES` の時だけ): この答案でカードのスキルが区切りに届いていれば、「次へ」で
+        // 次の問題へ進む前に、どのくらい終わったかを 1 回見せる。
+        goalReached = nil
+        isGoalScreenPresented = false
+        if Self.isGoalScreenEnabled, outcome == .correct {
+            goalReached = machine.goalReached(by: attempt.id, card: card, nextSkillID: stepUp?.skillID)
+        }
         let returnTo = returnToID
         let next = await commitValue { machine -> TimelineRules.Next in
             var next = initial
@@ -886,6 +902,11 @@ final class TimelineStore {
             await continueReview()
             return
         }
+        // 区切りに届いた時は、1 回目の「次へ」で区切りの画面を出し、2 回目の「次へ」(同じ場所のボタン)で次の問題へ進む。
+        if goalReached != nil, !isGoalScreenPresented, case .result = phase {
+            isGoalScreenPresented = true
+            return
+        }
         let next = decided
         // 解く時間がいつもの2倍を超えても2択カードは出さない(飛ばした時と同じ理由。`skip()` を見てください)。
         // 戻った時の計算練習(#155)の × は、続けての × に数えない。
@@ -894,6 +915,8 @@ final class TimelineStore {
         if next?.requestBatch == true || TimelineRules.twoWrongInARow(counted) {
             await requestBatch(force: next?.requestBatch == true)
         }
+        goalReached = nil
+        isGoalScreenPresented = false
         show(next?.cardID ?? machine.queue.first?.id ?? machine.rapidCards.first?.id)
         // 5 問の区切り: 自分で付けた × が溜まっていれば、見直しのカードを挟む。
         if TimelineRules.reviewDue(machine.orderedAttempts) { isReviewCardPresented = true }
