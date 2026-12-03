@@ -330,9 +330,6 @@ nonisolated struct TimelineGoalReached: Equatable, Sendable, Identifiable {
     let dayCount: Int
     /// 区切りに届いた後の、前提の線でつながるスキル全体(段の順)。単元の進みの棒に使う。
     let unit: [TimelineSkillDrop]
-    /// この先のスキル(まだ通っていないもの。4 つまで)。次に出す問題で新しく使うスキルがあれば先頭で、`isFocus` が真。
-    /// その後に、区切りに届いたスキルを前提にしているスキル。
-    let ahead: [TimelineSkillDrop]
 
     var id: String { skillID }
     /// 通ったスキルの数(定着・確かめ待ち)。
@@ -341,25 +338,16 @@ nonisolated struct TimelineGoalReached: Equatable, Sendable, Identifiable {
 
 extension TimelineMachine {
     /// その答案でカードのスキルが区切りに届いていれば、結果の画面の材料。届いていなければ nil。
-    func goalReached(by attemptID: String, card: TimelineCardRecord, nextSkillID: String?) -> TimelineGoalReached? {
+    func goalReached(by attemptID: String, card: TimelineCardRecord) -> TimelineGoalReached? {
         let cleared: [String] = skillsCleared(by: attemptID)
         guard let skillID: String = cleared.first(where: { card.skills.contains($0) }), let skill: TimelineSkillRecord = skills[skillID],
               let wide: TimelineSkillDropGraph = skillDropGraph(for: card, wide: true),
               let dots: [TimelineGoalDot] = goalDots(for: card, answeredBy: attemptID) else { return nil }
         let marks: [CountedMark] = countedMarks[skillID] ?? []
         let seconds: Double = marks.reduce(0) { $0 + (attempts[$1.attemptID]?.seconds ?? 0) }
-        func isAhead(_ drop: TimelineSkillDrop) -> Bool { drop.state != .settled && drop.state != .waiting && drop.id != skillID }
-        var order: [String] = []
-        if let nextSkillID { order.append(nextSkillID) }
-        order += wide.links.filter { $0.from == skillID }.map(\.to)
-        var ahead: [TimelineSkillDrop] = []
-        for id in order where !ahead.contains(where: { $0.id == id }) {
-            guard let drop: TimelineSkillDrop = wide.drops.first(where: { $0.id == id }), isAhead(drop), ahead.count < 4 else { continue }
-            ahead.append(TimelineSkillDrop(id: drop.id, name: drop.name, state: drop.state, isFocus: id == nextSkillID, layer: drop.layer, row: drop.row))
-        }
         return TimelineGoalReached(
             skillID: skillID, skillName: skill.name, dots: dots, solvedCount: marks.count, seconds: seconds,
-            dayCount: Set(marks.map(\.day)).count, unit: wide.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) }, ahead: ahead
+            dayCount: Set(marks.map(\.day)).count, unit: wide.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) }
         )
     }
 }

@@ -877,7 +877,7 @@ final class TimelineStore {
         goalReached = nil
         isGoalScreenPresented = false
         if Self.isGoalScreenEnabled, outcome == .correct {
-            goalReached = machine.goalReached(by: attempt.id, card: card, nextSkillID: stepUp?.skillID)
+            goalReached = machine.goalReached(by: attempt.id, card: card)
         }
         let returnTo = returnToID
         let next = await commitValue { machine -> TimelineRules.Next in
