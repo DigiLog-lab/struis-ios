@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// 上の帯の「区切りまでの問題数」の点と知識グラフの画面を、実際のタイムラインの画面で撮る(持ち主に見せる確かめ用。CI では流さない)。
@@ -165,6 +166,28 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 30), "次の問題が出ない")
         sleep(2)
         try shot("screen-3-solving", into: directory)
+        app.terminate()
+    }
+
+    /// iPad で、問題を解く画面を縦向きと横向きで撮る(画面の部品を減らした後に、並びが崩れていないかを見る)。iPad でだけ動く。
+    @MainActor
+    func testTimelineScreensOnPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad の並びだけ")
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        let app: XCUIApplication = XCUIApplication()
+        app.launchArguments = ["-skip-onboarding"]
+        app.launchEnvironment["STRUIS_DEVICE_TURNS"] = "mock"
+        app.launchEnvironment["STRUIS_DEVICE_RUNTIME"] = "0"
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["timeline-question"].firstMatch.appears(timeout: 60), "1問目が出ない")
+        let turns: [(name: String, orientation: UIDeviceOrientation)] = [("portrait", .portrait), ("landscape", .landscapeLeft)]
+        for turn in turns {
+            XCUIDevice.shared.orientation = turn.orientation
+            sleep(4)
+            try shot("pad-1-solving-" + turn.name, into: directory)
+        }
+        XCUIDevice.shared.orientation = .portrait
         app.terminate()
     }
 
