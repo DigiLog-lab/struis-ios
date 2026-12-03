@@ -50,6 +50,8 @@ struct LearningTimelineView: View {
     @State private var inkArea: CGRect = .zero
     /// 上の帯の「区切りまでの問題数」の点の列の枠(画面全体の座標)。区切りの画面の点は、ここから出る。
     @State private var goalDotsFrame: CGRect?
+    /// 区切りの画面を出してから、次の問題が出そろうまで、問題の欄を隠しておく。
+    @State private var holdsContentAfterGoal: Bool = false
     @State private var isCameraPresented = false
     #if STRUIS_TIME_ATTACK
     /// タイムアタック(#133)。
@@ -107,9 +109,20 @@ struct LearningTimelineView: View {
                         .environment(\.timelineHidesResultMark, !liquid.hasLanded)
                         // 見直しのカードを出している間は、問題を隠す(地は画面の地をそのまま使い、上の帯と続けて見せる)。
                         // 区切りの画面(検討中)を出している間も隠す。
-                        .opacity(isReviewing || showsGoalScreen ? 0 : 1)
+                        .opacity(isReviewing || showsGoalScreen || holdsContentAfterGoal ? 0 : 1)
                         .allowsHitTesting(!isReviewing && !showsGoalScreen)
-                        .animation(.easeInOut(duration: 0.2), value: showsGoalScreen)
+                        // 区切りの画面から次の問題へ進む時は、前の問題の結果が消えきってから、次の問題を出す(すぐに戻すと、
+                        // 消えていく結果の画面が、次の問題に重なって一瞬見えた)。
+                        .onChange(of: showsGoalScreen) { _, shows in
+                            if shows {
+                                holdsContentAfterGoal = true
+                            } else {
+                                Task {
+                                    try? await Task.sleep(for: .milliseconds(280))
+                                    withAnimation(.easeOut(duration: 0.2)) { holdsContentAfterGoal = false }
+                                }
+                            }
+                        }
                     // 区切りの画面(検討中。`-timeline-goal-screen YES`): 問題の欄に重ねる。上の帯・下の帯・「次へ」はそのまま残る。
                     if showsGoalScreen, let goal: TimelineGoalReached = store.goalReached {
                         TimelineGoalReachedView(goal: goal, unitTitle: store.current.flatMap { store.unitProgress(for: $0)?.title },

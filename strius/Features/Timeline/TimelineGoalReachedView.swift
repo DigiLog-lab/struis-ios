@@ -32,7 +32,7 @@ struct TimelineGoalReachedView: View {
         static let next: Double = 2.8
         static let end: Double = 3.4
         /// 着いた粒が消えるまで。
-        static let fade: Double = 0.3
+        static let fade: Double = 0.22
     }
 
     // 知識グラフの画面(`TimelineSkillDropsView` の `.tree`)と同じ寸法。
@@ -393,16 +393,19 @@ struct TimelineGoalReachedView: View {
         let grow: Double = Self.ease(raw)
         let head: CGFloat = merged + (size / 2 + 0.6 - merged) * grow
         // 尾: 少し遅れてついてくる小さい丸(落ちている間だけ、粒が縦に伸びて見える)。
-        let tails: [(lag: Double, part: CGFloat)] = [(0, 1), (0.035, 0.86), (0.07, 0.72), (0.105, 0.58), (0.14, 0.44), (0.175, 0.3)]
-        return tails.map { tail in
-            (center: Self.mix(hub, target, Self.ease(raw - tail.lag)), radius: head * tail.part)
+        // 丸を細かく重ねて、縁がなめらかな 1 本の尾にする(6 個では、縁が団子のようにでこぼこして見えた)。
+        let count: Int = 14
+        return (0..<count).map { index in
+            let part: Double = Double(index) / Double(count - 1)
+            return (center: Self.mix(hub, target, Self.ease(raw - 0.18 * part)), radius: head * CGFloat(1 - 0.75 * part))
         }
     }
 
     /// 動く液体の濃さ。小さい点の液体が大きい粒に広がるので、落ちる間に、確かめ待ちの粒の薄い銅色まで薄まる。着いたら消える
     /// (その下で、粒が確かめ待ちに変わっている)。
     private func flightOpacity(_ t: Double) -> Double {
-        let pale: Double = TimelineDropSwatch.liquidOpacity
+        // 着く時の濃さは、粒の液体より少し薄くする(粒の液体に重なるので、同じ濃さだと着いた瞬間だけ濃く見えて、その後で薄くなる)。
+        let pale: Double = TimelineDropSwatch.liquidOpacity * 0.7
         if t < Beat.fall { return 1 }
         if t < Beat.land { return 1 - (1 - pale) * Self.ease((t - Beat.fall) / (Beat.land - Beat.fall)) }
         return pale * max(0, 1 - (t - Beat.land) / Beat.fade)
