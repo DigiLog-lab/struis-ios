@@ -374,7 +374,7 @@ final class TimelineGoalTilt {
     @ObservationIgnored private var target: Double = 0
     @ObservationIgnored private var velocity: Double = 0
     @ObservationIgnored private var last: Date?
-    @ObservationIgnored private let manager: CMMotionManager = CMMotionManager()
+    private let manager: CMMotionManager = CMMotionManager()
     @ObservationIgnored private var demo: Task<Void, Never>?
 
     /// バネの強さと、揺れの収まりやすさ(弱めの減衰にして、2〜3 回揺れてから止まる)。
