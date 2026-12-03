@@ -235,6 +235,29 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         }
     }
 
+    /// 区切りの結果の画面の玉が、端末の傾きで動くのを撮る。シミュレータには傾きのセンサーが無いので、確かめ用の入口
+    /// (`STRUIS_GOAL_TILT_DEMO`)から、左右に 30 度ずつ傾けたのと同じ値を流す。録画して動きを見る。
+    @MainActor
+    func testGoalBallTilt() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        let app: XCUIApplication = answerFirstProblem(
+            arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"], wrong: false, count: 2,
+            environment: ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:4", "STRUIS_GOAL_TILT_DEMO": "7"]
+        )
+        app.buttons["timeline-next"].tap()
+        XCTAssertTrue(app.buttons["timeline-goal-next"].appears(timeout: 20), "区切りの結果の画面が出ない")
+        // 玉が満ちるまで待ってから、傾きの値が流れている間を、間を空けて撮る。
+        sleep(6)
+        for index in 1...9 {
+            try shot("tilt-\(index)", into: directory)
+            usleep(650_000)
+        }
+        sleep(4)
+        try shot("tilt-end", into: directory)
+        app.terminate()
+    }
+
     /// 自分で丸付けの問題で、銅色の「答え」が列のいちばん下に来るのを撮る(72pt と 52pt)。「答え」を押した後も撮る。
     @MainActor
     func testAnswerButtonAtTheBottom() throws {

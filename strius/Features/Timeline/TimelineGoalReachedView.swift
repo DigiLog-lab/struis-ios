@@ -1,3 +1,4 @@
+import CoreMotion
 import SwiftUI
 
 // 区切りの結果の画面(検討中の見せ方。2026-12-03。`-timeline-goal-screen YES`)。
@@ -14,6 +15,8 @@ import SwiftUI
 //   4. 数字 3 つ: 解いた問題の数・かかった時間・解いた日の数。
 //   5. 次の問題。
 // - 「次へ」は最初から押せる(動きが終わるのを待たせない)。画面を押すと、動きを飛ばして全部出す。
+// - 小ネタ: 端末を傾けると、玉の水面は地面に対して水平のまま残り、少し揺れる(`TimelineGoalTilt`)。満ちた玉は 88% までにして
+//   上に空気を残すので、傾けると空気が水準器の泡のように動く。「視差効果を減らす」の設定の時は動かさない。
 
 struct TimelineGoalResultScreen: View {
     let goal: TimelineGoalReached
@@ -33,6 +36,8 @@ struct TimelineGoalResultScreen: View {
     @State private var step: Int = 0
     @State private var isSkipped: Bool = false
     @State private var didTapNext: Bool = false
+    /// 端末の傾き(玉の水面を傾ける)。
+    @State private var tilt: TimelineGoalTilt = TimelineGoalTilt()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion: Bool
 
     private static let ballSize: CGFloat = 132
@@ -40,6 +45,8 @@ struct TimelineGoalResultScreen: View {
     private static let dotPitch: CGFloat = 26
     private static let heroHeight: CGFloat = 196
     private static let lastStep: Int = 5
+    /// 満ちた時の液体の量。上に空気を少し残す(全部埋めると水面が消えて、傾けても何も変わらない)。
+    private static let fullLevel: Double = 0.88
 
     /// 玉の作り(見比べ用。`-timeline-goal-ball A` のように渡す。渡さなければ B)。2026-12-03 に 3 通りを撮って見比べた。
     private enum Ball: String {
@@ -72,7 +79,7 @@ struct TimelineGoalResultScreen: View {
     /// 着いた点のうち ○ の数から決まる、液体の量。
     private func level(afterLanding count: Int) -> Double {
         let correct: Int = goal.dots.prefix(count).filter { $0 == .correct }.count
-        return min(1, Double(correct) / Double(TimelineRules.clearNeeded))
+        return min(1, Double(correct) / Double(TimelineRules.clearNeeded)) * Self.fullLevel
     }
 
     var body: some View {
@@ -113,6 +120,8 @@ struct TimelineGoalResultScreen: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-goal-reached")
         .task { await run() }
+        .onAppear { if !reduceMotion { tilt.start() } }
+        .onDisappear { tilt.stop() }
     }
 
     // MARK: 運び
@@ -199,9 +208,13 @@ struct TimelineGoalResultScreen: View {
         .accessibilityHidden(true)
     }
 
-    /// 玉の中の液体。平らな 1 色。
+    /// 玉の中の液体。平らな 1 色。端末を傾けた分だけ逆に回して、水面を地面に対して水平に保つ(玉は円なので、回しても量は同じ)。
+    /// 揺れている間は、波を少し大きくする。
     private var liquid: some View {
-        TimelineGoalLiquid(level: level, amplitude: 4).fill(Theme.accentColor).clipShape(Circle())
+        TimelineGoalLiquid(level: level, amplitude: 4 + tilt.ripple)
+            .fill(Theme.accentColor)
+            .rotationEffect(.radians(-tilt.angle))
+            .clipShape(Circle())
     }
 
     /// 区切りの判定に使った答案の点。上の列から、1 つずつ玉の中へ落ちる。
@@ -346,4 +359,94 @@ struct TimelineGoalLiquid: Shape {
         path.closeSubpath()
         return path
     }
+}
+
+/// 端末の傾きから、玉の水面の傾きを出す(小ネタ)。水面は重力の向きに合わせて水平を保ち、傾けた直後は行き過ぎて揺れ戻る。
+/// 傾きは加速度センサーの重力の向きから取る(許可は要らない)。シミュレータにはセンサーが無いので、何も動かない。
+@MainActor
+@Observable
+final class TimelineGoalTilt {
+    /// 水面の傾き(ラジアン)。端末を画面の中で時計回りに傾けた角度に、揺れを足したもの。
+    private(set) var angle: Double = 0
+    /// 揺れの大きさ(0〜5)。波の高さに足す。
+    private(set) var ripple: Double = 0
+
+    @ObservationIgnored private var target: Double = 0
+    @ObservationIgnored private var velocity: Double = 0
+    @ObservationIgnored private var last: Date?
+    @ObservationIgnored private let manager: CMMotionManager = CMMotionManager()
+    @ObservationIgnored private var demo: Task<Void, Never>?
+
+    /// バネの強さと、揺れの収まりやすさ(弱めの減衰にして、2〜3 回揺れてから止まる)。
+    private static let stiffness: Double = 70
+    private static let damping: Double = 5.5
+
+    func start() {
+        #if DEBUG
+        // 画面の確かめ用(`STRUIS_GOAL_TILT_DEMO=秒`): その秒数だけ待ってから、端末を左右に 30 度ずつ傾けたのと同じ値を流す。
+        if let text: String = ProcessInfo.processInfo.environment["STRUIS_GOAL_TILT_DEMO"], let delay: Double = Double(text) {
+            startDemo(after: delay)
+            return
+        }
+        #endif
+        guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
+        manager.deviceMotionUpdateInterval = 1.0 / 60
+        manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+            guard let gravity: CMAcceleration = motion?.gravity else { return }
+            let x: Double = gravity.x
+            let y: Double = gravity.y
+            MainActor.assumeIsolated { self?.feed(x: x, y: y) }
+        }
+    }
+
+    func stop() {
+        manager.stopDeviceMotionUpdates()
+        demo?.cancel()
+        demo = nil
+    }
+
+    /// 重力の向き(端末の座標。立てて持つと x = 0, y = -1)を 1 回分受け取る。
+    private func feed(x: Double, y: Double) {
+        // 画面を上に向けて寝かせるほど、画面の中の重力は短くなり、向きが定まらない。短い時は、水平(傾き 0)へ寄せる。
+        let strength: Double = min(1, hypot(x, y) / 0.45)
+        var raw: Double = atan2(x, -y) * strength
+        // 180 度をまたいでも飛ばないように、前の値に近い方の角度にする。
+        while raw - target > Double.pi { raw -= 2 * Double.pi }
+        while raw - target < -Double.pi { raw += 2 * Double.pi }
+        target = raw
+        step()
+    }
+
+    /// バネを 1 コマ進める。
+    private func step() {
+        let now: Date = Date()
+        let dt: Double = min(1.0 / 20, max(1.0 / 240, last.map { now.timeIntervalSince($0) } ?? 1.0 / 60))
+        last = now
+        velocity += (Self.stiffness * (target - angle) - Self.damping * velocity) * dt
+        angle += velocity * dt
+        ripple = min(5, abs(velocity) * 2.5)
+    }
+
+    #if DEBUG
+    private func startDemo(after delay: Double) {
+        demo?.cancel()
+        demo = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            let started: Date = Date()
+            while !Task.isCancelled {
+                let t: Double = Date().timeIntervalSince(started)
+                guard t < 9 else { break }
+                // 右へ 30 度 → 戻す → 左へ 30 度 → 戻す、を 1.5 秒ずつ。傾ける動きは 0.25 秒。
+                let poses: [Double] = [30, 0, -30, 0, 30, 0]
+                let index: Int = min(poses.count - 1, Int(t / 1.5))
+                let from: Double = index == 0 ? 0 : poses[index - 1]
+                let blend: Double = min(1, (t - Double(index) * 1.5) / 0.25)
+                let degrees: Double = from + (poses[index] - from) * blend
+                let radians: Double = degrees * Double.pi / 180
+                self?.feed(x: sin(radians), y: -cos(radians))
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+    #endif
 }
