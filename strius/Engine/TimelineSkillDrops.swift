@@ -330,6 +330,9 @@ nonisolated struct TimelineGoalReached: Equatable, Sendable, Identifiable {
     let dayCount: Int
     /// 区切りに届いた後の、前提の線でつながるスキル全体(段の順)。単元の進みの棒に使う。
     let unit: [TimelineSkillDrop]
+    /// 結果の画面の最初に出す知識グラフ。今の答案の「前」の状態で、区切りに届いたスキルの粒だけに輪を付ける
+    /// (この粒へ寄って、玉にする)。
+    let graph: TimelineSkillDropGraph
 
     var id: String { skillID }
     /// 通ったスキルの数(定着・確かめ待ち)。
@@ -345,9 +348,17 @@ extension TimelineMachine {
               let dots: [TimelineGoalDot] = goalDots(for: card, answeredBy: attemptID) else { return nil }
         let marks: [CountedMark] = countedMarks[skillID] ?? []
         let seconds: Double = marks.reduce(0) { $0 + (attempts[$1.attemptID]?.seconds ?? 0) }
+        // 今の答案の前の、このスキルの粒の状態。
+        let before: [Bool] = Array(marks.map(\.correct).dropLast())
+        let stateBefore: TimelineSkillDropState = before.isEmpty ? TimelineSkillDropState.closed : TimelineSkillDropState.open(TimelineSkillDropGraph.fill(before))
+        let dropsBefore: [TimelineSkillDrop] = wide.drops.map { drop in
+            TimelineSkillDrop(id: drop.id, name: drop.name, state: drop.id == skillID ? stateBefore : drop.state,
+                              isFocus: drop.id == skillID, layer: drop.layer, row: drop.row)
+        }
         return TimelineGoalReached(
             skillID: skillID, skillName: skill.name, dots: dots, solvedCount: marks.count, seconds: seconds,
-            dayCount: Set(marks.map(\.day)).count, unit: wide.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) }
+            dayCount: Set(marks.map(\.day)).count, unit: wide.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) },
+            graph: TimelineSkillDropGraph(drops: dropsBefore, links: wide.links, caption: nil)
         )
     }
 }

@@ -173,6 +173,12 @@ struct TimelineSkillDropsView: View {
     private static let space: String = "timeline-skill-drops"
     private var isTree: Bool { style != .row }
 
+    /// ほかのファイル(区切りの結果の画面)からも作れるように、明示して書く。
+    init(graph: TimelineSkillDropGraph, style: Style) {
+        self.graph = graph
+        self.style = style
+    }
+
     // 列: 今解いた問題のスキルの粒は一回り大きくして、輪で囲む。
     private let rowSize: CGFloat = 22
     private let rowFocusSize: CGFloat = 28
@@ -254,6 +260,11 @@ struct TimelineSkillDropsView: View {
     }
 
     private func drop(_ id: String) -> TimelineSkillDrop? { graph.drops.first { $0.id == id } }
+
+    /// 知識グラフ全体の大きさ・粒の直径・粒の中心(引っぱっていない時)。区切りの結果の画面が、粒へ寄る動きに使う。
+    var treeContentSize: CGSize { CGSize(width: max(0, contentWidth), height: contentHeight) }
+    var treeDropSize: CGFloat { treeSize }
+    func treeCenter(of id: String) -> CGPoint? { drop(id).map { home($0) } }
 
     private static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
 

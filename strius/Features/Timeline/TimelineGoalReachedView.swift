@@ -8,6 +8,8 @@ import SwiftUI
 //   (ガラスが、後ろの液体の縁と点を屈折させる)。濃淡・照り返し・ぼかした光は手描きしない(前の版は、ガラスの後ろに何も無くて
 //   ガラスらしく見えず、手描きで足していた)。液体は平らな 1 色。
 // - ガラスは、この玉と「次へ」(主な操作なので色を付ける)の 2 つだけ。ほかの中身は平らに描く(影・カードを使わない)。
+// - 最初に、単元の知識グラフ(今の答案の前の状態)を出す。区切りに届いたスキルの粒へ寄って、その粒が玉になる(2026-12-04。
+//   いきなり大きな玉が出ると、小さい点 5 つで満ちる量と釣り合って見えなかった。玉 = そのスキルの粒、と分かるようにする)。
 // - 中身は上から順に出す。出すのは答案の記録から出る事実だけで、点数・バッジ・褒める言葉・こちらで作った段階の名前は出さない。
 //   1. 単元の名前と、区切りに届いたスキルの名前。
 //   2. ガラスの玉。区切りの判定に使った答案の点が 1 つずつ玉に落ちて、○ の分だけ液体が溜まる(× の点は溜まらない)。
@@ -40,6 +42,15 @@ struct TimelineGoalResultScreen: View {
     @State private var tilt: TimelineGoalTilt = TimelineGoalTilt()
     /// 液体が溜まり終わって、水面が落ち着いたか(落ち着いたら、波を消して平らにする)。
     @State private var isCalm: Bool = false
+    /// 知識グラフから粒へ寄る動きの進み。寄った / 玉を出した / 知識グラフを消し始めた / 消し終えた。
+    @State private var isZoomed: Bool = false
+    @State private var isBallShown: Bool = false
+    @State private var isTreeFading: Bool = false
+    @State private var isTreeGone: Bool = false
+    /// 液体を濃い銅色にしたか(粒に溜まっていた量から始める時は、満ちるまで薄い銅色)。
+    @State private var isDark: Bool = false
+    @State private var didStart: Bool = false
+    @State private var viewHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion: Bool
 
     private static let ballSize: CGFloat = 132
@@ -55,6 +66,27 @@ struct TimelineGoalResultScreen: View {
         #endif
         return 0.82
     }
+
+    /// 寄った先の玉を、どこから始めるか(見比べ用。`STRUIS_GOAL_ZOOM_START=node` で、粒に溜まっていた量から)。
+    private enum Start {
+        /// 空から始めて、判定に使った答案の点を全部落とす。
+        case empty
+        /// 粒に溜まっていた量(今の答案の前)から始めて、今の答案の点だけを落とす。満ちるまでは、粒と同じ薄い銅色。
+        case node
+    }
+
+    private var start: Start {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["STRUIS_GOAL_ZOOM_START"] == "node" { return Start.node }
+        #endif
+        return Start.empty
+    }
+
+    /// 最初から玉の中にある点の数(今の答案の前の分)。
+    private var preLanded: Int { start == .node ? max(0, goal.dots.count - 1) : 0 }
+    private var landedCount: Int { max(landed, preLanded) }
+    private var fallingCount: Int { max(falling, preLanded) }
+    private var shownLevel: Double { max(level, level(afterLanding: preLanded)) }
 
     /// 動きを遅くする倍率(画面の確かめ用。`STRUIS_GOAL_SCREEN_SLOW=3` で 3 倍の時間をかける)。
     private var slow: Double {
@@ -77,9 +109,9 @@ struct TimelineGoalResultScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header
-                hero
-                unitProgress
-                numbers
+                hero.zIndex(1)
+                unitProgress.opacity(isBallShown ? 1 : 0)
+                numbers.opacity(isBallShown ? 1 : 0)
                 if !nextLine.isEmpty { next.reveal(step >= Self.lastStep) }
             }
             .padding(.horizontal, 24)
@@ -107,6 +139,7 @@ struct TimelineGoalResultScreen: View {
             .padding(.bottom, 8)
             .accessibilityIdentifier("timeline-goal-next")
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { height in viewHeight = height }
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: landed)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-goal-reached")
@@ -118,7 +151,9 @@ struct TimelineGoalResultScreen: View {
     // MARK: 運び
 
     private func run() async {
-        guard step == 0, landed == 0 else { return }
+        guard !didStart else { return }
+        didStart = true
+        isDark = start == .empty
         if reduceMotion {
             skip()
             return
@@ -127,15 +162,26 @@ struct TimelineGoalResultScreen: View {
             try? await Task.sleep(for: .seconds(seconds * slow))
             return !Task.isCancelled && !isSkipped
         }
-        guard await wait(0.55) else { return }
-        for index in goal.dots.indices {
+        // 知識グラフを見せてから、区切りに届いたスキルの粒へ寄る。寄り切った所で、粒の下に玉を出し、知識グラフを消す。
+        guard await wait(0.8) else { return }
+        withAnimation(.spring(response: 0.55 * slow, dampingFraction: 0.8)) { isZoomed = true }
+        guard await wait(0.45) else { return }
+        isBallShown = true
+        withAnimation(.easeOut(duration: 0.3 * slow)) { isTreeFading = true }
+        guard await wait(0.32) else { return }
+        isTreeGone = true
+        guard await wait(0.25) else { return }
+        for index in goal.dots.indices where index >= preLanded {
             withAnimation(.easeIn(duration: 0.28 * slow)) { falling = index + 1 }
             guard await wait(0.28) else { return }
             landed = index + 1
             withAnimation(.spring(response: 0.5 * slow, dampingFraction: 0.6)) { level = level(afterLanding: index + 1) }
             guard await wait(0.1) else { return }
         }
-        withAnimation(.easeOut(duration: 0.6 * slow)) { isCalm = true }
+        withAnimation(.easeOut(duration: 0.6 * slow)) {
+            isCalm = true
+            isDark = true
+        }
         let pauses: [Double] = [0.5, 0.45, 0.22, 0.22, 0.4]
         for (index, pause) in pauses.enumerated() {
             guard await wait(pause) else { return }
@@ -152,6 +198,11 @@ struct TimelineGoalResultScreen: View {
             landed = goal.dots.count
             level = level(afterLanding: goal.dots.count)
             isCalm = true
+            isDark = true
+            isZoomed = true
+            isBallShown = true
+            isTreeFading = true
+            isTreeGone = true
             step = Self.lastStep
         }
     }
@@ -181,23 +232,47 @@ struct TimelineGoalResultScreen: View {
                 // 後ろから順に: 液体 → 点 → ガラス。玉の中に入った点は、ガラス越しに見える。ガラスは透明寄り(`Glass.clear`)。
                 // 標準のガラスの後ろに置くと液体がぼやけて濃淡に見え、ガラスの上に液体を描くとガラスが液体に何もしなかった
                 // (2026-12-03 に 3 通りを撮って見比べて、持ち主がこれに決めた)。
-                liquid.frame(width: Self.ballSize, height: Self.ballSize).position(center)
-                dots(middle: middle, center: center)
-                Color.clear
-                    .frame(width: Self.ballSize, height: Self.ballSize)
-                    .glassEffect(Glass.clear.interactive(), in: Circle())
-                    .position(center)
+                if isBallShown {
+                    liquid.frame(width: Self.ballSize, height: Self.ballSize).position(center)
+                    dots(middle: middle, center: center)
+                    Color.clear
+                        .frame(width: Self.ballSize, height: Self.ballSize)
+                        .glassEffect(Glass.clear.interactive(), in: Circle())
+                        .position(center)
+                }
+                if !isTreeGone { tree(width: proxy.size.width, ballCenter: center) }
             }
         }
         .frame(height: Self.heroHeight)
         .accessibilityHidden(true)
     }
 
+    /// 最初に出す知識グラフ。区切りに届いたスキルの粒へ寄ると、その粒が玉と同じ大きさ・同じ場所に重なる。
+    /// 寄る前は、見出しの下から「次へ」の上までに収まるように縮める。
+    @ViewBuilder
+    private func tree(width: CGFloat, ballCenter: CGPoint) -> some View {
+        let layout: TimelineSkillDropsView = TimelineSkillDropsView(graph: goal.graph, style: .tree(width: width))
+        let size: CGSize = layout.treeContentSize
+        if let node: CGPoint = layout.treeCenter(of: goal.skillID), size.width > 0, size.height > 0 {
+            let room: CGFloat = max(240, viewHeight - 250)
+            let fit: CGFloat = min(1, width / size.width, room / size.height)
+            let big: CGFloat = Self.ballSize / layout.treeDropSize
+            let rest: CGSize = CGSize(width: (width - size.width * fit) / 2, height: 4)
+            let near: CGSize = CGSize(width: ballCenter.x - node.x * big, height: ballCenter.y - node.y * big)
+            layout
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .scaleEffect(isZoomed ? big : fit, anchor: .topLeading)
+                .offset(isZoomed ? near : rest)
+                .opacity(isTreeFading ? 0 : 1)
+                .allowsHitTesting(false)
+        }
+    }
+
     /// 玉の中の液体。平らな 1 色。端末を傾けた分だけ逆に回して、水面を地面に対して水平に保つ(玉は円なので、回しても量は同じ)。
     /// 揺れている間は、波を少し大きくする。
     private var liquid: some View {
-        TimelineGoalLiquid(level: level, amplitude: (isCalm ? 0 : 4) + tilt.ripple)
-            .fill(Theme.accentColor)
+        TimelineGoalLiquid(level: shownLevel, amplitude: (isCalm ? 0 : 4) + tilt.ripple)
+            .fill(Theme.accentColor.opacity(isDark ? 1 : TimelineDropSwatch.liquidOpacity))
             .rotationEffect(.radians(-tilt.angle))
             .clipShape(Circle())
     }
@@ -207,7 +282,7 @@ struct TimelineGoalResultScreen: View {
         ForEach(Array(goal.dots.enumerated()), id: \.offset) { index, dot in
             let start: CGPoint = CGPoint(x: middle + (CGFloat(index) - CGFloat(goal.dots.count - 1) / 2) * Self.dotPitch, y: Self.dotSize / 2 + 2)
             // 落ちる先は、玉の中の、その時の水面の少し下。
-            let target: CGPoint = CGPoint(x: middle, y: center.y + Self.ballSize / 2 - Self.ballSize * max(0.2, level) + 10)
+            let target: CGPoint = CGPoint(x: middle, y: center.y + Self.ballSize / 2 - Self.ballSize * max(0.2, shownLevel) + 10)
             Group {
                 if dot == .correct {
                     Circle().fill(Theme.accentColor)
@@ -216,8 +291,8 @@ struct TimelineGoalResultScreen: View {
                 }
             }
             .frame(width: Self.dotSize, height: Self.dotSize)
-            .position(falling > index ? target : start)
-            .opacity(landed > index ? 0 : 1)
+            .position(fallingCount > index ? target : start)
+            .opacity(landedCount > index ? 0 : 1)
         }
     }
 

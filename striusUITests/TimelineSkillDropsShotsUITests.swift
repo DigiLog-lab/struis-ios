@@ -209,6 +209,31 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         }
     }
 
+    /// 区切りの結果の画面が、知識グラフから粒へ寄って始まるのを撮る。録画して動きを見る。確かめたい条件は、テストの環境変数で渡す:
+    /// 寄った先の玉をどこから始めるか(`STRUIS_GOAL_ZOOM_START=node` で、粒に溜まっていた量から)と、動きを遅くする倍率。
+    @MainActor
+    func testGoalZoomFromGraph() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        let runner: [String: String] = ProcessInfo.processInfo.environment
+        var environment: [String: String] = ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo"]
+        for key in ["STRUIS_GOAL_SCREEN_SLOW", "STRUIS_GOAL_ZOOM_START"] {
+            if let value: String = runner[key], !value.isEmpty { environment[key] = value }
+        }
+        let name: String = "zoom" + (runner["STRUIS_GOAL_ZOOM_NAME"].map { "-" + $0 } ?? "")
+        let app: XCUIApplication = answerFirstProblem(
+            arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"], wrong: false, count: 2, environment: environment
+        )
+        app.buttons["timeline-next"].tap()
+        for index in 1...14 {
+            try shot("\(name)-\(String(format: "%02d", index))", into: directory)
+        }
+        XCTAssertTrue(app.buttons["timeline-goal-next"].appears(timeout: 20), "区切りの結果の画面が出ない")
+        sleep(14)
+        try shot("\(name)-end", into: directory)
+        app.terminate()
+    }
+
     /// 区切りの結果の画面の玉が、端末の傾きで動くのを撮る。シミュレータには傾きのセンサーが無いので、確かめ用の入口
     /// (`STRUIS_GOAL_TILT_DEMO`)から、左右に 30 度ずつ傾けたのと同じ値を流す。録画して動きを見る。
     @MainActor
