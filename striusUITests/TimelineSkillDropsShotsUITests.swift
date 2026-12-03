@@ -19,7 +19,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
     /// 起動して `count` 問を撮って送り、最後の結果の画面まで進める(その日の最初の 1 問はスキルの ○× に数えないので、実際の状態は 2 問目で撮る)。
     @MainActor
     private func answerFirstProblem(arguments: [String], wrong: Bool, count: Int = 1, environment: [String: String] = [:],
-                                    onProblem: ((Int) -> Void)? = nil) -> XCUIApplication {
+                                    onProblem: (@MainActor (Int) -> Void)? = nil) -> XCUIApplication {
         XCUIDevice.shared.orientation = .portrait
         let app: XCUIApplication = XCUIApplication()
         app.launchArguments = ["-skip-onboarding"] + arguments
