@@ -15,7 +15,7 @@ import SwiftUI
 //   4. 数字 3 つ: 解いた問題の数・かかった時間・解いた日の数。
 //   5. 次の問題。
 // - 「次へ」は最初から押せる(動きが終わるのを待たせない)。画面を押すと、動きを飛ばして全部出す。
-// - 小ネタ: 端末を傾けると、玉の水面は地面に対して水平のまま残り、少し揺れる(`TimelineGoalTilt`)。満ちた玉は 88% までにして
+// - 小ネタ: 端末を傾けると、玉の水面は地面に対して水平のまま残り、少し揺れる(`TimelineGoalTilt`)。満ちた玉は 82% までにして
 //   上に空気を残すので、傾けると空気が水準器の泡のように動く。「視差効果を減らす」の設定の時は動かさない。
 
 struct TimelineGoalResultScreen: View {
@@ -38,6 +38,8 @@ struct TimelineGoalResultScreen: View {
     @State private var didTapNext: Bool = false
     /// 端末の傾き(玉の水面を傾ける)。
     @State private var tilt: TimelineGoalTilt = TimelineGoalTilt()
+    /// 液体が溜まり終わって、水面が落ち着いたか(落ち着いたら、波を消して平らにする)。
+    @State private var isCalm: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion: Bool
 
     private static let ballSize: CGFloat = 132
@@ -51,24 +53,7 @@ struct TimelineGoalResultScreen: View {
         // 画面の確かめ用(`STRUIS_GOAL_FULL_LEVEL=0.8`): 空気の量を変えて見比べる。
         if let text: String = ProcessInfo.processInfo.environment["STRUIS_GOAL_FULL_LEVEL"], let value: Double = Double(text), (0.5...1).contains(value) { return value }
         #endif
-        return 0.88
-    }
-
-    /// 玉の作り(見比べ用。`-timeline-goal-ball A` のように渡す。渡さなければ B)。2026-12-03 に 3 通りを撮って見比べた。
-    private enum Ball: String {
-        /// 液体と点を、すりガラス寄りのガラス(標準)の後ろに置く。液体がぼやけて、ぼかした濃淡に見えた。
-        case regular = "A"
-        /// 液体と点を、透明寄りのガラスの後ろに置く。液体の色と形がそのまま見え、縁でガラスが液体を曲げて見せる。これを使う。
-        case clear = "B"
-        /// ガラスの円盤の上に、平らな液体と点を描く(ガラスは後ろ)。くっきりするが、ガラスは液体に何もしない。
-        case liquidInFront = "C"
-    }
-
-    private var ball: Ball {
-        #if DEBUG
-        if let text: String = UserDefaults.standard.string(forKey: "timeline-goal-ball"), let value: Ball = Ball(rawValue: text) { return value }
-        #endif
-        return .clear
+        return 0.82
     }
 
     /// 動きを遅くする倍率(画面の確かめ用。`STRUIS_GOAL_SCREEN_SLOW=3` で 3 倍の時間をかける)。
@@ -150,6 +135,7 @@ struct TimelineGoalResultScreen: View {
             withAnimation(.spring(response: 0.5 * slow, dampingFraction: 0.6)) { level = level(afterLanding: index + 1) }
             guard await wait(0.1) else { return }
         }
+        withAnimation(.easeOut(duration: 0.6 * slow)) { isCalm = true }
         let pauses: [Double] = [0.5, 0.45, 0.22, 0.22, 0.4]
         for (index, pause) in pauses.enumerated() {
             guard await wait(pause) else { return }
@@ -165,6 +151,7 @@ struct TimelineGoalResultScreen: View {
             falling = goal.dots.count
             landed = goal.dots.count
             level = level(afterLanding: goal.dots.count)
+            isCalm = true
             step = Self.lastStep
         }
     }
@@ -191,23 +178,15 @@ struct TimelineGoalResultScreen: View {
             let middle: CGFloat = proxy.size.width / 2
             let center: CGPoint = CGPoint(x: middle, y: Self.heroHeight - Self.ballSize / 2 - 6)
             ZStack(alignment: .topLeading) {
-                switch ball {
-                case .regular, .clear:
-                    // 後ろから順に: 液体 → 点 → ガラス。玉の中に入った点は、ガラス越しに見える。
-                    liquid.frame(width: Self.ballSize, height: Self.ballSize).position(center)
-                    dots(middle: middle, center: center)
-                    Color.clear
-                        .frame(width: Self.ballSize, height: Self.ballSize)
-                        .glassEffect((ball == .clear ? Glass.clear : Glass.regular).interactive(), in: Circle())
-                        .position(center)
-                case .liquidInFront:
-                    Color.clear
-                        .frame(width: Self.ballSize, height: Self.ballSize)
-                        .glassEffect(Glass.regular.interactive(), in: Circle())
-                        .position(center)
-                    liquid.frame(width: Self.ballSize - 10, height: Self.ballSize - 10).position(center)
-                    dots(middle: middle, center: center)
-                }
+                // 後ろから順に: 液体 → 点 → ガラス。玉の中に入った点は、ガラス越しに見える。ガラスは透明寄り(`Glass.clear`)。
+                // 標準のガラスの後ろに置くと液体がぼやけて濃淡に見え、ガラスの上に液体を描くとガラスが液体に何もしなかった
+                // (2026-12-03 に 3 通りを撮って見比べて、持ち主がこれに決めた)。
+                liquid.frame(width: Self.ballSize, height: Self.ballSize).position(center)
+                dots(middle: middle, center: center)
+                Color.clear
+                    .frame(width: Self.ballSize, height: Self.ballSize)
+                    .glassEffect(Glass.clear.interactive(), in: Circle())
+                    .position(center)
             }
         }
         .frame(height: Self.heroHeight)
@@ -217,7 +196,7 @@ struct TimelineGoalResultScreen: View {
     /// 玉の中の液体。平らな 1 色。端末を傾けた分だけ逆に回して、水面を地面に対して水平に保つ(玉は円なので、回しても量は同じ)。
     /// 揺れている間は、波を少し大きくする。
     private var liquid: some View {
-        TimelineGoalLiquid(level: level, amplitude: 4 + tilt.ripple)
+        TimelineGoalLiquid(level: level, amplitude: (isCalm ? 0 : 4) + tilt.ripple)
             .fill(Theme.accentColor)
             .rotationEffect(.radians(-tilt.angle))
             .clipShape(Circle())
@@ -340,11 +319,14 @@ private extension View {
 /// 下から `level`(0〜1)まで満ちた液体(量を動かせる)。水面はゆるい波で、満ちる手前から平らになる。
 struct TimelineGoalLiquid: Shape {
     var level: Double
-    let amplitude: Double
+    var amplitude: Double
 
-    var animatableData: Double {
-        get { level }
-        set { level = newValue }
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(level, amplitude) }
+        set {
+            level = newValue.first
+            amplitude = newValue.second
+        }
     }
 
     func path(in rect: CGRect) -> Path {
