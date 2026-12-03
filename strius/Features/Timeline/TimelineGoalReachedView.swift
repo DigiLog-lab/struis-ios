@@ -41,13 +41,13 @@ struct TimelineGoalResultScreen: View {
     private static let heroHeight: CGFloat = 196
     private static let lastStep: Int = 5
 
-    /// 玉の作り(見比べ用。`-timeline-goal-ball B` のように渡す。渡さなければ A)。
+    /// 玉の作り(見比べ用。`-timeline-goal-ball A` のように渡す。渡さなければ B)。2026-12-03 に 3 通りを撮って見比べた。
     private enum Ball: String {
-        /// 液体と点を、すりガラス寄りのガラス(標準)の後ろに置く。
+        /// 液体と点を、すりガラス寄りのガラス(標準)の後ろに置く。液体がぼやけて、ぼかした濃淡に見えた。
         case regular = "A"
-        /// 液体と点を、透明寄りのガラスの後ろに置く。
+        /// 液体と点を、透明寄りのガラスの後ろに置く。液体の色と形がそのまま見え、縁でガラスが液体を曲げて見せる。これを使う。
         case clear = "B"
-        /// ガラスの円盤の上に、平らな液体と点を描く(ガラスは後ろ)。
+        /// ガラスの円盤の上に、平らな液体と点を描く(ガラスは後ろ)。くっきりするが、ガラスは液体に何もしない。
         case liquidInFront = "C"
     }
 
@@ -55,7 +55,7 @@ struct TimelineGoalResultScreen: View {
         #if DEBUG
         if let text: String = UserDefaults.standard.string(forKey: "timeline-goal-ball"), let value: Ball = Ball(rawValue: text) { return value }
         #endif
-        return .regular
+        return .clear
     }
 
     /// 動きを遅くする倍率(画面の確かめ用。`STRUIS_GOAL_SCREEN_SLOW=3` で 3 倍の時間をかける)。
