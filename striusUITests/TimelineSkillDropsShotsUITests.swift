@@ -116,9 +116,13 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         let slowText: String = ProcessInfo.processInfo.environment["STRUIS_GOAL_SCREEN_SLOW"] ?? ""
         let slow: Double = Double(slowText) ?? 1
         if slow != 1 { environment["STRUIS_GOAL_SCREEN_SLOW"] = slowText }
-        let prefix: String = slow == 1 ? "goal" : "goal-slow"
-        let app: XCUIApplication = answerFirstProblem(arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"], wrong: false, count: 2,
-                                                      environment: environment)
+        // 玉の作り(`STRUIS_GOAL_BALL` があれば、その作りで出す)。
+        let ball: String = ProcessInfo.processInfo.environment["STRUIS_GOAL_BALL"] ?? ""
+        let prefix: String = (slow == 1 ? "goal" : "goal-slow") + (ball.isEmpty ? "" : "-" + ball)
+        let app: XCUIApplication = answerFirstProblem(
+            arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"] + (ball.isEmpty ? [] : ["-timeline-goal-ball", ball]),
+            wrong: false, count: 2, environment: environment
+        )
         try shot(prefix + "-0-result", into: directory)
         app.buttons["timeline-next"].tap()
         XCTAssertTrue(app.buttons["timeline-goal-next"].appears(timeout: 20), "区切りの結果の画面が出ない")
@@ -202,6 +206,45 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
                 onProblem: { _ in try? XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("size-\(size)-solving.png")) }
             )
             try shot("size-\(size)-result", into: directory)
+            app.terminate()
+        }
+    }
+
+    /// 区切りの結果の画面の玉を、3 通りの作り(A: 標準のガラスの後ろに液体 / B: 透明寄りのガラスの後ろに液体 / C: ガラスの上に液体)で
+    /// 撮って見比べる。動きを 3 倍に遅くして、点が落ちている途中と、終わった後を撮る。× が 1 つある並び(○×○○ の後に、今日の ○)。
+    @MainActor
+    func testGoalBallVariants() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        for ball in ["A", "B", "C"] {
+            let app: XCUIApplication = answerFirstProblem(
+                arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES", "-timeline-goal-ball", ball], wrong: false, count: 2,
+                environment: ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo", "STRUIS_GOAL_SCREEN_SLOW": "3"]
+            )
+            app.buttons["timeline-next"].tap()
+            XCTAssertTrue(app.buttons["timeline-goal-next"].appears(timeout: 20), "区切りの結果の画面が出ない")
+            for index in 1...5 {
+                try shot("ball-\(ball)-\(index)", into: directory)
+                usleep(1_100_000)
+            }
+            sleep(12)
+            try shot("ball-\(ball)-6-end", into: directory)
+            app.terminate()
+        }
+    }
+
+    /// 自分で丸付けの問題で、銅色の「答え」が列のいちばん下に来るのを撮る(72pt と 52pt)。「答え」を押した後も撮る。
+    @MainActor
+    func testAnswerButtonAtTheBottom() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        for size in ["72", "52"] {
+            let app: XCUIApplication = answerFirstProblem(arguments: ["-timeline-prominent-diameter", size], wrong: false, count: 0)
+            try shot("swap-\(size)-solving", into: directory)
+            XCTAssertTrue(app.buttons["timeline-answer"].appears(timeout: 10), "「答え」が出ない")
+            app.buttons["timeline-answer"].tap()
+            sleep(2)
+            try shot("swap-\(size)-revealed", into: directory)
             app.terminate()
         }
     }

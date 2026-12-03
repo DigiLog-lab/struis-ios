@@ -959,13 +959,17 @@ struct LearningTimelineView: View {
                             TimelineSendButton(liquid: liquid) { sendInk() }
                         } else if store.canSelfGrade(card) {
                             // 自分で丸付け: 答えを見るのが先。撮るのは、合っていても解説を見たい時に残す。
+                            // 銅色の「答え」は列のいちばん下に置く(前は「撮る」の上で、主なボタンが列の途中に来ていた。結果の画面の
+                            // 「次へ」や、撮るのが先のカードの「撮る」と同じ、いちばん下に揃える)。
                             if !store.isAnswerRevealed {
                                 TimelineActionButton(symbol: TimelineSymbol.skip, label: "飛ばす", identifier: "timeline-skip") { Task { await store.skip() } }
+                            }
+                            cameraPullButton(prominent: false)
+                            if !store.isAnswerRevealed {
                                 TimelineActionButton(symbol: TimelineSymbol.answer, label: "答え", prominent: true, identifier: "timeline-answer") {
                                     withAnimation(.easeInOut(duration: Theme.Duration.standard)) { store.revealAnswer() }
                                 }
                             }
-                            cameraPullButton(prominent: false)
                         } else {
                             TimelineActionButton(symbol: TimelineSymbol.skip, label: "飛ばす", identifier: "timeline-skip") { Task { await store.skip() } }
                             cameraPullButton(prominent: true)
