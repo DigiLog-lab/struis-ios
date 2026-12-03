@@ -125,6 +125,26 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         app.terminate()
     }
 
+    /// 区切りの結果の画面で、区切りの判定に使った答案に × が 1 つある時(○×○○ の後に、今日の ○)。動きを 3 倍に遅くして、
+    /// 点が落ちている途中と、終わった後を撮る。
+    @MainActor
+    func testGoalReachedScreenWithAMiss() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        let app: XCUIApplication = answerFirstProblem(arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"], wrong: false, count: 2,
+                                                      environment: ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo", "STRUIS_GOAL_SCREEN_SLOW": "3"])
+        try shot("goal-miss-0-result", into: directory)
+        app.buttons["timeline-next"].tap()
+        XCTAssertTrue(app.buttons["timeline-goal-next"].appears(timeout: 20), "区切りの結果の画面が出ない")
+        for index in 1...4 {
+            try shot("goal-miss-\(index)-falling", into: directory)
+            usleep(900_000)
+        }
+        sleep(16)
+        try shot("goal-miss-5-screen", into: directory)
+        app.terminate()
+    }
+
     /// 列を押して知識グラフの画面を開き、粒を指で引っぱり、閉じる(録画して動きを見る用)。練習中の粒を定着した塊に近づけ、次に、定着した粒を塊から引き離す。
     @MainActor
     func testPullingDrops() throws {

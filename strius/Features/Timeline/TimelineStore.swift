@@ -830,14 +830,16 @@ final class TimelineStore {
     }
 
     #if DEBUG
-    /// 画面の確かめ用(`STRUIS_MOCK_TIMELINE_SEED_MARKS=スキルのID:個数`): きのうの ○ をスキルに付けて、区切りの直前の状態を作る。
+    /// 画面の確かめ用(`STRUIS_MOCK_TIMELINE_SEED_MARKS=スキルのID:個数`、または `スキルのID:oxoo` のような ○× の並び): きのうの
+    /// 答案をスキルに付けて、区切りの直前の状態を作る。
     private func seedMarksForDemoIfNeeded() async {
         guard !didSeedDemoMarks, let text: String = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_SEED_MARKS"] else { return }
         didSeedDemoMarks = true
         let parts: [Substring] = text.split(separator: ":")
-        guard parts.count == 2, let count: Int = Int(parts[1]), let cardID: String = machine.queue.last?.id ?? current?.id else { return }
+        guard parts.count == 2, let cardID: String = machine.queue.last?.id ?? current?.id else { return }
+        let marks: [Bool] = Int(parts[1]).map { Array(repeating: true, count: $0) } ?? parts[1].map { $0 == "o" }
         let skillID: String = String(parts[0])
-        await commit { machine in machine.seedCorrectMarks(skillID: skillID, count: count, cardID: cardID) }
+        await commit { machine in machine.seedMarks(skillID: skillID, marks: marks, cardID: cardID) }
     }
     #endif
 

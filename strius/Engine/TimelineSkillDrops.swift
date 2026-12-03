@@ -386,15 +386,16 @@ extension TimelineMachine {
     }
 
     #if DEBUG
-    /// 画面の確かめ用: きのう解いた ○ を、スキルに `count` 個付ける(区切りの直前の状態を作る)。答案は `cardID` のカードに付ける。
-    mutating func seedCorrectMarks(skillID: String, count: Int, cardID: String) {
+    /// 画面の確かめ用: きのう解いた答案の ○×(古い順)をスキルに付ける(区切りの直前の状態を作る)。答案は `cardID` のカードに付ける。
+    mutating func seedMarks(skillID: String, marks: [Bool], cardID: String) {
         let yesterday: Date = Date().addingTimeInterval(-86_400)
-        for index in 0..<count {
+        for (index, correct) in marks.enumerated() {
             let at: String = LedgerClock.iso(yesterday.addingTimeInterval(Double(index)))
+            let verdict: String = correct ? "correct" : "wrong"
             put("timeline.attempt_recorded", TimelineAttemptRecord(
-                id: newID(), cardId: cardID, capturePath: nil, verdict: "correct", checkpointResults: .emptyArray, errors: .emptyArray,
+                id: newID(), cardId: cardID, capturePath: nil, verdict: verdict, checkpointResults: .emptyArray, errors: .emptyArray,
                 learnerAnswer: "", cause: "unknown", seconds: 30, firstTry: index == 0, assisted: false, skipReason: nil, keySuspect: false,
-                countsForAccuracy: true, feedback: "", createdAt: at, gradedAt: at, grade: "correct", skillMarks: [skillID: "correct"]
+                countsForAccuracy: true, feedback: "", createdAt: at, gradedAt: at, grade: verdict, skillMarks: [skillID: verdict]
             ))
         }
     }

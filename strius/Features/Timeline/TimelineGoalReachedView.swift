@@ -156,6 +156,16 @@ struct TimelineGoalResultScreen: View {
                 drop.position(center)
                 ForEach(Array(goal.dots.enumerated()), id: \.offset) { index, dot in
                     let start: CGPoint = CGPoint(x: middle + (CGFloat(index) - CGFloat(goal.dots.count - 1) / 2) * Self.dotPitch, y: Self.dotSize / 2 + 2)
+                    // 点が落ちた後も、解いた答案の数だけ跡を残す(上が空かないように。○ は薄い丸、× は薄い輪)。
+                    Group {
+                        if dot == .correct {
+                            Circle().fill(Theme.accentColor.opacity(0.22))
+                        } else {
+                            Circle().strokeBorder(Theme.accentColor.opacity(0.35), lineWidth: 2)
+                        }
+                    }
+                    .frame(width: Self.dotSize, height: Self.dotSize)
+                    .position(start)
                     // 落ちる先は、粒の中の、その時の水面の少し下。
                     let target: CGPoint = CGPoint(x: middle, y: center.y + Self.dropSize / 2 - Self.dropSize * max(0.18, level) + 8)
                     Group {
@@ -178,8 +188,22 @@ struct TimelineGoalResultScreen: View {
     /// 大きい粒。液体が溜まり、満ちると輪郭が点線(確かめ待ち)になる。
     private var drop: some View {
         ZStack {
+            // 液体は、下ほど濃くする(平らな 1 色だと、ただの丸に見えた)。
             TimelineGoalLiquid(level: level, amplitude: 4)
-                .fill(Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity))
+                .fill(LinearGradient(colors: [Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity * 0.7),
+                                              Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity * 1.25)],
+                                     startPoint: .top, endPoint: .bottom))
+                .clipShape(Circle())
+            // ガラスの粒の、左上の照り返しと、縁の影。
+            Ellipse()
+                .fill(Color.white.opacity(0.45))
+                .frame(width: Self.dropSize * 0.36, height: Self.dropSize * 0.16)
+                .rotationEffect(.degrees(-32))
+                .offset(x: -Self.dropSize * 0.2, y: -Self.dropSize * 0.27)
+                .blur(radius: 5)
+            Circle()
+                .strokeBorder(Theme.accentColor.opacity(0.22), lineWidth: 7)
+                .blur(radius: 4)
                 .clipShape(Circle())
             Circle().strokeBorder(Theme.accentColor.opacity(0.55), lineWidth: 2).opacity(isFull ? 0 : 1)
             Circle().strokeBorder(Theme.accentColor, style: StrokeStyle(lineWidth: 2, dash: [5, 6])).opacity(isFull ? 1 : 0)
