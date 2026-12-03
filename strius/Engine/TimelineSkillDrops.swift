@@ -315,41 +315,51 @@ extension TimelineMachine {
 
 // MARK: - 区切りの画面(検討中。2026-12-03)
 
-/// 区切りに届いた直後に出す「どのくらい終わったか」の画面の材料。
-nonisolated struct TimelineGoalReached: Equatable, Sendable {
+/// 区切りに届いた直後に出す、結果の画面(`TimelineGoalResultScreen`)の材料。数字は全部、答案の記録から出す。
+nonisolated struct TimelineGoalReached: Equatable, Sendable, Identifiable {
     /// 区切りに届いたスキル。
     let skillID: String
-    /// 届く前の、そのスキルの粒の液体の量(0〜1)。
-    let fillBefore: Double
-    /// 届いた後の、そのスキルの周り(前提と、それを使う先)。輪で囲む粒は無い(`isFocus` は全部 false)。
-    let graph: TimelineSkillDropGraph
-    /// 届いた後の、前提の線でつながるスキル全体(段の順)。「どのくらい終わったか」の列に使う。
-    let unit: [TimelineSkillDrop]
-    /// 上の帯に出ていた点(全部埋まっている)。
+    let skillName: String
+    /// 上の帯に出ていた点(区切りの判定に使った答案。○ か ×)。
     let dots: [TimelineGoalDot]
-    /// 次に出す問題で新しく使うスキル(区切りの直後の 1 枚がある時)。
-    let nextSkillID: String?
+    /// そのスキルで解いた問題の数(正答率に数える答案)。
+    let solvedCount: Int
+    /// その問題にかかった時間の合計(秒)。
+    let seconds: Double
+    /// その問題を解いた日の数。
+    let dayCount: Int
+    /// 区切りに届いた後の、前提の線でつながるスキル全体(段の順)。単元の進みの棒に使う。
+    let unit: [TimelineSkillDrop]
+    /// この先のスキル(まだ通っていないもの。4 つまで)。次に出す問題で新しく使うスキルがあれば先頭で、`isFocus` が真。
+    /// その後に、区切りに届いたスキルを前提にしているスキル。
+    let ahead: [TimelineSkillDrop]
 
+    var id: String { skillID }
     /// 通ったスキルの数(定着・確かめ待ち)。
     var passedCount: Int { unit.filter { $0.state == .settled || $0.state == .waiting }.count }
 }
 
 extension TimelineMachine {
-    /// その答案でカードのスキルが区切りに届いていれば、区切りの画面の材料。届いていなければ nil。
+    /// その答案でカードのスキルが区切りに届いていれば、結果の画面の材料。届いていなければ nil。
     func goalReached(by attemptID: String, card: TimelineCardRecord, nextSkillID: String?) -> TimelineGoalReached? {
         let cleared: [String] = skillsCleared(by: attemptID)
-        guard let skillID: String = cleared.first(where: { card.skills.contains($0) }),
-              let near: TimelineSkillDropGraph = skillDropGraph(for: card, wide: false), near.drops.contains(where: { $0.id == skillID }),
+        guard let skillID: String = cleared.first(where: { card.skills.contains($0) }), let skill: TimelineSkillRecord = skills[skillID],
               let wide: TimelineSkillDropGraph = skillDropGraph(for: card, wide: true),
               let dots: [TimelineGoalDot] = goalDots(for: card, answeredBy: attemptID) else { return nil }
-        let before: [Bool] = Array((countedMarks[skillID] ?? []).map(\.correct).dropLast())
-        let plain: [TimelineSkillDrop] = near.drops.map {
-            TimelineSkillDrop(id: $0.id, name: $0.name, state: $0.state, isFocus: false, layer: $0.layer, row: $0.row)
+        let marks: [CountedMark] = countedMarks[skillID] ?? []
+        let seconds: Double = marks.reduce(0) { $0 + (attempts[$1.attemptID]?.seconds ?? 0) }
+        func isAhead(_ drop: TimelineSkillDrop) -> Bool { drop.state != .settled && drop.state != .waiting && drop.id != skillID }
+        var order: [String] = []
+        if let nextSkillID { order.append(nextSkillID) }
+        order += wide.links.filter { $0.from == skillID }.map(\.to)
+        var ahead: [TimelineSkillDrop] = []
+        for id in order where !ahead.contains(where: { $0.id == id }) {
+            guard let drop: TimelineSkillDrop = wide.drops.first(where: { $0.id == id }), isAhead(drop), ahead.count < 4 else { continue }
+            ahead.append(TimelineSkillDrop(id: drop.id, name: drop.name, state: drop.state, isFocus: id == nextSkillID, layer: drop.layer, row: drop.row))
         }
         return TimelineGoalReached(
-            skillID: skillID, fillBefore: before.isEmpty ? 0.06 : TimelineSkillDropGraph.fill(before),
-            graph: TimelineSkillDropGraph(drops: plain, links: near.links, caption: nil),
-            unit: wide.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) }, dots: dots, nextSkillID: nextSkillID
+            skillID: skillID, skillName: skill.name, dots: dots, solvedCount: marks.count, seconds: seconds,
+            dayCount: Set(marks.map(\.day)).count, unit: wide.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) }, ahead: ahead
         )
     }
 }

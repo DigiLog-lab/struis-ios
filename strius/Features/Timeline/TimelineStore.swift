@@ -870,8 +870,8 @@ final class TimelineStore {
             initial.discardIDs += step.discardIDs
             stepUp = step
         }
-        // 区切りの画面(検討中。`-timeline-goal-screen YES` の時だけ): この答案でカードのスキルが区切りに届いていれば、「次へ」で
-        // 次の問題へ進む前に、どのくらい終わったかを 1 回見せる。
+        // 区切りの結果の画面(検討中。`-timeline-goal-screen YES` の時だけ): この答案でカードのスキルが区切りに届いていれば、
+        // 「次へ」で次の問題へ進む前に、どのくらい終わったかを全画面で 1 回見せる。
         goalReached = nil
         isGoalScreenPresented = false
         if Self.isGoalScreenEnabled, outcome == .correct {
@@ -902,7 +902,7 @@ final class TimelineStore {
             await continueReview()
             return
         }
-        // 区切りに届いた時は、1 回目の「次へ」で区切りの画面を出し、2 回目の「次へ」(同じ場所のボタン)で次の問題へ進む。
+        // 区切りに届いた時は、結果の画面の「次へ」で区切りの結果の画面を出し、その画面の「次へ」で次の問題へ進む。
         if goalReached != nil, !isGoalScreenPresented, case .result = phase {
             isGoalScreenPresented = true
             return

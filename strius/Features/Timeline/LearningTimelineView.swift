@@ -48,10 +48,7 @@ struct LearningTimelineView: View {
     @State private var inkOrigin: CGPoint = .zero
     /// 上の帯と下の帯の間(`TimelineInkSpace.name` の座標)。iPhone の並びの書く面はここに置く。
     @State private var inkArea: CGRect = .zero
-    /// 上の帯の「区切りまでの問題数」の点の列の枠(画面全体の座標)。区切りの画面の点は、ここから出る。
-    @State private var goalDotsFrame: CGRect?
-    /// 区切りの画面を出してから、次の問題が出そろうまで、問題の欄を隠しておく。
-    @State private var holdsContentAfterGoal: Bool = false
+    @Namespace private var goalResultZoom: Namespace.ID
     @State private var isCameraPresented = false
     #if STRUIS_TIME_ATTACK
     /// タイムアタック(#133)。
@@ -108,27 +105,8 @@ struct LearningTimelineView: View {
                     contentArea
                         .environment(\.timelineHidesResultMark, !liquid.hasLanded)
                         // 見直しのカードを出している間は、問題を隠す(地は画面の地をそのまま使い、上の帯と続けて見せる)。
-                        // 区切りの画面(検討中)を出している間も隠す。
-                        .opacity(isReviewing || showsGoalScreen || holdsContentAfterGoal ? 0 : 1)
-                        .allowsHitTesting(!isReviewing && !showsGoalScreen)
-                        // 区切りの画面から次の問題へ進む時は、前の問題の結果が消えきってから、次の問題を出す(すぐに戻すと、
-                        // 消えていく結果の画面が、次の問題に重なって一瞬見えた)。
-                        .onChange(of: showsGoalScreen) { _, shows in
-                            if shows {
-                                holdsContentAfterGoal = true
-                            } else {
-                                Task {
-                                    try? await Task.sleep(for: .milliseconds(280))
-                                    withAnimation(.easeOut(duration: 0.2)) { holdsContentAfterGoal = false }
-                                }
-                            }
-                        }
-                    // 区切りの画面(検討中。`-timeline-goal-screen YES`): 問題の欄に重ねる。上の帯・下の帯・「次へ」はそのまま残る。
-                    if showsGoalScreen, let goal: TimelineGoalReached = store.goalReached {
-                        TimelineGoalReachedView(goal: goal, unitTitle: store.current.flatMap { store.unitProgress(for: $0)?.title },
-                                                dotsFrame: goalDotsFrame.map { $0.offsetBy(dx: -inkArea.minX, dy: -inkArea.minY) })
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+                        .opacity(isReviewing ? 0 : 1)
+                        .allowsHitTesting(!isReviewing)
                     if showsInkHint { inkHint }
                     // 送るボタン・採点中のカプセル・しずく(ボタンの文字と印は、この上の `actions` に描く)。
                     TimelineLiquidLayer(liquid: liquid, correct: store.lastAttempt?.verdict == "correct")
@@ -195,6 +173,14 @@ struct LearningTimelineView: View {
         .modifier(GuardianConsentGate(isPad: layout.isPad, needsConsent: $needsGuardianConsent))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-screen")
+        // 区切りの結果の画面(検討中): 区切りに届いた結果の画面で「次へ」を押すと、全画面で開く。この画面の「次へ」で次の問題へ進む。
+        .fullScreenCover(item: Binding(get: { presentedGoal }, set: { _ in })) { goal in
+            TimelineGoalResultScreen(
+                goal: goal, unitTitle: store.current.flatMap { store.unitProgress(for: $0)?.title },
+                nextLabel: store.upcoming.flatMap { stepUpSkillName($0) }, nextLine: store.upcoming == nil ? "" : stripLine
+            ) { Task { await store.goNext() } }
+            .navigationTransition(.zoom(sourceID: Self.goalResultZoomID, in: goalResultZoom))
+        }
         .animation(.easeInOut(duration: Theme.Duration.standard), value: store.phase)
         .animation(.easeInOut(duration: Theme.Duration.standard), value: store.currentID)
         // 保護者の同意を待っている間は始めない。同意すると id が変わり、ここで始める。
@@ -532,15 +518,15 @@ struct LearningTimelineView: View {
     private var goalDots: some View {
         if let card: TimelineCardRecord = store.current, let dots: [TimelineGoalDot] = goalDotValues(card) {
             TimelineGoalDotsButton(dots: dots, unitTitle: store.unitProgress(for: card)?.title) { skillTree(card) }
-                // 区切りの画面(検討中)では、この点の列が粒にまとまって落ちる。その間、ここの点は隠す(場所は残す)。
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TimelineInkSpace.name)) } action: { goalDotsFrame = $0 }
-                .opacity(showsGoalScreen ? 0 : 1)
-                .allowsHitTesting(!showsGoalScreen)
+                // 区切りの結果の画面(検討中)は、この点の列から広がって開き、閉じる時はここへ戻る。
+                .matchedTransitionSource(id: Self.goalResultZoomID, in: goalResultZoom)
         }
     }
 
-    /// 区切りの画面(検討中)を出しているか。
-    private var showsGoalScreen: Bool { isResult && store.isGoalScreenPresented && store.goalReached != nil }
+    private static let goalResultZoomID: String = "timeline-goal-result"
+
+    /// 区切りの結果の画面(検討中。`-timeline-goal-screen YES`)に出す材料。出していない時は nil。
+    private var presentedGoal: TimelineGoalReached? { store.isGoalScreenPresented ? store.goalReached : nil }
 
     private func goalDotValues(_ card: TimelineCardRecord) -> [TimelineGoalDot]? {
         // 答えた直後は、その答案で ○× が付いたスキルの点を出す(区切りに届いた時に、点が全部埋まって見える)。
@@ -1024,8 +1010,6 @@ struct LearningTimelineView: View {
                 .accessibilityIdentifier("timeline-grading")
             case .result:
                 if let card = store.current {
-                    // 区切りの画面(検討中)を出している間は、「質問」と「解説」を出さない(「次へ」だけを同じ場所に残す)。
-                    if !showsGoalScreen {
                     // 結果の画面の「質問」: 問題について質問するか、判定に納得できないと伝えるか(後者は見直しに回す)。
                     TimelineActionButton(symbol: TimelineSymbol.ask, label: "質問", identifier: "timeline-ask") { isResultAskPresented = true }
                         .confirmationDialog("質問", isPresented: $isResultAskPresented, titleVisibility: .hidden) {
@@ -1045,7 +1029,6 @@ struct LearningTimelineView: View {
                     // 撮る・書くカードはいつでも、選ぶ・並べる・仕分けるカードは間違えた時に「解説」を出す。
                     if showsExplain(card) {
                         TimelineActionButton(symbol: TimelineSymbol.explain, label: "解説", identifier: "timeline-explain") { explain(card) }
-                    }
                     }
                     // 採点中のカプセルが丸く戻って「次へ」になる(戻りきるまでは、円は液体の層が描く)。
                     TimelineActionButton(symbol: TimelineSymbol.next, label: "次へ", prominent: true, liquidSlot: true,
