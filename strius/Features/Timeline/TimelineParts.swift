@@ -84,6 +84,19 @@ enum TimelineLayout: Equatable {
     static let questionPanelWidth: CGFloat = 380
     /// iPad の「送る」の大きさ。
     static let sendDiameter: CGFloat = 64
+    /// 小さい丸いボタン(質問・飛ばす・解説・撮る)の直径と、印の大きさ。
+    static let buttonDiameter: CGFloat = 52
+    static let buttonSymbolSize: CGFloat = 20
+    /// iPhone の銅色の丸いボタン(答え・撮る・次へ・採点中)の直径。前は 72pt で、同じ列の 52pt のボタンと並ぶと大きすぎた。
+    /// 検討中: `-timeline-prominent-diameter 60` のように渡すと、その大きさで出す(44〜80。渡さなければ今まで通り 72)。
+    static var prominentDiameter: CGFloat {
+        let value: Double = UserDefaults.standard.double(forKey: "timeline-prominent-diameter")
+        return value >= 44 && value <= 80 ? CGFloat(value) : 72
+    }
+    /// 銅色の丸いボタンの印の大きさ(丸の大きさに合わせる。52pt の丸では、小さいボタンと同じ 20pt)。
+    static func prominentSymbolSize(_ diameter: CGFloat) -> CGFloat {
+        diameter >= 70 ? 26 : (diameter >= 58 ? 23 : buttonSymbolSize)
+    }
 }
 
 /// ○ ×(正誤。色だけに頼らない)。
@@ -435,11 +448,13 @@ struct TimelineActionButton: View {
     let action: () -> Void
 
     var body: some View {
-        let size = diameter ?? (prominent ? 72 : 52)
+        let size: CGFloat = diameter ?? (prominent ? TimelineLayout.prominentDiameter : TimelineLayout.buttonDiameter)
+        // iPad の「送る」(直径を渡す)は、今まで通りの印の大きさ。
+        let symbolSize: CGFloat = prominent ? (diameter == nil ? TimelineLayout.prominentSymbolSize(size) : 26) : TimelineLayout.buttonSymbolSize
         Button(action: action) {
             VStack(spacing: 6) {
                 Image(systemName: symbol)
-                    .font(.system(size: prominent ? 26 : 20, weight: .semibold))
+                    .font(.system(size: symbolSize, weight: .semibold))
                     .foregroundStyle(prominent ? (isEnabled ? Theme.onAccent : Theme.accentColor) : Theme.primaryText)
                     .frame(width: size, height: size)
                     .background {

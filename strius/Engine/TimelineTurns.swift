@@ -231,7 +231,7 @@ nonisolated enum TimelineTurns {
 
     /// 5枚を頼んだ時点の、先へ進む判定から決まる材料(Issue #154)。依頼の行(`request`)に書いて残し、AI への材料と
     /// 受け取りの検査の両方がこの同じ値を使う(頼んでから届くまでに答案が増えても、検査がずれないように)。
-    static let progressKeys: Set<String> = ["skill_level_caps", "goal_ready", "goal_cleared", "needs_evidence", "surprise_due", "stuck_today"]
+    static let progressKeys: Set<String> = ["skill_level_caps", "goal_ready", "goal_cleared", "needs_evidence", "surprise_due", "stuck_today", "step_ahead"]
 
     static func progressRequest(workbook: WorkbookMachine, timeline: TimelineMachine) -> [String: LedgerJSON] {
         let pinned = TimelineScope.pinnedUnit(workbook: workbook)
@@ -243,7 +243,7 @@ nonisolated enum TimelineTurns {
             guard let pinned, let skill = timeline.skills[id] else { return true }
             return TimelineGraphSchedule.unitID(of: skill, workbook: workbook) == pinned.id
         }
-        return [
+        var fields: [String: LedgerJSON] = [
             "skill_level_caps": .object(caps.mapValues { .number(Double($0)) }),
             "goal_ready": .array(goals.filter { $0.ready && !$0.cleared && inScope($0.goalID) }.map { .string($0.goalID) }),
             "goal_cleared": .array(goals.filter(\.cleared).map { .string($0.goalID) }),
@@ -251,6 +251,17 @@ nonisolated enum TimelineTurns {
             "surprise_due": .array(timeline.surpriseDueSkills.filter(inScope).prefix(TimelineRules.requiredSurpriseCards).map(LedgerJSON.string)),
             "stuck_today": .array(timeline.stuckSkills.filter { inScope($0.skill) }.map { .object(["skill_id": .string($0.skill), "failed_forms": .array($0.typeNames.map(LedgerJSON.string))]) }),
         ]
+        // 区切りの直後の次の 1 枚(`-timeline-step-up NO` の時は渡さない): 区切りが近いスキルと、その次に要るスキルを渡して、
+        // 区切りの直後に出す 1 枚を5枚の中に先に用意してもらう。無い時は欄ごと入れない(今まで通りの材料になる)。
+        if TimelineRules.isStepUpEnabled {
+            let ahead: [TimelineStepAhead] = timeline.stepAhead(inScope: inScope)
+            if !ahead.isEmpty {
+                fields["step_ahead"] = .array(ahead.map { row in
+                    .object(["skill_id": .string(row.skillID), "next_skill_ids": .array(row.nextSkillIDs.map(LedgerJSON.string))])
+                })
+            }
+        }
+        return fields
     }
 
     /// 5枚を頼む時に渡す材料。直近の結果は今日の記録にあるので、ここには入れない。
@@ -268,8 +279,10 @@ nonisolated enum TimelineTurns {
             : (batch.request.objectValue ?? [:]).filter { progressKeys.contains($0.key) }
         let cleared = timeline.clearedSkills
         let caps = progress["skill_level_caps"]?.objectValue ?? [:]
+        let stepAhead: [LedgerJSON] = progress["step_ahead"]?.arrayValue ?? []
         let mustShow = Set((["goal_ready", "needs_evidence", "surprise_due"].flatMap { progress[$0]?.arrayValue ?? [] }).compactMap(\.stringValue)
-            + (progress["stuck_today"]?.arrayValue ?? []).compactMap { $0["skill_id"]?.stringValue })
+            + (progress["stuck_today"]?.arrayValue ?? []).compactMap { $0["skill_id"]?.stringValue }
+            + stepAhead.compactMap { $0["skill_id"]?.stringValue } + stepAhead.flatMap { ($0["next_skill_ids"]?.arrayValue ?? []).compactMap(\.stringValue) })
         let skillRows = allowedSkills.filter { mustShow.contains($0.id) || usedSkills.contains($0.id) || (unit != nil && TimelineGraphSchedule.unitID(of: $0, workbook: workbook) == unit?.id) }
             .sorted { mustShow.contains($0.id) && !mustShow.contains($1.id) }.prefix(30).map { skill -> LedgerJSON in
             var row: [String: LedgerJSON] = [
@@ -305,6 +318,7 @@ nonisolated enum TimelineTurns {
             "split_requests": .array(splits),
             "subunits": .array(workbook.orderedSubunits(unitID: pinned?.id, status: "active").map { .object(["id": .string($0.id), "title": .string($0.title), "unit": .string(workbook.units[$0.unitId]?.title ?? "")]) }),
         ]
+        if !stepAhead.isEmpty { request["step_ahead"] = .array(stepAhead) }
         if attempts.isEmpty, let placement, placement != .null { request["placement_start"] = placement }
         if let pinned {
             request["scope"] = .object(["unit_id": .string(pinned.id), "unit_title": .string(pinned.title)])

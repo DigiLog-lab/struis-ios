@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import strius
 
@@ -211,6 +212,61 @@ final class TimelineProgressTests: XCTestCase {
         XCTAssertFalse(TimelineExpression.close(.infinity, 42, tolerance: 1e-6))
     }
 
+    /// 区切りが近いスキルの、次に要るスキル(5枚を頼む時の材料 `step_ahead`)と、区切りの直後の 1 枚の選び方。
+    func testStepAheadNamesTheNextSkillsAndTheStepUpPicksTheirCard() throws {
+        var machine = F.machine(now: "2026-11-15T13:00:00.000000Z")
+        for id in ["expand", "vertex", "axis", "moving", "far"] { machine.put("test", F.skill(id)) }
+        var goal = F.skill("goal.sub")
+        goal.unitId = "sub"
+        goal.kind = "combination"
+        machine.put("test", goal)
+        machine.put("test", edge("e1", from: "vertex", requires: "expand"))
+        machine.put("test", edge("e2", from: "moving", requires: "vertex"))
+        machine.put("test", edge("e3", from: "moving", requires: "axis"))
+        machine.put("test", edge("e4", from: "goal.sub", requires: "vertex"))
+        // まだ答案が無いスキルは、区切りが近くない。
+        XCTAssertEqual(machine.stepAhead(), [])
+        // ○ が続いて、最短であと 1〜2 問: 線の先(moving)と、同じ先へ向かう隣(axis)を挙げる。ゴールの点と、前提(expand)は挙げない。
+        for index in 0..<4 { answer(&machine, "v\(index)", skill: "vertex", correct: true, at: time("2026-11-15", index)) }
+        let left: Int = TimelineRules.remainingToClear((machine.countedMarks["vertex"] ?? []).map(\.correct))
+        XCTAssertTrue((1...TimelineRules.stepAheadWithin).contains(left), "あと \(left) 問")
+        XCTAssertEqual(machine.stepAhead(), [TimelineStepAhead(skillID: "vertex", nextSkillIDs: ["moving", "axis"])])
+        XCTAssertEqual(machine.stepAhead(inScope: { $0 != "moving" }), [TimelineStepAhead(skillID: "vertex", nextSkillIDs: ["axis"])])
+
+        // 材料に入るのは、区切りの直後の 1 枚を出す時だけ(既定は出す。`-timeline-step-up NO` で出さない)。
+        let saved: Any? = UserDefaults.standard.object(forKey: "timeline-step-up")
+        defer {
+            if let saved { UserDefaults.standard.set(saved, forKey: "timeline-step-up") } else { UserDefaults.standard.removeObject(forKey: "timeline-step-up") }
+        }
+        UserDefaults.standard.set(false, forKey: "timeline-step-up")
+        XCTAssertNil(TimelineTurns.progressRequest(workbook: WorkbookMachine(), timeline: machine)["step_ahead"])
+        UserDefaults.standard.set(true, forKey: "timeline-step-up")
+        let rows: [LedgerJSON] = try XCTUnwrap(TimelineTurns.progressRequest(workbook: WorkbookMachine(), timeline: machine)["step_ahead"]?.arrayValue)
+        XCTAssertEqual(rows.compactMap { $0["skill_id"]?.stringValue }, ["vertex"])
+        XCTAssertEqual(rows.first?["next_skill_ids"]?.arrayValue?.compactMap(\.stringValue), ["moving", "axis"])
+        // 依頼の行に残した値が、AI への材料にそのまま入る。
+        let batchID = machine.insertBatchRequest(purpose: "cards", request: .object(TimelineTurns.progressRequest(workbook: WorkbookMachine(), timeline: machine)),
+                                                 accuracy: nil, levelCap: nil)
+        let request = TimelineTurns.batchRequest(workbook: WorkbookMachine(), timeline: machine, batch: try XCTUnwrap(machine.batches[batchID]))
+        XCTAssertEqual(request["step_ahead"]?.arrayValue?.first?["skill_id"]?.stringValue, "vertex")
+        XCTAssertTrue((request["skills"]?.arrayValue ?? []).contains { $0["id"]?.stringValue == "moving" }, "次に要るスキルの行が材料に無い")
+
+        // 区切りに届いたスキルは、もう挙げない。
+        for index in 4..<6 { answer(&machine, "v\(index)", skill: "vertex", correct: true, at: time("2026-11-15", index)) }
+        XCTAssertTrue(machine.clearedSkills.contains("vertex"))
+        XCTAssertEqual(machine.stepAhead(), [])
+
+        // 区切りの直後の 1 枚: 手元の、線の先のスキルを使うカードを次に出し、通ったスキルだけのカードは外す。
+        let solved = F.card("q-solved", level: 2, status: "answered", skills: ["vertex"], createdAt: time("2026-11-15", 6))
+        let same = F.card("q-same", level: 2, status: "unused", skills: ["vertex"], createdAt: time("2026-11-15", 7))
+        let ahead = F.card("q-ahead", level: 2, status: "unused", skills: ["vertex", "moving"], createdAt: time("2026-11-15", 8))
+        let step = TimelineRules.stepUp(cleared: ["vertex"], after: solved, queue: [same, ahead],
+                                        requires: ["vertex": ["expand"], "moving": ["vertex", "axis"]], passed: ["vertex"])
+        XCTAssertEqual(step, TimelineStepUp(cardID: "q-ahead", skillID: "moving", discardIDs: ["q-same"]))
+        // 手元に合うカードが無ければ、順番は変えない。
+        XCTAssertNil(TimelineRules.stepUp(cleared: ["vertex"], after: solved, queue: [same], requires: ["vertex": ["expand"]], passed: ["vertex"]))
+    }
+
     /// 範囲を固定している時は、必ず入れさせるスキルも範囲の中だけにする(範囲の外は出せないので)。
     func testRequiredSkillsFollowThePinnedUnit() {
         let saved = TimelineScope.unitID
@@ -346,5 +402,41 @@ final class TimelineProgressTests: XCTestCase {
         let result = TimelineMachine.assignSurprises(["a", "b"], to: cards)
         XCTAssertEqual(result.assignment, [0: "b", 1: "a"])
         XCTAssertTrue(result.missing.isEmpty)
+    }
+
+    /// 2 つのスキルに ○× が付く答案で、片方だけが区切りに届いた時: 上の帯の点と区切りの結果の画面は、届いたスキルの点を出す
+    /// (カードの最初のスキルの点を出すと、結果の画面の玉がほとんど空のままになる)。
+    func testGoalDotsFollowTheSkillThatReachedTheGoal() throws {
+        var machine = F.machine(now: "2026-11-15T13:00:00.000000Z")
+        for id in ["expand", "vertex"] { machine.put("test", F.skill(id)) }
+        machine.put("test", edge("e1", from: "vertex", requires: "expand"))
+        for index in 0..<4 { answer(&machine, "v\(index)", skill: "vertex", correct: true, at: time("2026-11-15", index)) }
+        XCTAssertFalse(machine.clearedSkills.contains("vertex"))
+        // expand は初めての ○、vertex はこの ○ で区切りに届く。
+        let card = F.card("c-both", level: 2, status: "answered", skills: ["expand", "vertex"], createdAt: time("2026-11-15", 4))
+        machine.put("test", card)
+        var attempt = F.attempt("both", card: card.id, verdict: "correct", createdAt: time("2026-11-15", 4))
+        attempt.skillMarks = ["expand": "correct", "vertex": "correct"]
+        machine.put("test", attempt)
+        XCTAssertEqual(machine.countedMarks["expand"]?.last?.attemptID, "both", "expand にもこの答案の ○ が付いている")
+        XCTAssertEqual(machine.skillsCleared(by: "both"), ["vertex"])
+        let dots: [TimelineGoalDot] = try XCTUnwrap(machine.goalDots(for: card, answeredBy: "both"))
+        XCTAssertFalse(dots.contains(TimelineGoalDot.empty), "届いたスキル(vertex)ではなく、途中のスキルの点が出ている: \(dots)")
+        let goal: TimelineGoalReached = try XCTUnwrap(machine.goalReached(by: "both", card: card))
+        XCTAssertEqual(goal.skillID, "vertex")
+        XCTAssertEqual(goal.dots, dots)
+    }
+
+    /// 傾きの小ネタ: 端末の座標の重力を、画面の向きの座標に直す。どの向きでも、画面の下が真下の時は (0, -1) になる。
+    func testGravityIsTurnedIntoTheInterfaceOrientation() {
+        let cases: [(orientation: UIInterfaceOrientation, x: Double, y: Double)] = [
+            (UIInterfaceOrientation.portrait, 0, -1), (UIInterfaceOrientation.portraitUpsideDown, 0, 1),
+            (UIInterfaceOrientation.landscapeRight, -1, 0), (UIInterfaceOrientation.landscapeLeft, 1, 0),
+        ]
+        for item in cases {
+            let gravity: (x: Double, y: Double) = TimelineGoalTilt.viewGravity(x: item.x, y: item.y, orientation: item.orientation)
+            XCTAssertEqual(gravity.x, 0, accuracy: 1e-9, "向き \(item.orientation.rawValue)")
+            XCTAssertEqual(gravity.y, -1, accuracy: 1e-9, "向き \(item.orientation.rawValue)")
+        }
     }
 }

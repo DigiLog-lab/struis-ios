@@ -48,6 +48,7 @@ struct LearningTimelineView: View {
     @State private var inkOrigin: CGPoint = .zero
     /// 上の帯と下の帯の間(`TimelineInkSpace.name` の座標)。iPhone の並びの書く面はここに置く。
     @State private var inkArea: CGRect = .zero
+    @Namespace private var goalResultZoom: Namespace.ID
     @State private var isCameraPresented = false
     #if STRUIS_TIME_ATTACK
     /// タイムアタック(#133)。
@@ -172,6 +173,26 @@ struct LearningTimelineView: View {
         .modifier(GuardianConsentGate(isPad: layout.isPad, needsConsent: $needsGuardianConsent))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-screen")
+        // 区切りの結果の画面: 区切りに届いた結果の画面で「次へ」を押すと、全画面で開く。この画面の「次へ」で次の問題へ進む。
+        // iPad のカードの後ろ: タイムライン(問題のパネル・書いた答案・道具)が見えたままだと、カードのまわりがごちゃつくので、
+        // カードが出ている間はぼかして、地の色を重ねる。
+        // 色も抜く(ぼかすだけだと、銅色の「次へ」が橙色の丸として残った)。
+        .saturation(softensBehindGoalCard ? 0.35 : 1)
+        .blur(radius: softensBehindGoalCard ? 24 : 0)
+        .overlay { Theme.ground.opacity(softensBehindGoalCard ? 0.65 : 0).ignoresSafeArea().allowsHitTesting(false) }
+        .animation(.easeInOut(duration: 0.3), value: softensBehindGoalCard)
+        // iPhone は全画面。iPad は、中身の大きさのカードをタイムラインの上の真ん中に出す(全画面にすると、iPhone 1 画面分の
+        // 中身のまわりに余白が大きく残った。2026-12-04)。カードの中の並びは iPhone と同じにする。カードの外を押しても閉じない。
+        .fullScreenCover(item: Binding<TimelineGoalReached?>(get: { layout.isPad ? nil : presentedGoal }, set: { _ in })) { goal in
+            goalResultScreen(goal)
+        }
+        .sheet(item: Binding<TimelineGoalReached?>(get: { layout.isPad ? presentedGoal : nil }, set: { _ in })) { goal in
+            goalResultScreen(goal)
+                .frame(minWidth: 480, idealWidth: 560, maxWidth: 560, minHeight: 520, idealHeight: 680, maxHeight: 680)
+                .presentationSizing(.fitted)
+                .presentationBackground(Theme.ground)
+                .interactiveDismissDisabled()
+        }
         .animation(.easeInOut(duration: Theme.Duration.standard), value: store.phase)
         .animation(.easeInOut(duration: Theme.Duration.standard), value: store.currentID)
         // 保護者の同意を待っている間は始めない。同意すると id が変わり、ここで始める。
@@ -288,6 +309,24 @@ struct LearningTimelineView: View {
         }
     }
 
+    /// iPad で区切りの結果のカードが出ている間、後ろのタイムラインをぼかすか。
+    private var softensBehindGoalCard: Bool {
+        guard layout.isPad, presentedGoal != nil else { return false }
+        #if DEBUG
+        // 見比べ用(`STRUIS_GOAL_BACKDROP=plain`): ぼかさず、標準の暗くするだけの後ろにする。
+        if ProcessInfo.processInfo.environment["STRUIS_GOAL_BACKDROP"] == "plain" { return false }
+        #endif
+        return true
+    }
+
+    private func goalResultScreen(_ goal: TimelineGoalReached) -> some View {
+        TimelineGoalResultScreen(
+            goal: goal, unitTitle: store.current.flatMap { store.unitProgress(for: $0)?.title },
+            nextLabel: store.upcoming.flatMap { stepUpSkillName($0) }, nextLine: store.upcoming == nil ? "" : stripLine
+        ) { Task { await store.goNext() } }
+        .navigationTransition(.zoom(sourceID: Self.goalResultZoomID, in: goalResultZoom))
+    }
+
     /// 問題の列の右の余白。文字サイズが「さらに大きな文字」の時は、問題文が長くなって右下のボタン(質問・飛ばす・撮る)の
     /// 下まで伸びるので、ボタンの列の幅を空けて重ならないようにする(文字は縮めない。入らない分はスクロールで読む)。
     private var contentTrailing: CGFloat {
@@ -387,6 +426,7 @@ struct LearningTimelineView: View {
             if layout.isPad {
                 // iPad: 「今日」は「単元」の隣に置き、右上は書く道具にする。
                 todayCount.padding(.leading, 16)
+                goalDots.padding(.leading, 6)
                 #if STRUIS_TIME_ATTACK
                 timeAttackButton.padding(.leading, 8)
                 #endif
@@ -394,6 +434,7 @@ struct LearningTimelineView: View {
                 if showsInkTools { inkTools }
             } else {
                 Spacer()
+                goalDots
                 #if STRUIS_TIME_ATTACK
                 timeAttackButton
                 #endif
@@ -499,6 +540,42 @@ struct LearningTimelineView: View {
             .accessibilityAction { pullOut.open(.scope) }
             .accessibilityIdentifier("timeline-scope-chip")
         }
+    }
+
+    /// 区切りまでの問題数(2026-12-02)。区切りは、今のカードのスキルが「先へ進んでよい」になる所。
+    /// 押すと、知識グラフの画面が開く。カードのスキルが知識グラフに無い時は出さない。
+    @ViewBuilder
+    private var goalDots: some View {
+        if let card: TimelineCardRecord = store.current, let dots: [TimelineGoalDot] = goalDotValues(card) {
+            TimelineGoalDotsButton(dots: dots, unitTitle: store.unitProgress(for: card)?.title) { skillTree(card) }
+                // 区切りの結果の画面は、この点の列から広がって開き、閉じる時はここへ戻る。
+                .matchedTransitionSource(id: Self.goalResultZoomID, in: goalResultZoom)
+        }
+    }
+
+    private static let goalResultZoomID: String = "timeline-goal-result"
+
+    /// 区切りの結果の画面に出す材料。出していない時は nil。
+    private var presentedGoal: TimelineGoalReached? { store.isGoalScreenPresented ? store.goalReached : nil }
+
+    private func goalDotValues(_ card: TimelineCardRecord) -> [TimelineGoalDot]? {
+        // スキルの名前を伏せるカード(不意打ちの確かめなど)は、解いている間は点を出さない(点を押すと、知識グラフでスキルの名前が見える)。
+        if !isResult, store.hidesSkillIdentity(of: card) { return nil }
+        // 答えた直後は、その答案で ○× が付いたスキルの点を出す(区切りに届いた時に、点が全部埋まって見える)。
+        guard let dots: [TimelineGoalDot] = store.machine.goalDots(for: card, answeredBy: isResult ? store.lastAttempt?.id : nil) else { return nil }
+        #if DEBUG
+        if TimelineSkillDropsDemo.isEnabled { return TimelineSkillDropsDemo.goalDots }
+        #endif
+        return dots
+    }
+
+    /// 今のカードのスキルと、前提の線でつながるスキル全体(知識グラフの画面)。
+    private func skillTree(_ card: TimelineCardRecord) -> TimelineSkillDropGraph? {
+        guard let graph: TimelineSkillDropGraph = store.machine.skillDropGraph(for: card, wide: true) else { return nil }
+        #if DEBUG
+        if TimelineSkillDropsDemo.isEnabled { return TimelineSkillDropsDemo.apply(graph) }
+        #endif
+        return graph
     }
 
     private var todayCount: some View {
@@ -771,7 +848,7 @@ struct LearningTimelineView: View {
         }
     }
 
-    /// 左下: 前に解いた印(「↺ 2日前 ○」)と通し番号。
+    /// 左下: 前に解いた印(「↺ 2日前 ○」)。通し番号(「No. 7」)は、ほかのどこにも使っていない数字だったので外した。
     private func footnote(_ card: TimelineCardRecord) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             switch store.badge {
@@ -785,7 +862,6 @@ struct LearningTimelineView: View {
             default:
                 EmptyView()
             }
-            Text("No. \(store.problemNumber)").font(Typography.ordinal).foregroundStyle(Theme.tertiaryText)
         }
         .font(Typography.sans(size: 14, weight: .medium))
         .foregroundStyle(Theme.secondaryText)
@@ -915,13 +991,17 @@ struct LearningTimelineView: View {
                             TimelineSendButton(liquid: liquid) { sendInk() }
                         } else if store.canSelfGrade(card) {
                             // 自分で丸付け: 答えを見るのが先。撮るのは、合っていても解説を見たい時に残す。
+                            // 銅色の「答え」は列のいちばん下に置く(前は「撮る」の上で、主なボタンが列の途中に来ていた。結果の画面の
+                            // 「次へ」や、撮るのが先のカードの「撮る」と同じ、いちばん下に揃える)。
                             if !store.isAnswerRevealed {
                                 TimelineActionButton(symbol: TimelineSymbol.skip, label: "飛ばす", identifier: "timeline-skip") { Task { await store.skip() } }
+                            }
+                            cameraPullButton(prominent: false)
+                            if !store.isAnswerRevealed {
                                 TimelineActionButton(symbol: TimelineSymbol.answer, label: "答え", prominent: true, identifier: "timeline-answer") {
                                     withAnimation(.easeInOut(duration: Theme.Duration.standard)) { store.revealAnswer() }
                                 }
                             }
-                            cameraPullButton(prominent: false)
                         } else {
                             TimelineActionButton(symbol: TimelineSymbol.skip, label: "飛ばす", identifier: "timeline-skip") { Task { await store.skip() } }
                             cameraPullButton(prominent: true)
@@ -1003,7 +1083,16 @@ struct LearningTimelineView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 if let next = store.upcoming {
-                    Label(stripLabel(next), systemImage: stripSymbol(next)).font(Typography.sans(size: 13, weight: .bold))
+                    if let name: String = stepUpSkillName(next) {
+                        // 区切りの直後の 1 枚: 新しく使うスキルの名前を、まだ空の粒と一緒に出す(言葉での誘いは足さない)。
+                        HStack(spacing: 6) {
+                            Circle().strokeBorder(Theme.accentColor, lineWidth: 1.5).frame(width: 12, height: 12)
+                            Text(name).font(Typography.sans(size: 13, weight: .bold)).lineLimit(1)
+                        }
+                        .accessibilityIdentifier("timeline-step-up-label")
+                    } else {
+                        Label(stripLabel(next), systemImage: stripSymbol(next)).font(Typography.sans(size: 13, weight: .bold))
+                    }
                 }
                 Spacer()
                 Text("Next").font(Typography.ordinal).foregroundStyle(Theme.tertiaryText)
@@ -1060,6 +1149,12 @@ struct LearningTimelineView: View {
         }
         let text = next.kind == "solve" && !next.question.isEmpty ? next.question : next.prompt
         return TimelineRichText.source(text)
+    }
+
+    /// 下の帯のカードが「区切りの直後の 1 枚」なら、そのカードで新しく使うスキルの名前。
+    private func stepUpSkillName(_ next: TimelineCardRecord) -> String? {
+        guard let step: TimelineStepUp = store.stepUp, step.cardID == next.id else { return nil }
+        return store.machine.skills[step.skillID].map { MathPlainText.preview($0.name) }
     }
 
     private func stripLabel(_ next: TimelineCardRecord) -> String {
@@ -1135,7 +1230,7 @@ struct LearningTimelineView: View {
     }
 
     /// 送るボタン・採点中・次へ の円の直径(iPad の「送る」は 64pt)。
-    private var slotDiameter: CGFloat { layout.isPad ? TimelineLayout.sendDiameter : 72 }
+    private var slotDiameter: CGFloat { layout.isPad ? TimelineLayout.sendDiameter : TimelineLayout.prominentDiameter }
 
     @discardableResult
     private func sendInk() -> Bool {

@@ -166,9 +166,23 @@ final class TimelineStore {
         isInReview = false
         reviewReturnID = nil
         isSelfGrading = false
+        // 区切りの直後の 1 枚と、区切りの結果の画面の材料(前の利用者のスキル名と数字を、サインインし直した後に出さない)。
+        stepUp = nil
+        goalReached = nil
+        isGoalScreenPresented = false
     }
 
     // MARK: - 読む
+
+    /// 区切りの直後に決めた次の 1 枚(下の帯に、新しく使うスキルの名前を出す)。次のカードへ進んでも、そのカードの間は残す。
+    private(set) var stepUp: TimelineStepUp?
+    /// 区切りの画面の材料。この答案でカードのスキルが区切りに届いた時だけ入る。次の問題へ進むと消える。
+    private(set) var goalReached: TimelineGoalReached?
+    /// 区切りの画面を出しているか。
+    private(set) var isGoalScreenPresented: Bool = false
+    #if DEBUG
+    private var didSeedDemoMarks: Bool = false
+    #endif
 
     var current: TimelineCardRecord? { currentID.flatMap { machine.cards[$0] } }
     /// 今のカードをヒントありとして記録するか(やり方の確認を開いた)。
@@ -186,6 +200,14 @@ final class TimelineStore {
         return machine.queue.first { $0.id != currentID } ?? machine.rapidCards.first { $0.id != currentID }
     }
 
+    /// 解いている間、どのスキルの問題かを伏せるカードか。定着したスキルだけのカード(不意打ちの確かめ)と、混ぜて出す復習の
+    /// カードは、スキルの名前が見えると、どの解き方を使うかが分かってしまう。単元のチップと、上の帯の点(押すと知識グラフで
+    /// スキルの名前が見える)を、解いている間は出さない。
+    func hidesSkillIdentity(of card: TimelineCardRecord) -> Bool {
+        if card.origin == "rapid" { return true }
+        return !card.skills.isEmpty && card.skills.allSatisfy { machine.skills[$0]?.status == "mastered" }
+    }
+
     /// 単元のチップ(「数学I・平方完成」)。混ぜて出す復習のカードでは隠す(どの解き方を使うかが見えてしまうため)。
     func unitChip(for card: TimelineCardRecord) -> String? {
         if card.origin == "rapid" { return nil }
@@ -195,7 +217,7 @@ final class TimelineStore {
             let index = workbook.orderedSubunits(unitID: subunit.unitId).firstIndex { $0.id == subunit.id } ?? 0
             return "\(unit.title) \(index + 1) / \(count)"
         }
-        if !card.skills.isEmpty, card.skills.allSatisfy({ machine.skills[$0]?.status == "mastered" }) { return nil }
+        if hidesSkillIdentity(of: card) { return nil }
         let unitID = card.unitId ?? card.subunitId.flatMap { workbook.subunits[$0]?.unitId } ?? card.skills.compactMap { machine.skills[$0].flatMap { TimelineGraphSchedule.unitID(of: $0, workbook: workbook) } }.first
         let unit = unitID.flatMap { workbook.units[$0]?.title } ?? card.payload["unit_title"]?.stringValue
         let skill = card.skills.first.flatMap { machine.skills[$0]?.name }
@@ -811,9 +833,34 @@ final class TimelineStore {
         }
     }
 
+    /// 区切りの直後の次の 1 枚を出すか。既定で出す(`-timeline-step-up NO` で出さない)。
+    static var isStepUpEnabled: Bool { TimelineRules.isStepUpEnabled }
+    /// 区切りの結果の画面(「どのくらい終わったか」)を出すか。既定で出す(`-timeline-goal-screen NO` で出さない)。
+    /// iPhone は全画面、iPad はタイムラインの上のカード。
+    static var isGoalScreenEnabled: Bool {
+        UserDefaults.standard.object(forKey: "timeline-goal-screen") == nil ? true : UserDefaults.standard.bool(forKey: "timeline-goal-screen")
+    }
+
+    #if DEBUG
+    /// 画面の確かめ用(`STRUIS_MOCK_TIMELINE_SEED_MARKS=スキルのID:個数`、または `スキルのID:oxoo` のような ○× の並び): きのうの
+    /// 答案をスキルに付けて、区切りの直前の状態を作る。
+    private func seedMarksForDemoIfNeeded() async {
+        guard !didSeedDemoMarks, let text: String = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_SEED_MARKS"] else { return }
+        didSeedDemoMarks = true
+        let parts: [Substring] = text.split(separator: ":")
+        guard parts.count == 2, let cardID: String = machine.queue.last?.id ?? current?.id else { return }
+        let marks: [Bool] = Int(parts[1]).map { Array(repeating: true, count: $0) } ?? parts[1].map { $0 == "o" }
+        let skillID: String = String(parts[0])
+        await commit { machine in machine.seedMarks(skillID: skillID, marks: marks, cardID: cardID) }
+    }
+    #endif
+
     /// 採点の結果が出た後、次の 1 枚を決める(AI を待たない)。カードの種類(並べ替え・間違い探しなど)は、今日の記録を
     /// 読んだモデルが5枚の中で決める(アプリの決まりで差し込まない)。
     private func decide() async {
+        #if DEBUG
+        await seedMarksForDemoIfNeeded()
+        #endif
         guard let card = current, let attempt = lastAttempt else { return }
         if let session = machine.warmupSession(of: card) {
             await decideWarmup(after: card, session: session)
@@ -826,8 +873,24 @@ final class TimelineStore {
         default: return
         }
         let base = card.easierOf.flatMap { machine.cards[$0] }
-        let initial = TimelineRules.next(after: card, outcome: outcome, queue: machine.queue.filter { $0.id != card.id }, rapid: machine.rapidCards,
+        var initial = TimelineRules.next(after: card, outcome: outcome, queue: machine.queue.filter { $0.id != card.id }, rapid: machine.rapidCards,
                                          wrongBefore: card.origin == "easier", base: base)
+        // 区切りの直後の次の 1 枚(`-timeline-step-up NO` の時は出さない): この答案でスキルが通ったら、手元のカードから、
+        // 通ったスキルを使って新しいスキルが要る問題を次に出し、通ったスキルだけの問題は外す。
+        stepUp = nil
+        if Self.isStepUpEnabled, outcome == .correct, card.origin != "easier", let step: TimelineStepUp = machine.stepUp(after: card, attemptID: attempt.id) {
+            initial.cardID = step.cardID
+            initial.requestBatch = false
+            initial.discardIDs += step.discardIDs
+            stepUp = step
+        }
+        // 区切りの結果の画面(`-timeline-goal-screen NO` の時は出さない): この答案でカードのスキルが区切りに届いていれば、
+        // 「次へ」で次の問題へ進む前に、どのくらい終わったかを全画面で 1 回見せる。
+        goalReached = nil
+        isGoalScreenPresented = false
+        if Self.isGoalScreenEnabled, outcome == .correct {
+            goalReached = machine.goalReached(by: attempt.id, card: card)
+        }
         let returnTo = returnToID
         let next = await commitValue { machine -> TimelineRules.Next in
             var next = initial
@@ -853,6 +916,11 @@ final class TimelineStore {
             await continueReview()
             return
         }
+        // 区切りに届いた時は、結果の画面の「次へ」で区切りの結果の画面を出し、その画面の「次へ」で次の問題へ進む。
+        if goalReached != nil, !isGoalScreenPresented, case .result = phase {
+            isGoalScreenPresented = true
+            return
+        }
         let next = decided
         // 解く時間がいつもの2倍を超えても2択カードは出さない(飛ばした時と同じ理由。`skip()` を見てください)。
         // 戻った時の計算練習(#155)の × は、続けての × に数えない。
@@ -861,6 +929,8 @@ final class TimelineStore {
         if next?.requestBatch == true || TimelineRules.twoWrongInARow(counted) {
             await requestBatch(force: next?.requestBatch == true)
         }
+        goalReached = nil
+        isGoalScreenPresented = false
         show(next?.cardID ?? machine.queue.first?.id ?? machine.rapidCards.first?.id)
         // 5 問の区切り: 自分で付けた × が溜まっていれば、見直しのカードを挟む。
         if TimelineRules.reviewDue(machine.orderedAttempts) { isReviewCardPresented = true }
