@@ -1,5 +1,6 @@
 import CoreMotion
 import SwiftUI
+import UIKit
 
 // 区切りの結果の画面(2026-12-03。既定で出す。`-timeline-goal-screen NO` で出さない)。iPhone は全画面、iPad はカードで出す。
 // - 上の帯の点が 5 つ埋まった(今解いた問題のスキルが「先へ進んでよい」になった)結果の画面で「次へ」を押すと、全画面で開く。
@@ -491,7 +492,7 @@ final class TimelineGoalTilt {
             guard let gravity: CMAcceleration = motion?.gravity else { return }
             let x: Double = gravity.x
             let y: Double = gravity.y
-            MainActor.assumeIsolated { self?.feed(x: x, y: y) }
+            MainActor.assumeIsolated { self?.feed(deviceX: x, deviceY: y) }
         }
     }
 
@@ -501,7 +502,40 @@ final class TimelineGoalTilt {
         demo = nil
     }
 
-    /// 重力の向き(端末の座標。立てて持つと x = 0, y = -1)を 1 回分受け取る。
+    /// 端末の座標の重力を、画面の向きの座標に直す。Core Motion の重力は端末に固定した座標(縦に持った時の右が +x、上が +y)で
+    /// 届くが、玉は画面の座標で回す。横向きの画面でそのまま使うと、まっすぐ持っていても 90 度傾いた水面になる。
+    nonisolated static func viewGravity(x: Double, y: Double, orientation: UIInterfaceOrientation) -> (x: Double, y: Double) {
+        switch orientation {
+        case .landscapeRight: return (x: -y, y: x)
+        case .landscapeLeft: return (x: y, y: -x)
+        case .portraitUpsideDown: return (x: -x, y: -y)
+        default: return (x: x, y: y)
+        }
+    }
+
+    @ObservationIgnored private var orientation: UIInterfaceOrientation = UIInterfaceOrientation.portrait
+    @ObservationIgnored private var orientationReadAt: Date = Date.distantPast
+
+    /// 今の画面の向き(回した時に追いつくよう、0.5 秒ごとに読み直す)。
+    private func currentOrientation() -> UIInterfaceOrientation {
+        let now: Date = Date()
+        if now.timeIntervalSince(orientationReadAt) > 0.5 {
+            orientationReadAt = now
+            let scene: UIWindowScene? = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive }
+            if let scene { orientation = scene.effectiveGeometry.interfaceOrientation }
+        }
+        return orientation
+    }
+
+    /// センサーから届いた重力(端末の座標)を 1 回分受け取る。
+    private func feed(deviceX: Double, deviceY: Double) {
+        let gravity: (x: Double, y: Double) = Self.viewGravity(x: deviceX, y: deviceY, orientation: currentOrientation())
+        feed(x: gravity.x, y: gravity.y)
+    }
+
+    /// 重力の向き(画面の座標。画面の下が真下の時は x = 0, y = -1)を 1 回分受け取る。
     private func feed(x: Double, y: Double) {
         // 画面を上に向けて寝かせるほど、画面の中の重力は短くなり、向きが定まらない。短い時は、水平(傾き 0)へ寄せる。
         let strength: Double = min(1, hypot(x, y) / 0.45)

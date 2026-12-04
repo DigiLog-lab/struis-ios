@@ -198,7 +198,16 @@ extension TimelineMachine {
                 .compactMap { skill in (counted[skill.id]?.last?.at).map { (skill: skill, at: $0) } }
                 .max { $0.at < $1.at }?.skill
         }
-        let marked: TimelineSkillRecord? = attemptID.flatMap { id in focus.first { counted[$0.id]?.last?.attemptID == id } }
+        // その答案で ○× が付いたスキル。2 つ以上ある時は、その答案で区切りに届いたスキルを先にする(区切りの結果の画面は
+        // 届いたスキルの名前と数字を出すので、点もそのスキルのものにする。別のスキルの点だと、玉がほとんど空のままになる)。
+        func reachedGoal(_ skill: TimelineSkillRecord, by id: String) -> Bool {
+            guard let marks: [CountedMark] = counted[skill.id], marks.last?.attemptID == id else { return false }
+            let list: [Bool] = marks.map(\.correct)
+            return TimelineRules.isCleared(list) && !TimelineRules.isCleared(Array(list.dropLast()))
+        }
+        let marked: TimelineSkillRecord? = attemptID.flatMap { id in
+            focus.first { reachedGoal($0, by: id) } ?? focus.first { counted[$0.id]?.last?.attemptID == id }
+        }
         let ahead: [TimelineSkillRecord] = focus.filter { remaining($0) > 0 }
         guard let chosen: TimelineSkillRecord = marked ?? latest(ahead) ?? ahead.max(by: { remaining($0) < remaining($1) }) ?? focus.first else { return nil }
         let left: Int = remaining(chosen)

@@ -559,6 +559,8 @@ struct LearningTimelineView: View {
     private var presentedGoal: TimelineGoalReached? { store.isGoalScreenPresented ? store.goalReached : nil }
 
     private func goalDotValues(_ card: TimelineCardRecord) -> [TimelineGoalDot]? {
+        // スキルの名前を伏せるカード(不意打ちの確かめなど)は、解いている間は点を出さない(点を押すと、知識グラフでスキルの名前が見える)。
+        if !isResult, store.hidesSkillIdentity(of: card) { return nil }
         // 答えた直後は、その答案で ○× が付いたスキルの点を出す(区切りに届いた時に、点が全部埋まって見える)。
         guard let dots: [TimelineGoalDot] = store.machine.goalDots(for: card, answeredBy: isResult ? store.lastAttempt?.id : nil) else { return nil }
         #if DEBUG

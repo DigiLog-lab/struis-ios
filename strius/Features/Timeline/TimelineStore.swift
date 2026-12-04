@@ -166,6 +166,10 @@ final class TimelineStore {
         isInReview = false
         reviewReturnID = nil
         isSelfGrading = false
+        // 区切りの直後の 1 枚と、区切りの結果の画面の材料(前の利用者のスキル名と数字を、サインインし直した後に出さない)。
+        stepUp = nil
+        goalReached = nil
+        isGoalScreenPresented = false
     }
 
     // MARK: - 読む
@@ -196,6 +200,14 @@ final class TimelineStore {
         return machine.queue.first { $0.id != currentID } ?? machine.rapidCards.first { $0.id != currentID }
     }
 
+    /// 解いている間、どのスキルの問題かを伏せるカードか。定着したスキルだけのカード(不意打ちの確かめ)と、混ぜて出す復習の
+    /// カードは、スキルの名前が見えると、どの解き方を使うかが分かってしまう。単元のチップと、上の帯の点(押すと知識グラフで
+    /// スキルの名前が見える)を、解いている間は出さない。
+    func hidesSkillIdentity(of card: TimelineCardRecord) -> Bool {
+        if card.origin == "rapid" { return true }
+        return !card.skills.isEmpty && card.skills.allSatisfy { machine.skills[$0]?.status == "mastered" }
+    }
+
     /// 単元のチップ(「数学I・平方完成」)。混ぜて出す復習のカードでは隠す(どの解き方を使うかが見えてしまうため)。
     func unitChip(for card: TimelineCardRecord) -> String? {
         if card.origin == "rapid" { return nil }
@@ -205,7 +217,7 @@ final class TimelineStore {
             let index = workbook.orderedSubunits(unitID: subunit.unitId).firstIndex { $0.id == subunit.id } ?? 0
             return "\(unit.title) \(index + 1) / \(count)"
         }
-        if !card.skills.isEmpty, card.skills.allSatisfy({ machine.skills[$0]?.status == "mastered" }) { return nil }
+        if hidesSkillIdentity(of: card) { return nil }
         let unitID = card.unitId ?? card.subunitId.flatMap { workbook.subunits[$0]?.unitId } ?? card.skills.compactMap { machine.skills[$0].flatMap { TimelineGraphSchedule.unitID(of: $0, workbook: workbook) } }.first
         let unit = unitID.flatMap { workbook.units[$0]?.title } ?? card.payload["unit_title"]?.stringValue
         let skill = card.skills.first.flatMap { machine.skills[$0]?.name }
