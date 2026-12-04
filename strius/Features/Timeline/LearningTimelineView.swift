@@ -174,12 +174,18 @@ struct LearningTimelineView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-screen")
         // 区切りの結果の画面(検討中): 区切りに届いた結果の画面で「次へ」を押すと、全画面で開く。この画面の「次へ」で次の問題へ進む。
-        .fullScreenCover(item: Binding(get: { presentedGoal }, set: { _ in })) { goal in
-            TimelineGoalResultScreen(
-                goal: goal, unitTitle: store.current.flatMap { store.unitProgress(for: $0)?.title },
-                nextLabel: store.upcoming.flatMap { stepUpSkillName($0) }, nextLine: store.upcoming == nil ? "" : stripLine
-            ) { Task { await store.goNext() } }
-            .navigationTransition(.zoom(sourceID: Self.goalResultZoomID, in: goalResultZoom))
+        // iPhone は全画面。iPad は、中身の大きさのカードをタイムラインの上の真ん中に出す(全画面にすると、iPhone 1 画面分の
+        // 中身のまわりに余白が大きく残った。2026-12-04)。カードの中の並びは iPhone と同じにする。カードの外を押しても閉じない。
+        .fullScreenCover(item: Binding<TimelineGoalReached?>(get: { layout.isPad ? nil : presentedGoal }, set: { _ in })) { goal in
+            goalResultScreen(goal)
+        }
+        .sheet(item: Binding<TimelineGoalReached?>(get: { layout.isPad ? presentedGoal : nil }, set: { _ in })) { goal in
+            goalResultScreen(goal)
+                .environment(\.horizontalSizeClass, .compact)
+                .frame(minWidth: 480, idealWidth: 560, maxWidth: 560, minHeight: 520, idealHeight: 720, maxHeight: 720)
+                .presentationSizing(.fitted)
+                .presentationBackground(Theme.ground)
+                .interactiveDismissDisabled()
         }
         .animation(.easeInOut(duration: Theme.Duration.standard), value: store.phase)
         .animation(.easeInOut(duration: Theme.Duration.standard), value: store.currentID)
@@ -295,6 +301,14 @@ struct LearningTimelineView: View {
                 .presentationDetents([.medium])
                 .presentationBackground(Theme.card)
         }
+    }
+
+    private func goalResultScreen(_ goal: TimelineGoalReached) -> some View {
+        TimelineGoalResultScreen(
+            goal: goal, unitTitle: store.current.flatMap { store.unitProgress(for: $0)?.title },
+            nextLabel: store.upcoming.flatMap { stepUpSkillName($0) }, nextLine: store.upcoming == nil ? "" : stripLine
+        ) { Task { await store.goNext() } }
+        .navigationTransition(.zoom(sourceID: Self.goalResultZoomID, in: goalResultZoom))
     }
 
     /// 問題の列の右の余白。文字サイズが「さらに大きな文字」の時は、問題文が長くなって右下のボタン(質問・飛ばす・撮る)の
