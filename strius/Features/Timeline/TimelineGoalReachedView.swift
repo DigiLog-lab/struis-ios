@@ -115,7 +115,12 @@ struct TimelineGoalResultScreen: View {
                 numbers.opacity(isBallShown ? 1 : 0)
                 if !nextLine.isEmpty { next.reveal(step >= Self.lastStep) }
                 // 幅の広い画面: 「次へ」は中身のすぐ下に置く(画面の下端に置くと、中身とのあいだが大きく空いた)。
-                if isWide { nextButton.frame(maxWidth: 360).frame(maxWidth: .infinity).padding(.top, 8) }
+                // 粒へ寄る間、大きくなった知識グラフは「次へ」の下をくぐらせる(見出しと同じ。上を通ると、ボタンに粒が重なった)。
+                if isWide {
+                    nextButton.frame(maxWidth: 360).frame(maxWidth: .infinity).padding(.top, 8)
+                        .background(Theme.ground.padding(.horizontal, -2000).padding(.bottom, -2000).padding(.top, -6))
+                        .zIndex(2)
+                }
             }
             .frame(maxWidth: isWide ? Self.columnWidth : .infinity)
             .padding(.horizontal, 24)
