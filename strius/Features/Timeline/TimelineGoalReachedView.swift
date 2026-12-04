@@ -49,6 +49,8 @@ struct TimelineGoalResultScreen: View {
     @State private var isBallShown: Bool = false
     @State private var isTreeFading: Bool = false
     @State private var isTreeGone: Bool = false
+    /// 今の答案の点を、玉の真上に出したか。
+    @State private var isDotShown: Bool = false
     /// 液体を濃い銅色にしたか(粒に溜まっていた量から始める時は、満ちるまで薄い銅色)。
     @State private var isDark: Bool = false
     @State private var didStart: Bool = false
@@ -154,24 +156,28 @@ struct TimelineGoalResultScreen: View {
         // 知識グラフを見せてから、区切りに届いたスキルの粒へ寄る。寄り切った所で、粒の下に玉を出し、知識グラフを消す。
         guard await wait(0.8) else { return }
         withAnimation(.spring(response: 0.55 * slow, dampingFraction: 0.8)) { isZoomed = true }
-        guard await wait(0.45) else { return }
+        guard await wait(0.6) else { return }
         isBallShown = true
-        withAnimation(.easeOut(duration: 0.3 * slow)) { isTreeFading = true }
-        guard await wait(0.32) else { return }
+        withAnimation(.easeOut(duration: 0.35 * slow)) { isTreeFading = true }
+        guard await wait(0.4) else { return }
         isTreeGone = true
-        guard await wait(0.25) else { return }
+        // 寄り切って玉だけになってから、ひと呼吸おいて、今の答案の点を出して落とす。寄った直後に液体が溜まると、何が起きたのかを
+        // 目で追えなかった(2026-12-04)。点が出る → 落ちる → 液体が上がる → 色が濃くなる、を 1 つずつ見せる。
+        guard await wait(0.5) else { return }
+        withAnimation(.easeOut(duration: 0.25 * slow)) { isDotShown = true }
+        guard await wait(0.5) else { return }
         for index in goal.dots.indices where index >= preLanded {
-            withAnimation(.easeIn(duration: 0.28 * slow)) { falling = index + 1 }
-            guard await wait(0.28) else { return }
+            withAnimation(.easeIn(duration: 0.5 * slow)) { falling = index + 1 }
+            guard await wait(0.5) else { return }
             landed = index + 1
-            withAnimation(.spring(response: 0.5 * slow, dampingFraction: 0.6)) { level = level(afterLanding: index + 1) }
-            guard await wait(0.1) else { return }
+            withAnimation(.spring(response: 1.0 * slow, dampingFraction: 0.7)) { level = level(afterLanding: index + 1) }
+            guard await wait(0.85) else { return }
         }
-        withAnimation(.easeOut(duration: 0.6 * slow)) {
+        withAnimation(.easeOut(duration: 0.8 * slow)) {
             isCalm = true
             isDark = true
         }
-        let pauses: [Double] = [0.5, 0.45, 0.22, 0.22, 0.4]
+        let pauses: [Double] = [0.7, 0.45, 0.22, 0.22, 0.4]
         for (index, pause) in pauses.enumerated() {
             guard await wait(pause) else { return }
             withAnimation(.easeOut(duration: 0.35 * slow)) { step = index + 1 }
@@ -192,6 +198,7 @@ struct TimelineGoalResultScreen: View {
             isBallShown = true
             isTreeFading = true
             isTreeGone = true
+            isDotShown = true
             step = Self.lastStep
         }
     }
@@ -315,7 +322,7 @@ struct TimelineGoalResultScreen: View {
             }
             .frame(width: Self.dotSize, height: Self.dotSize)
             .position(fallingCount > index ? target : start)
-            .opacity(landedCount > index ? 0 : 1)
+            .opacity(landedCount > index || !isDotShown ? 0 : 1)
         }
     }
 
