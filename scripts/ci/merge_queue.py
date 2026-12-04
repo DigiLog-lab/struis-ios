@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The merge queue (docs/development-method.md, "7. マージキュー"): the only gate before main.
 
-Runs on Linux in merge-queue.yml, with main's definition, every time something may have changed: a PR's
+Runs on Linux in merge-queue.yml, from main's scripts/ci, every time something may have changed: a PR's
 auto-merge was enabled or disabled, a PR was pushed or closed, main moved, or a verification finished.
 It keeps no state of its own (no file, no label): each run reads GitHub and takes the next step.
 
@@ -407,7 +407,7 @@ def main() -> int:
     if event_path and os.path.exists(event_path):
         with open(event_path) as handle:
             event = json.load(handle)
-    if os.environ.get("GITHUB_EVENT_NAME") == "pull_request_target" and event.get("action") == "closed":
+    if os.environ.get("GITHUB_EVENT_NAME") == "pull_request" and event.get("action") == "closed":
         closed = event.get("pull_request")
     waker = str((event.get("client_payload") or {}).get("run_id") or "")
     if os.environ.get("GITHUB_EVENT_NAME") == "repository_dispatch" and waker.isdigit():

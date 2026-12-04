@@ -4,12 +4,18 @@ name: Merge queue
 # before main. The owner pressing "Enable auto-merge" on a PR puts it in the queue; the queue verifies the
 # PRs one at a time on the latest main, and GitHub's auto-merge merges a green one in the owner's name.
 #
-# pull_request_target runs main's definition of this file (pull_request would run the PR's), and the job
-# never checks out or runs the PR's code: it only reads and writes through the API. Each run reads
-# GitHub's state and takes one step, so a run dropped by the concurrency group (a newer one replaces the one
-# waiting) loses nothing: the newest run sees everything the dropped one would have.
+# The job never checks out or runs the PR's code: it takes scripts/ci from main and only reads and writes
+# through the API. Each run reads GitHub's state and takes one step, so a run dropped by the concurrency group
+# (a newer one replaces the one waiting) loses nothing: the newest run sees everything the dropped one would have.
+#
+# pull_request, not pull_request_target: since 2026-12-02 GitHub blocks pull_request_target in public
+# repositories unless an Actions policy allows it, and every such run ended in startup_failure with no job
+# (#183, 2026-12-04; the brownout of 2026-11-09 16:00-18:00 UTC did the same to #112). pull_request runs the
+# definition in the PR's merge commit, which is main's unless the PR changes this file, and it does not run
+# while the PR conflicts with main: the push that resolves the conflict wakes the queue. A fork's PR gets a
+# read-only token, and the queue only takes PRs from this repository, so the job is skipped for it.
 on:
-  pull_request_target:
+  pull_request:
     types: [auto_merge_enabled, auto_merge_disabled, synchronize, closed, reopened, ready_for_review]
     branches: [main]
   push:
@@ -37,6 +43,7 @@ concurrency:
 
 jobs:
   queue:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
