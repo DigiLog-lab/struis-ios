@@ -70,6 +70,28 @@ class WakeUpContractTests(unittest.TestCase):
         queue = (ROOT / ".github/workflows/merge-queue.yml").read_text()
         self.assertRegex(queue, r"(?m)^  repository_dispatch:\n    types: \[merge-queue\]")
 
+    def test_a_pull_request_wakes_the_queue_without_pull_request_target(self) -> None:
+        """GitHub blocks pull_request_target in public repositories (2026-12-02): such a run starts no job."""
+        queue: str = (ROOT / ".github/workflows/merge-queue.yml").read_text()
+        triggers: str = queue.split("\non:\n", 1)[1].split("\npermissions:\n", 1)[0]
+        self.assertNotRegex(triggers, r"(?m)^  pull_request_target:")
+        self.assertRegex(
+            triggers,
+            r"(?m)^  pull_request:\n    types: \[auto_merge_enabled, auto_merge_disabled, synchronize, closed, "
+            r"reopened, ready_for_review\]\n    branches: \[main\]",
+        )
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", job(queue, "queue"))
+
+    def test_the_script_reads_only_events_that_start_the_queue(self) -> None:
+        queue: str = (ROOT / ".github/workflows/merge-queue.yml").read_text()
+        triggers: str = queue.split("\non:\n", 1)[1].split("\npermissions:\n", 1)[0]
+        script: str = (ROOT / "scripts/ci/merge_queue.py").read_text()
+        names: list[str] = re.findall(r'"GITHUB_EVENT_NAME"\) == "([a-z_]+)"', script)
+        self.assertIn("pull_request", names)
+        for name in names:
+            with self.subTest(event=name):
+                self.assertRegex(triggers, rf"(?m)^  {name}:")
+
     def test_the_queues_runs_wake_it_when_they_end(self) -> None:
         for name in ("ios.yml", "agent-tests.yml"):
             with self.subTest(workflow=name):

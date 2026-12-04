@@ -79,9 +79,11 @@
 
 ## 7. マージキュー(自前、main に入る前の唯一のゲート)
 実装: `.github/workflows/merge-queue.yml`(Linux)と `scripts/ci/merge_queue.py`(テストは `scripts/ci/test_merge_queue.py`)。
-- **起動**: `pull_request_target`(`auto_merge_enabled`・`auto_merge_disabled`・`synchronize`・`closed`・`reopened`・`ready_for_review`)、main への `push`、`iOS` と `Agent tests` の `workflow_run` の完了、キュー自身が起動した実行の最後のジョブ(`wake-queue`)が送る `repository_dispatch`(`merge-queue`)、持ち主の手での `workflow_dispatch`、30分ごとの `schedule`。
+- **起動**: `pull_request`(`auto_merge_enabled`・`auto_merge_disabled`・`synchronize`・`closed`・`reopened`・`ready_for_review`)、main への `push`、`iOS` と `Agent tests` の `workflow_run` の完了、キュー自身が起動した実行の最後のジョブ(`wake-queue`)が送る `repository_dispatch`(`merge-queue`)、持ち主の手での `workflow_dispatch`、30分ごとの `schedule`。
   - キューが起動した実行(PR の定義での `workflow_dispatch`、検証の `repository_dispatch`)は GITHUB_TOKEN で起動されるので、終わっても `workflow_run` を起こさない。#97 で、PR の定義の検証が緑で終わった後、キューが止まったままになった(2026-11-07)。だから実行の最後に自分でキューを起こす。
-  - `schedule` は、足してから3時間、一度も動かなかった(2026-11-07)。当てにしない。`pull_request_target` は main の定義で動く(`pull_request` は PR のマージ用コミットの定義で動くので使わない)。キューのジョブは PR のコードを checkout も実行もしない。API で読み書きするだけ。
+  - `schedule` は、足してから3時間、一度も動かなかった(2026-11-07)。当てにしない。キューのジョブは PR のコードを checkout も実行もしない。main の `scripts/ci` を取り、API で読み書きするだけ。
+  - `pull_request_target` は使わない。GitHub が 2026-12-02 から、公開リポジトリの `pull_request_target` を既定で止めた(Actions のポリシーで許可した時だけ動く)。止められた実行は、ジョブが1つも無いまま `startup_failure` で終わる(#183 の push・自動マージ・マージの3回、2026-12-04。予告の試験停止 2026-11-09 16:00〜18:00 UTC にも #112 で1回)。
+  - `pull_request` は PR のマージ用コミットの定義で動く(PR が `merge-queue.yml` を変えていなければ main の定義と同じ)。PR が main とコンフリクトしている間は起動しない。コンフリクトを直す push で起動する。フォークからの PR はトークンが読み取りだけで、キューはこのリポジトリの PR しか扱わないので、ジョブを飛ばす。
 - **入口**: 持ち主が PR で「Enable auto-merge」を押すと、キューに入る。自動マージを押すことがマージの許可。
   - 合図にレビューの承認(Approve)は使わない。PR の作成者は自分の PR を承認できず、Claude が作る PR は持ち主のアカウント(`DigiLog-lab`)の名前で作られるため。
   - ルールセットが求める承認数は0なので、承認が無くてもマージの妨げにはならない。
