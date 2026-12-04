@@ -86,6 +86,30 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         sleep(2)
     }
 
+    /// スキルが区切りに届いた結果の画面で「次へ」を押すと、区切りの結果の画面(iPhone は全画面、iPad はカード)が開く。
+    /// その「次へ」を押すと閉じて、次の問題が出る(閉じないと、先へ進めなくなる)。既定の設定のまま確かめる。
+    @MainActor
+    func testGoalScreenOpensAndItsNextGoesToTheNextProblem() throws {
+        let app: XCUIApplication = answerFirstProblem(
+            arguments: [], wrong: false, count: 2, environment: ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo"]
+        )
+        app.buttons["timeline-next"].tap()
+        let next: XCUIElement = app.buttons["timeline-goal-next"]
+        XCTAssertTrue(next.appears(timeout: 20), "区切りの結果の画面が出ない")
+        next.tap()
+        XCTAssertTrue(next.waitForNonExistence(timeout: 20), "区切りの結果の画面が閉じない")
+        // 結果の画面(○ の判定)が消えて、次の問題になっている。
+        let verdict: XCUIElement = app.descendants(matching: .any)["timeline-result-correct"].firstMatch
+        XCTAssertTrue(verdict.waitForNonExistence(timeout: 30), "次の問題へ進まない")
+        XCTAssertTrue(app.descendants(matching: .any)["timeline-question"].firstMatch.appears(timeout: 30), "次の問題が出ない")
+        // 撮る先がある時は、閉じた後の画面を撮る(iPad で、カードの後ろのぼかしが残っていないのを目で見る)。
+        if let directory: URL = try? outputDirectory() {
+            sleep(2)
+            try shot("goal-after-next", into: directory)
+        }
+        app.terminate()
+    }
+
     /// 実際の状態(正解・誤答)と、全部の状態を並べた確かめ用の状態を、結果の画面(上の帯の点)と知識グラフの画面の両方で撮る。
     @MainActor
     func testSkillDropsOnTheResult() throws {

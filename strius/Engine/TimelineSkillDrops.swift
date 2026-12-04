@@ -210,7 +210,7 @@ extension TimelineMachine {
     }
 }
 
-// MARK: - 区切りの直後の次の 1 枚(検討中。2026-12-02)
+// MARK: - 区切りの直後の次の 1 枚(2026-12-02)
 
 /// 区切り(スキルが「先へ進んでよい」になった)の直後に出す 1 枚。
 nonisolated struct TimelineStepUp: Equatable, Sendable {
@@ -273,8 +273,10 @@ nonisolated struct TimelineStepAhead: Equatable, Sendable {
 }
 
 extension TimelineRules {
-    /// 区切りの直後の次の 1 枚を出すか(検討中の出し方。`-timeline-step-up YES` で入れる。既定は今まで通り)。
-    static var isStepUpEnabled: Bool { UserDefaults.standard.bool(forKey: "timeline-step-up") }
+    /// 区切りの直後の次の 1 枚を出すか。既定で出す(`-timeline-step-up NO` で、出さない今までの出し方に戻せる)。
+    static var isStepUpEnabled: Bool {
+        UserDefaults.standard.object(forKey: "timeline-step-up") == nil ? true : UserDefaults.standard.bool(forKey: "timeline-step-up")
+    }
     /// 「区切りが近い」とみなす、最短の残りの問題数。
     static let stepAheadWithin: Int = 2
 }
@@ -313,7 +315,7 @@ extension TimelineMachine {
     }
 }
 
-// MARK: - 区切りの画面(検討中。2026-12-03)
+// MARK: - 区切りの画面(2026-12-03)
 
 /// 区切りに届いた直後に出す、結果の画面(`TimelineGoalResultScreen`)の材料。数字は全部、答案の記録から出す。
 nonisolated struct TimelineGoalReached: Equatable, Sendable, Identifiable {

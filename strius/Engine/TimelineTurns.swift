@@ -251,7 +251,7 @@ nonisolated enum TimelineTurns {
             "surprise_due": .array(timeline.surpriseDueSkills.filter(inScope).prefix(TimelineRules.requiredSurpriseCards).map(LedgerJSON.string)),
             "stuck_today": .array(timeline.stuckSkills.filter { inScope($0.skill) }.map { .object(["skill_id": .string($0.skill), "failed_forms": .array($0.typeNames.map(LedgerJSON.string))]) }),
         ]
-        // 区切りの直後の次の 1 枚(検討中。`-timeline-step-up YES` の時だけ): 区切りが近いスキルと、その次に要るスキルを渡して、
+        // 区切りの直後の次の 1 枚(`-timeline-step-up NO` の時は渡さない): 区切りが近いスキルと、その次に要るスキルを渡して、
         // 区切りの直後に出す 1 枚を5枚の中に先に用意してもらう。無い時は欄ごと入れない(今まで通りの材料になる)。
         if TimelineRules.isStepUpEnabled {
             let ahead: [TimelineStepAhead] = timeline.stepAhead(inScope: inScope)

@@ -173,7 +173,7 @@ struct LearningTimelineView: View {
         .modifier(GuardianConsentGate(isPad: layout.isPad, needsConsent: $needsGuardianConsent))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-screen")
-        // 区切りの結果の画面(検討中): 区切りに届いた結果の画面で「次へ」を押すと、全画面で開く。この画面の「次へ」で次の問題へ進む。
+        // 区切りの結果の画面: 区切りに届いた結果の画面で「次へ」を押すと、全画面で開く。この画面の「次へ」で次の問題へ進む。
         // iPad のカードの後ろ: タイムライン(問題のパネル・書いた答案・道具)が見えたままだと、カードのまわりがごちゃつくので、
         // カードが出ている間はぼかして、地の色を重ねる。
         // 色も抜く(ぼかすだけだと、銅色の「次へ」が橙色の丸として残った)。
@@ -188,7 +188,6 @@ struct LearningTimelineView: View {
         }
         .sheet(item: Binding<TimelineGoalReached?>(get: { layout.isPad ? presentedGoal : nil }, set: { _ in })) { goal in
             goalResultScreen(goal)
-                .environment(\.horizontalSizeClass, .compact)
                 .frame(minWidth: 480, idealWidth: 560, maxWidth: 560, minHeight: 520, idealHeight: 680, maxHeight: 680)
                 .presentationSizing(.fitted)
                 .presentationBackground(Theme.ground)
@@ -543,20 +542,20 @@ struct LearningTimelineView: View {
         }
     }
 
-    /// 区切りまでの問題数(検討中の見せ方。2026-12-02)。区切りは、今のカードのスキルが「先へ進んでよい」になる所。
+    /// 区切りまでの問題数(2026-12-02)。区切りは、今のカードのスキルが「先へ進んでよい」になる所。
     /// 押すと、知識グラフの画面が開く。カードのスキルが知識グラフに無い時は出さない。
     @ViewBuilder
     private var goalDots: some View {
         if let card: TimelineCardRecord = store.current, let dots: [TimelineGoalDot] = goalDotValues(card) {
             TimelineGoalDotsButton(dots: dots, unitTitle: store.unitProgress(for: card)?.title) { skillTree(card) }
-                // 区切りの結果の画面(検討中)は、この点の列から広がって開き、閉じる時はここへ戻る。
+                // 区切りの結果の画面は、この点の列から広がって開き、閉じる時はここへ戻る。
                 .matchedTransitionSource(id: Self.goalResultZoomID, in: goalResultZoom)
         }
     }
 
     private static let goalResultZoomID: String = "timeline-goal-result"
 
-    /// 区切りの結果の画面(検討中。`-timeline-goal-screen YES`)に出す材料。出していない時は nil。
+    /// 区切りの結果の画面に出す材料。出していない時は nil。
     private var presentedGoal: TimelineGoalReached? { store.isGoalScreenPresented ? store.goalReached : nil }
 
     private func goalDotValues(_ card: TimelineCardRecord) -> [TimelineGoalDot]? {

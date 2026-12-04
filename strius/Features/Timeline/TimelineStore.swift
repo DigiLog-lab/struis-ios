@@ -172,7 +172,7 @@ final class TimelineStore {
 
     /// 区切りの直後に決めた次の 1 枚(下の帯に、新しく使うスキルの名前を出す)。次のカードへ進んでも、そのカードの間は残す。
     private(set) var stepUp: TimelineStepUp?
-    /// 区切りの画面の材料(検討中)。この答案でカードのスキルが区切りに届いた時だけ入る。次の問題へ進むと消える。
+    /// 区切りの画面の材料。この答案でカードのスキルが区切りに届いた時だけ入る。次の問題へ進むと消える。
     private(set) var goalReached: TimelineGoalReached?
     /// 区切りの画面を出しているか。
     private(set) var isGoalScreenPresented: Bool = false
@@ -821,11 +821,13 @@ final class TimelineStore {
         }
     }
 
-    /// 区切りの直後の次の 1 枚を出すか(検討中の出し方。`-timeline-step-up YES` で入れる。既定は今まで通り)。
+    /// 区切りの直後の次の 1 枚を出すか。既定で出す(`-timeline-step-up NO` で出さない)。
     static var isStepUpEnabled: Bool { TimelineRules.isStepUpEnabled }
-    /// 区切りの画面(「どのくらい終わったか」)を出すか(検討中。`-timeline-goal-screen YES` で入れる。既定は今まで通り)。
-    /// iPhone と iPad の両方(iPad は、同じ中身を画面の真ん中の 1 列に置く)。
-    static var isGoalScreenEnabled: Bool { UserDefaults.standard.bool(forKey: "timeline-goal-screen") }
+    /// 区切りの結果の画面(「どのくらい終わったか」)を出すか。既定で出す(`-timeline-goal-screen NO` で出さない)。
+    /// iPhone は全画面、iPad はタイムラインの上のカード。
+    static var isGoalScreenEnabled: Bool {
+        UserDefaults.standard.object(forKey: "timeline-goal-screen") == nil ? true : UserDefaults.standard.bool(forKey: "timeline-goal-screen")
+    }
 
     #if DEBUG
     /// 画面の確かめ用(`STRUIS_MOCK_TIMELINE_SEED_MARKS=スキルのID:個数`、または `スキルのID:oxoo` のような ○× の並び): きのうの
@@ -861,7 +863,7 @@ final class TimelineStore {
         let base = card.easierOf.flatMap { machine.cards[$0] }
         var initial = TimelineRules.next(after: card, outcome: outcome, queue: machine.queue.filter { $0.id != card.id }, rapid: machine.rapidCards,
                                          wrongBefore: card.origin == "easier", base: base)
-        // 区切りの直後の次の 1 枚(検討中。`-timeline-step-up YES` の時だけ): この答案でスキルが通ったら、手元のカードから、
+        // 区切りの直後の次の 1 枚(`-timeline-step-up NO` の時は出さない): この答案でスキルが通ったら、手元のカードから、
         // 通ったスキルを使って新しいスキルが要る問題を次に出し、通ったスキルだけの問題は外す。
         stepUp = nil
         if Self.isStepUpEnabled, outcome == .correct, card.origin != "easier", let step: TimelineStepUp = machine.stepUp(after: card, attemptID: attempt.id) {
@@ -870,7 +872,7 @@ final class TimelineStore {
             initial.discardIDs += step.discardIDs
             stepUp = step
         }
-        // 区切りの結果の画面(検討中。`-timeline-goal-screen YES` の時だけ): この答案でカードのスキルが区切りに届いていれば、
+        // 区切りの結果の画面(`-timeline-goal-screen NO` の時は出さない): この答案でカードのスキルが区切りに届いていれば、
         // 「次へ」で次の問題へ進む前に、どのくらい終わったかを全画面で 1 回見せる。
         goalReached = nil
         isGoalScreenPresented = false
