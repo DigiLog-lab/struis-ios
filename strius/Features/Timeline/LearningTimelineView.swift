@@ -176,8 +176,10 @@ struct LearningTimelineView: View {
         // 区切りの結果の画面(検討中): 区切りに届いた結果の画面で「次へ」を押すと、全画面で開く。この画面の「次へ」で次の問題へ進む。
         // iPad のカードの後ろ: タイムライン(問題のパネル・書いた答案・道具)が見えたままだと、カードのまわりがごちゃつくので、
         // カードが出ている間はぼかして、地の色を重ねる。
+        // 色も抜く(ぼかすだけだと、銅色の「次へ」が橙色の丸として残った)。
+        .saturation(softensBehindGoalCard ? 0.35 : 1)
         .blur(radius: softensBehindGoalCard ? 24 : 0)
-        .overlay { Theme.ground.opacity(softensBehindGoalCard ? 0.55 : 0).ignoresSafeArea().allowsHitTesting(false) }
+        .overlay { Theme.ground.opacity(softensBehindGoalCard ? 0.65 : 0).ignoresSafeArea().allowsHitTesting(false) }
         .animation(.easeInOut(duration: 0.3), value: softensBehindGoalCard)
         // iPhone は全画面。iPad は、中身の大きさのカードをタイムラインの上の真ん中に出す(全画面にすると、iPhone 1 画面分の
         // 中身のまわりに余白が大きく残った。2026-12-04)。カードの中の並びは iPhone と同じにする。カードの外を押しても閉じない。
@@ -187,7 +189,7 @@ struct LearningTimelineView: View {
         .sheet(item: Binding<TimelineGoalReached?>(get: { layout.isPad ? presentedGoal : nil }, set: { _ in })) { goal in
             goalResultScreen(goal)
                 .environment(\.horizontalSizeClass, .compact)
-                .frame(minWidth: 480, idealWidth: 560, maxWidth: 560, minHeight: 520, idealHeight: 720, maxHeight: 720)
+                .frame(minWidth: 480, idealWidth: 560, maxWidth: 560, minHeight: 520, idealHeight: 680, maxHeight: 680)
                 .presentationSizing(.fitted)
                 .presentationBackground(Theme.ground)
                 .interactiveDismissDisabled()
