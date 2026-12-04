@@ -233,7 +233,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         continueAfterFailure = true
         let runner: [String: String] = ProcessInfo.processInfo.environment
         var environment: [String: String] = ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo"]
-        for key in ["STRUIS_GOAL_SCREEN_SLOW", "STRUIS_GOAL_GRAPH_DEMO"] {
+        for key in ["STRUIS_GOAL_SCREEN_SLOW", "STRUIS_GOAL_GRAPH_DEMO", "STRUIS_GOAL_BACKDROP"] {
             if let value: String = runner[key], !value.isEmpty { environment[key] = value }
         }
         let name: String = "zoom" + (runner["STRUIS_GOAL_ZOOM_NAME"].map { "-" + $0 } ?? "")

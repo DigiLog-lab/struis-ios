@@ -174,6 +174,11 @@ struct LearningTimelineView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-screen")
         // 区切りの結果の画面(検討中): 区切りに届いた結果の画面で「次へ」を押すと、全画面で開く。この画面の「次へ」で次の問題へ進む。
+        // iPad のカードの後ろ: タイムライン(問題のパネル・書いた答案・道具)が見えたままだと、カードのまわりがごちゃつくので、
+        // カードが出ている間はぼかして、地の色を重ねる。
+        .blur(radius: softensBehindGoalCard ? 24 : 0)
+        .overlay { Theme.ground.opacity(softensBehindGoalCard ? 0.55 : 0).ignoresSafeArea().allowsHitTesting(false) }
+        .animation(.easeInOut(duration: 0.3), value: softensBehindGoalCard)
         // iPhone は全画面。iPad は、中身の大きさのカードをタイムラインの上の真ん中に出す(全画面にすると、iPhone 1 画面分の
         // 中身のまわりに余白が大きく残った。2026-12-04)。カードの中の並びは iPhone と同じにする。カードの外を押しても閉じない。
         .fullScreenCover(item: Binding<TimelineGoalReached?>(get: { layout.isPad ? nil : presentedGoal }, set: { _ in })) { goal in
@@ -301,6 +306,16 @@ struct LearningTimelineView: View {
                 .presentationDetents([.medium])
                 .presentationBackground(Theme.card)
         }
+    }
+
+    /// iPad で区切りの結果のカードが出ている間、後ろのタイムラインをぼかすか。
+    private var softensBehindGoalCard: Bool {
+        guard layout.isPad, presentedGoal != nil else { return false }
+        #if DEBUG
+        // 見比べ用(`STRUIS_GOAL_BACKDROP=plain`): ぼかさず、標準の暗くするだけの後ろにする。
+        if ProcessInfo.processInfo.environment["STRUIS_GOAL_BACKDROP"] == "plain" { return false }
+        #endif
+        return true
     }
 
     private func goalResultScreen(_ goal: TimelineGoalReached) -> some View {
