@@ -101,15 +101,16 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         // 結果の画面(○ の判定)が消えて、次の問題になっている。
         let verdict: XCUIElement = app.descendants(matching: .any)["timeline-result-correct"].firstMatch
         XCTAssertTrue(verdict.waitForNonExistence(timeout: 30), "次の問題へ進まない")
-        // 次の問題が解ける状態になっている(iPhone は「撮る」のボタン、iPad は問題のパネルの問題文)。
-        let solving: XCUIElement = UIDevice.current.userInterfaceIdiom == .pad
-            ? app.descendants(matching: .any)["timeline-question"].firstMatch : app.buttons["timeline-capture"]
-        XCTAssertTrue(solving.appears(timeout: 30), "次の問題が出ない")
+        XCTAssertEqual(app.state, XCUIApplication.State.runningForeground, "結果の画面を閉じた後、アプリが動いていない")
         // 撮る先がある時は、閉じた後の画面を撮る(iPad で、カードの後ろのぼかしが残っていないのを目で見る)。
         if let directory: URL = try? outputDirectory() {
             sleep(2)
             try shot("goal-after-next", into: directory)
         }
+        // 次の問題が解ける状態になっている(iPhone は「撮る」のボタン、iPad は問題のパネルの問題文)。
+        let solving: XCUIElement = UIDevice.current.userInterfaceIdiom == .pad
+            ? app.descendants(matching: .any)["timeline-question"].firstMatch : app.buttons["timeline-capture"]
+        XCTAssertTrue(solving.appears(timeout: 30), "次の問題が出ない")
         app.terminate()
     }
 
