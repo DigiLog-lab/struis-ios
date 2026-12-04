@@ -60,13 +60,16 @@ struct TimelineGoalResultScreen: View {
     /// 幅の広い画面(iPad の全画面)か。中身を、読みやすい幅の 1 列にして画面の真ん中に置く(幅いっぱいに広げると、
     /// 単元の進みの線と数字が左右に離れすぎる)。iPad でも幅が狭い時(画面を分けた時)は、iPhone と同じ並び。
     private var isWide: Bool { sizeClass == .regular }
-    private static let columnWidth: CGFloat = 560
+    private static let columnWidth: CGFloat = 640
     @Environment(\.accessibilityReduceMotion) private var reduceMotion: Bool
 
-    private static let ballSize: CGFloat = 132
-    private static let dotSize: CGFloat = 14
-    private static let dotPitch: CGFloat = 26
-    private static let heroHeight: CGFloat = 196
+    /// 玉・点・知識グラフの倍率(iPhone は 1)。幅の広い画面では、画面の高さに合わせて玉を大きくする(132〜240pt)。
+    /// iPhone と同じ大きさのまま真ん中に置くと、13 インチの画面に対して小さすぎた(2026-12-04)。
+    private var scale: CGFloat { isWide ? min(240, max(132, viewHeight * 0.19)) / 132 : 1 }
+    private var ballSize: CGFloat { 132 * scale }
+    private var dotSize: CGFloat { 14 * scale }
+    private var dotPitch: CGFloat { 26 * scale }
+    private var heroHeight: CGFloat { 196 * scale }
     private static let lastStep: Int = 5
     /// 満ちた時の液体の量。上に空気を少し残す(全部埋めると水面が消えて、傾けても何も変わらない)。
     private static var fullLevel: Double {
@@ -111,12 +114,14 @@ struct TimelineGoalResultScreen: View {
                 unitProgress.opacity(isBallShown ? 1 : 0)
                 numbers.opacity(isBallShown ? 1 : 0)
                 if !nextLine.isEmpty { next.reveal(step >= Self.lastStep) }
+                // 幅の広い画面: 「次へ」は中身のすぐ下に置く(画面の下端に置くと、中身とのあいだが大きく空いた)。
+                if isWide { nextButton.frame(maxWidth: 360).frame(maxWidth: .infinity).padding(.top, 8) }
             }
             .frame(maxWidth: isWide ? Self.columnWidth : .infinity)
             .padding(.horizontal, 24)
             .padding(.top, 20)
             .padding(.bottom, 24)
-            .frame(maxWidth: .infinity, minHeight: isWide ? max(0, viewHeight - 100) : nil, alignment: .center)
+            .frame(maxWidth: .infinity, minHeight: isWide ? max(0, viewHeight - 8) : nil, alignment: .center)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
@@ -125,21 +130,7 @@ struct TimelineGoalResultScreen: View {
         .onTapGesture { skip() }
         // 操作の層: 「次へ」を Liquid Glass で浮かせる(中身が長い時は、この下を流れる)。
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button {
-                guard !didTapNext else { return }
-                didTapNext = true
-                onNext()
-            } label: {
-                Text("次へ").font(Typography.sans(size: 17, weight: .bold)).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
-            .tint(Theme.accentColor)
-            .frame(maxWidth: isWide ? Self.columnWidth : .infinity)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 8)
-            .frame(maxWidth: .infinity)
-            .accessibilityIdentifier("timeline-goal-next")
+            if !isWide { nextButton.padding(.horizontal, 24).padding(.bottom, 8) }
         }
         .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { height in viewHeight = height }
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: landed)
@@ -215,16 +206,32 @@ struct TimelineGoalResultScreen: View {
 
     // MARK: 1. 見出し
 
+    private var nextButton: some View {
+        Button {
+            guard !didTapNext else { return }
+            didTapNext = true
+            onNext()
+        } label: {
+            Text("次へ").font(Typography.sans(size: 17, weight: .bold)).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glassProminent)
+        .controlSize(.large)
+        .tint(Theme.accentColor)
+        .accessibilityIdentifier("timeline-goal-next")
+    }
+
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(unitTitle ?? "スキル").font(Typography.caption).foregroundStyle(Theme.secondaryText)
+        // 幅の広い画面では真ん中揃え(見出しが列の左端、玉が真ん中だと、揃う軸が 2 つになった)。
+        VStack(alignment: isWide ? .center : .leading, spacing: 4) {
+            Text(unitTitle ?? "スキル").font(isWide ? Typography.sans(size: 15, weight: .medium) : Typography.caption).foregroundStyle(Theme.secondaryText)
             Text(MathPlainText.preview(goal.skillName))
-                .font(Typography.sans(size: 30, weight: .bold))
+                .font(Typography.sans(size: isWide ? 40 : 30, weight: .bold))
                 .foregroundStyle(Theme.primaryText)
                 .lineLimit(2)
+                .multilineTextAlignment(isWide ? .center : .leading)
                 .minimumScaleFactor(0.7)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: isWide ? .center : .leading)
         .accessibilityElement(children: .combine)
     }
 
@@ -233,23 +240,23 @@ struct TimelineGoalResultScreen: View {
     private var hero: some View {
         GeometryReader { proxy in
             let middle: CGFloat = proxy.size.width / 2
-            let center: CGPoint = CGPoint(x: middle, y: Self.heroHeight - Self.ballSize / 2 - 6)
+            let center: CGPoint = CGPoint(x: middle, y: heroHeight - ballSize / 2 - 6)
             ZStack(alignment: .topLeading) {
                 // 後ろから順に: 液体 → 点 → ガラス。玉の中に入った点は、ガラス越しに見える。ガラスは透明寄り(`Glass.clear`)。
                 // 標準のガラスの後ろに置くと液体がぼやけて濃淡に見え、ガラスの上に液体を描くとガラスが液体に何もしなかった
                 // (2026-12-03 に 3 通りを撮って見比べて、持ち主がこれに決めた)。
                 if isBallShown {
-                    liquid.frame(width: Self.ballSize, height: Self.ballSize).position(center)
+                    liquid.frame(width: ballSize, height: ballSize).position(center)
                     dots(middle: middle, center: center)
                     Color.clear
-                        .frame(width: Self.ballSize, height: Self.ballSize)
+                        .frame(width: ballSize, height: ballSize)
                         .glassEffect(Glass.clear.interactive(), in: Circle())
                         .position(center)
                 }
                 if !isTreeGone { tree(width: proxy.size.width, ballCenter: center) }
             }
         }
-        .frame(height: Self.heroHeight)
+        .frame(height: heroHeight)
         .accessibilityHidden(true)
     }
 
@@ -257,13 +264,16 @@ struct TimelineGoalResultScreen: View {
     /// 寄る前は、見出しの下から「次へ」の上までに収まるように縮める。
     @ViewBuilder
     private func tree(width: CGFloat, ballCenter: CGPoint) -> some View {
-        let layout: TimelineSkillDropsView = TimelineSkillDropsView(graph: shownGraph, style: .tree(width: width))
+        // 幅の広い画面では、粒を最大 1.6 倍にして大きく開く(並べる時の幅を、その分だけ狭く取る)。
+        let upscale: CGFloat = isWide ? 1.6 : 1
+        let layout: TimelineSkillDropsView = TimelineSkillDropsView(graph: shownGraph, style: .tree(width: width / upscale))
         let size: CGSize = layout.treeContentSize
         if let node: CGPoint = layout.treeCenter(of: goal.skillID), size.width > 0, size.height > 0 {
-            // 知識グラフを置ける高さ: 玉の段の上から「次へ」の上まで。幅の広い画面では、列が画面の真ん中にあるので、画面の半分と少し。
-            let room: CGFloat = isWide ? max(240, viewHeight / 2 + 100) : max(240, viewHeight - 250)
-            let fit: CGFloat = min(1, width / size.width, room / size.height)
-            let big: CGFloat = Self.ballSize / layout.treeDropSize
+            // 知識グラフを置ける高さ: 玉の段の上から「次へ」の上まで。幅の広い画面では「次へ」が中身のすぐ下にあるので、
+            // 玉の段と、その下の単元の進み・数字・次の問題の分。
+            let room: CGFloat = isWide ? heroHeight + (nextLine.isEmpty ? 150 : 280) : max(240, viewHeight - 250)
+            let fit: CGFloat = min(upscale, width / size.width, room / size.height)
+            let big: CGFloat = ballSize / layout.treeDropSize
             let rest: CGSize = CGSize(width: (width - size.width * fit) / 2, height: 4)
             let near: CGSize = CGSize(width: ballCenter.x - node.x * big, height: ballCenter.y - node.y * big)
             layout
@@ -310,7 +320,7 @@ struct TimelineGoalResultScreen: View {
     /// 玉の中の液体。平らな 1 色。端末を傾けた分だけ逆に回して、水面を地面に対して水平に保つ(玉は円なので、回しても量は同じ)。
     /// 揺れている間は、波を少し大きくする。
     private var liquid: some View {
-        TimelineGoalLiquid(level: shownLevel, amplitude: (isCalm ? 0 : 4) + tilt.ripple)
+        TimelineGoalLiquid(level: shownLevel, amplitude: ((isCalm ? 0 : 4) + tilt.ripple) * scale)
             .fill(Theme.accentColor.opacity(isDark ? 1 : TimelineDropSwatch.liquidOpacity))
             .rotationEffect(.radians(-tilt.angle))
             .clipShape(Circle())
@@ -321,9 +331,9 @@ struct TimelineGoalResultScreen: View {
         ForEach(Array(goal.dots.enumerated()), id: \.offset) { index, dot in
             // これから落とす点(今の答案の分)だけを、玉の真上に並べる。
             let waiting: Int = goal.dots.count - preLanded
-            let start: CGPoint = CGPoint(x: middle + (CGFloat(index - preLanded) - CGFloat(waiting - 1) / 2) * Self.dotPitch, y: Self.dotSize / 2 + 2)
+            let start: CGPoint = CGPoint(x: middle + (CGFloat(index - preLanded) - CGFloat(waiting - 1) / 2) * dotPitch, y: dotSize / 2 + 2)
             // 落ちる先は、玉の中の、その時の水面の少し下。
-            let target: CGPoint = CGPoint(x: middle, y: center.y + Self.ballSize / 2 - Self.ballSize * max(0.2, shownLevel) + 10)
+            let target: CGPoint = CGPoint(x: middle, y: center.y + ballSize / 2 - ballSize * max(0.2, shownLevel) + 10 * scale)
             Group {
                 if dot == .correct {
                     Circle().fill(Theme.accentColor)
@@ -331,7 +341,7 @@ struct TimelineGoalResultScreen: View {
                     Circle().strokeBorder(Theme.accentColor, lineWidth: 2)
                 }
             }
-            .frame(width: Self.dotSize, height: Self.dotSize)
+            .frame(width: dotSize, height: dotSize)
             .position(fallingCount > index ? target : start)
             .opacity(landedCount > index || !isDotShown ? 0 : 1)
         }
