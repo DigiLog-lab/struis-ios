@@ -20,8 +20,9 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
     /// 起動して `count` 問を撮って送り、最後の結果の画面まで進める(その日の最初の 1 問はスキルの ○× に数えないので、実際の状態は 2 問目で撮る)。
     @MainActor
     private func answerFirstProblem(arguments: [String], wrong: Bool, count: Int = 1, environment: [String: String] = [:],
+                                    orientation: UIDeviceOrientation = .portrait,
                                     onProblem: (@MainActor (Int) -> Void)? = nil) -> XCUIApplication {
-        XCUIDevice.shared.orientation = .portrait
+        XCUIDevice.shared.orientation = orientation
         let app: XCUIApplication = XCUIApplication()
         app.launchArguments = ["-skip-onboarding"] + arguments
         if wrong { app.launchEnvironment["STRUIS_MOCK_TIMELINE_WRONG"] = "1" }
@@ -34,8 +35,23 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         for (key, value) in environment { app.launchEnvironment[key] = value }
         app.launch()
         let result: XCUIElement = app.descendants(matching: .any)[wrong ? "timeline-result-wrong" : "timeline-result-correct"].firstMatch
+        let onPad: Bool = UIDevice.current.userInterfaceIdiom == .pad
         for index in 0..<count {
             if index > 0 { app.buttons["timeline-next"].tap() }
+            if onPad {
+                // iPad は、書く面に書いて、「送る」を上に引いて答える。問題のパネルの上には書けないので、右寄りに書く。
+                let ink: XCUIElement = app.descendants(matching: .any)["timeline-ink"].firstMatch
+                XCTAssertTrue(app.descendants(matching: .any)["timeline-question"].firstMatch.appears(timeout: 60), "\(index + 1)問目が出ない")
+                XCTAssertTrue(ink.appears(timeout: 10), "書く面が出ない")
+                sleep(2)
+                onProblem?(index)
+                ink.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.45))
+                    .press(forDuration: 0.05, thenDragTo: ink.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+                XCTAssertTrue(app.buttons["timeline-send"].appears(timeout: 5), "書いたのに「送る」にならない")
+                app.buttons["timeline-send"].pullUp()
+                XCTAssertTrue(result.appears(timeout: 40), "採点の結果が出ない")
+                continue
+            }
             XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 60), "\(index + 1)問目が出ない")
             if let onProblem {
                 // 問題が出る動きが落ち着くまで待ってから撮る。
@@ -49,7 +65,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
             XCTAssertTrue(result.appears(timeout: 40), "採点の結果が出ない")
         }
         // 1 問も答えない時は、1 問目が出るまで待つ。
-        if count == 0 { XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 60), "1問目が出ない") }
+        if count == 0 { XCTAssertTrue(app.descendants(matching: .any)["timeline-question"].firstMatch.appears(timeout: 60), "1問目が出ない") }
         XCTAssertTrue(app.descendants(matching: .any)["timeline-goal-dots"].firstMatch.appears(timeout: 10), "区切りまでの点が出ない")
         // 結果が出る動きが落ち着くまで待つ。
         sleep(3)
@@ -221,9 +237,13 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
             if let value: String = runner[key], !value.isEmpty { environment[key] = value }
         }
         let name: String = "zoom" + (runner["STRUIS_GOAL_ZOOM_NAME"].map { "-" + $0 } ?? "")
+        // iPad の横向きで撮る時は `STRUIS_GOAL_ORIENTATION=landscape`。
+        let orientation: UIDeviceOrientation = runner["STRUIS_GOAL_ORIENTATION"] == "landscape" ? .landscapeLeft : .portrait
         let app: XCUIApplication = answerFirstProblem(
-            arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"], wrong: false, count: 2, environment: environment
+            arguments: ["-timeline-step-up", "YES", "-timeline-goal-screen", "YES"], wrong: false, count: 2, environment: environment,
+            orientation: orientation
         )
+        defer { XCUIDevice.shared.orientation = .portrait }
         let count: Int = Int(runner["STRUIS_GOAL_ZOOM_SHOTS"] ?? "") ?? 14
         app.buttons["timeline-next"].tap()
         for index in 1...count {

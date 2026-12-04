@@ -55,6 +55,12 @@ struct TimelineGoalResultScreen: View {
     @State private var isDark: Bool = false
     @State private var didStart: Bool = false
     @State private var viewHeight: CGFloat = 0
+    @Environment(\.horizontalSizeClass) private var sizeClass: UserInterfaceSizeClass?
+
+    /// 幅の広い画面(iPad の全画面)か。中身を、読みやすい幅の 1 列にして画面の真ん中に置く(幅いっぱいに広げると、
+    /// 単元の進みの線と数字が左右に離れすぎる)。iPad でも幅が狭い時(画面を分けた時)は、iPhone と同じ並び。
+    private var isWide: Bool { sizeClass == .regular }
+    private static let columnWidth: CGFloat = 560
     @Environment(\.accessibilityReduceMotion) private var reduceMotion: Bool
 
     private static let ballSize: CGFloat = 132
@@ -99,16 +105,18 @@ struct TimelineGoalResultScreen: View {
             VStack(alignment: .leading, spacing: 28) {
                 // 粒へ寄る間、知識グラフの上の方の粒と名前は、見出しの下をくぐって外へ出る(見出しの上を通ると、見出しが隠れた)。
                 header
-                    .background(Theme.ground.padding(.horizontal, -24).padding(.top, -240).padding(.bottom, -12))
+                    .background(Theme.ground.padding(.horizontal, -2000).padding(.top, -2000).padding(.bottom, -12))
                     .zIndex(2)
                 hero.zIndex(1)
                 unitProgress.opacity(isBallShown ? 1 : 0)
                 numbers.opacity(isBallShown ? 1 : 0)
                 if !nextLine.isEmpty { next.reveal(step >= Self.lastStep) }
             }
+            .frame(maxWidth: isWide ? Self.columnWidth : .infinity)
             .padding(.horizontal, 24)
             .padding(.top, 20)
             .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, minHeight: isWide ? max(0, viewHeight - 100) : nil, alignment: .center)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
@@ -127,8 +135,10 @@ struct TimelineGoalResultScreen: View {
             .buttonStyle(.glassProminent)
             .controlSize(.large)
             .tint(Theme.accentColor)
+            .frame(maxWidth: isWide ? Self.columnWidth : .infinity)
             .padding(.horizontal, 24)
             .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
             .accessibilityIdentifier("timeline-goal-next")
         }
         .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { height in viewHeight = height }
@@ -250,7 +260,8 @@ struct TimelineGoalResultScreen: View {
         let layout: TimelineSkillDropsView = TimelineSkillDropsView(graph: shownGraph, style: .tree(width: width))
         let size: CGSize = layout.treeContentSize
         if let node: CGPoint = layout.treeCenter(of: goal.skillID), size.width > 0, size.height > 0 {
-            let room: CGFloat = max(240, viewHeight - 250)
+            // 知識グラフを置ける高さ: 玉の段の上から「次へ」の上まで。幅の広い画面では、列が画面の真ん中にあるので、画面の半分と少し。
+            let room: CGFloat = isWide ? max(240, viewHeight / 2 + 100) : max(240, viewHeight - 250)
             let fit: CGFloat = min(1, width / size.width, room / size.height)
             let big: CGFloat = Self.ballSize / layout.treeDropSize
             let rest: CGSize = CGSize(width: (width - size.width * fit) / 2, height: 4)

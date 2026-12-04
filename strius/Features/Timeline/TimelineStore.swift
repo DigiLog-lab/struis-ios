@@ -824,10 +824,8 @@ final class TimelineStore {
     /// 区切りの直後の次の 1 枚を出すか(検討中の出し方。`-timeline-step-up YES` で入れる。既定は今まで通り)。
     static var isStepUpEnabled: Bool { TimelineRules.isStepUpEnabled }
     /// 区切りの画面(「どのくらい終わったか」)を出すか(検討中。`-timeline-goal-screen YES` で入れる。既定は今まで通り)。
-    /// iPhone だけ(iPad の並びは、まだ作っていない)。
-    static var isGoalScreenEnabled: Bool {
-        UserDefaults.standard.bool(forKey: "timeline-goal-screen") && UIDevice.current.userInterfaceIdiom == .phone
-    }
+    /// iPhone と iPad の両方(iPad は、同じ中身を画面の真ん中の 1 列に置く)。
+    static var isGoalScreenEnabled: Bool { UserDefaults.standard.bool(forKey: "timeline-goal-screen") }
 
     #if DEBUG
     /// 画面の確かめ用(`STRUIS_MOCK_TIMELINE_SEED_MARKS=スキルのID:個数`、または `スキルのID:oxoo` のような ○× の並び): きのうの
