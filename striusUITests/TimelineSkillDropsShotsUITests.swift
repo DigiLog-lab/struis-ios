@@ -107,10 +107,9 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
             sleep(2)
             try shot("goal-after-next", into: directory)
         }
-        // 次の問題が解ける状態になっている(iPhone は「撮る」のボタン、iPad は問題のパネルの問題文)。
-        let solving: XCUIElement = UIDevice.current.userInterfaceIdiom == .pad
-            ? app.descendants(matching: .any)["timeline-question"].firstMatch : app.buttons["timeline-capture"]
-        XCTAssertTrue(solving.appears(timeout: 30), "次の問題が出ない")
+        // 次の問題が解ける状態になっている。次のカードは撮る問題とは限らない(区切りの直後は、次のスキルの仕分けカードなどが
+        // 来る)ので、解いている間はどのカードにも出る「飛ばす」で確かめる。
+        XCTAssertTrue(app.buttons["timeline-skip"].appears(timeout: 30), "次の問題が出ない")
         app.terminate()
     }
 
