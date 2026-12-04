@@ -320,7 +320,7 @@ struct TimelineGoalResultScreen: View {
     /// 玉の中の液体。平らな 1 色。端末を傾けた分だけ逆に回して、水面を地面に対して水平に保つ(玉は円なので、回しても量は同じ)。
     /// 揺れている間は、波を少し大きくする。
     private var liquid: some View {
-        TimelineGoalLiquid(level: shownLevel, amplitude: ((isCalm ? 0 : 4) + tilt.ripple) * scale)
+        TimelineGoalLiquid(level: shownLevel, amplitude: ((isCalm ? 0 : 4) + tilt.ripple) * Double(scale))
             .fill(Theme.accentColor.opacity(isDark ? 1 : TimelineDropSwatch.liquidOpacity))
             .rotationEffect(.radians(-tilt.angle))
             .clipShape(Circle())
