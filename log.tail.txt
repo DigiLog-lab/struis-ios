@@ -1,0 +1,55 @@
+== shutdown iPhone
+== iPads
+    iPad Pro 13-inch (M5) (760CA44B-81E9-469B-A521-59C04A04030A) (Booted) 
+    iPad Pro 11-inch (M5) (9C15D494-EEEF-49AA-A53C-E22558D29F63) (Shutdown) 
+    iPad mini (A17 Pro) (B438ED93-B4E7-46C9-9F88-6162B884E22E) (Shutdown) 
+    iPad Air 13-inch (M4) (AC70710F-F7F0-42C2-9A8E-79DB25E01895) (Shutdown) 
+    iPad Air 11-inch (M4) (F97EC0C3-1AD2-4DA2-97D1-A816EE290C65) (Shutdown) 
+    iPad (A16) (DDCC9A4E-C26A-4F2A-8A0C-407FA9498F84) (Shutdown) 
+    iPad Pro 13-inch (M5) (263B2025-F5CD-4CF6-9497-A790ABB4F5A3) (Shutdown) 
+    iPad Pro 11-inch (M5) (FBED9EA4-E86A-4F68-B15D-66F26DA9C9CF) (Shutdown) 
+    iPad Air 13-inch (M4) (F5E4CF39-8DA2-435B-A1D5-B7B79B1E9B69) (Shutdown) 
+    iPad mini (A20 Pro) (18E9A8EC-F30C-44F1-B882-EB7BEE46F2F5) (Shutdown) 
+    iPad Air 11-inch (M4) (253084E9-6334-4ECA-8129-F6A48DC64902) (Shutdown) 
+    iPad (A16) (D4194A6A-73CD-43EF-A4C4-4B4CC9DD4213) (Shutdown) 
+== runtimes
+iOS 27.0 (27.0 - 24A434) - com.apple.CoreSimulator.SimRuntime.iOS-27-0
+iOS 27.1 (27.1 - 24A94425) - com.apple.CoreSimulator.SimRuntime.iOS-27-1
+iOS 27.2 (27.2 - 24B91016s) - com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4
+iOS 27.2 (27.2 - 24B8117) - com.apple.CoreSimulator.SimRuntime.iOS-27-2
+== try iPad Pro 11-inch \(M5\)|iPad Pro 11 9C15D494-EEEF-49AA-A53C-E22558D29F63
+booted iPad Pro 11-inch \(M5\)|iPad Pro 11
+== main build
+main's build: commit 5ff55245685b (tree df17a6b97055), Artifact 15903182838 -> /Users/runner/work/_temp/main-build/Build/Products
+ok ipad-before-01-signin
+ok ipad-before-02-onb-grade
+ok ipad-before-03-onb-terms
+ok ipad-before-06-onb-paywall
+ok ipad-before-08-timeline
+ok ipad-before-11-units
+ok ipad-before-13-limit
+ok ipad-before-15-units-dark
+ok ipad-after-01-signin
+ok ipad-after-02-onb-grade
+ok ipad-after-03-onb-terms
+ok ipad-after-06-onb-paywall
+ok ipad-after-08-timeline
+ok ipad-after-11-units
+ok ipad-after-13-limit
+ok ipad-after-15-units-dark
+ipad-after-01-signin.png
+ipad-after-02-onb-grade.png
+ipad-after-03-onb-terms.png
+ipad-after-06-onb-paywall.png
+ipad-after-08-timeline.png
+ipad-after-11-units.png
+ipad-after-13-limit.png
+ipad-after-15-units-dark.png
+ipad-before-01-signin.png
+ipad-before-02-onb-grade.png
+ipad-before-03-onb-terms.png
+ipad-before-06-onb-paywall.png
+ipad-before-08-timeline.png
+ipad-before-11-units.png
+ipad-before-13-limit.png
+ipad-before-15-units-dark.png
