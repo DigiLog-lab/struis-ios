@@ -215,6 +215,8 @@ struct WorkbookHomeView: View {
                             .accessibilityIdentifier("workbook-open-settings")
                         }
                     }
+                    // 設定と質問は別の面にする(続けて置くと 1 つの横長の面にまとまり、左の丸い「∨」と形が揃わなかった)。
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     ToolbarItem(placement: .topBarTrailing) {
                         WorkbookQuestionPill { coordinator.ask() }
                     }
@@ -336,7 +338,7 @@ struct WorkbookHomeView: View {
                     HStack(alignment: .top, spacing: 0) {
                         VStack(alignment: .leading, spacing: 28) {
                             nowSection
-                            recentSection
+                            if showsRecent { recentSection }
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         unitsSection
@@ -344,7 +346,7 @@ struct WorkbookHomeView: View {
                     }
                 } else {
                     nowSection
-                    recentSection
+                    if showsRecent { recentSection }
                     unitsSection
                 }
             }
@@ -378,6 +380,11 @@ struct WorkbookHomeView: View {
     }
 
     // MARK: 最近
+
+    /// 最近が空の時は、見出しごと出さない(「まだありません」の一行だけが残ると、作りかけに見える)。
+    private var showsRecent: Bool {
+        !store.recentCaptures.isEmpty || !store.uploadingCaptures.isEmpty || (store.home?.triageCount ?? 0) > 0
+    }
 
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -643,11 +650,14 @@ struct WorkbookSubunitRow: View {
                 Spacer(minLength: 8)
                 WorkbookStageRing(stage: pending ? 0 : subunit.stage, passed: passed, size: 44)
             }
-            HStack(alignment: .center) {
-                WorkbookTileRow(tiles: subunit.windowTiles ?? [], n: subunit.n, size: 14)
-                Spacer(minLength: 12)
-                if subunit.stageValue == .practice || subunit.status == .passed {
-                    WorkbookPassLine(window: subunit.window)
+            // 升目は類題(練習)に入ってから出す。それより前は全部が空の灰色の升目になり、読み込み中の骨組みに見えていた(2026-12-05)。
+            if subunit.stageValue == .practice || subunit.status == .passed || !(subunit.windowTiles ?? []).isEmpty {
+                HStack(alignment: .center) {
+                    WorkbookTileRow(tiles: subunit.windowTiles ?? [], n: subunit.n, size: 14)
+                    Spacer(minLength: 12)
+                    if subunit.stageValue == .practice || subunit.status == .passed {
+                        WorkbookPassLine(window: subunit.window)
+                    }
                 }
             }
         }

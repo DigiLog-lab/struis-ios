@@ -206,6 +206,7 @@ struct UsageLimitSheet: View {
     let onClose: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var isPaywallPresented = false
+    @State private var contentHeight: CGFloat = 300
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -245,10 +246,14 @@ struct UsageLimitSheet: View {
                 }
             }
             if let error = store.errorMessage { TrialErrorText(text: error) }
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
         .padding(.top, 28)
+        .padding(.bottom, 24)
+        // シートの高さは中身に合わせる(決め打ちの 380pt では、中身の下に白い余白が大きく残っていた。2026-12-05)。
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        .presentationDetents([.height(max(220, contentHeight))])
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.card.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("usage-limit-sheet")
@@ -289,7 +294,6 @@ private struct UsageLimitGuide: ViewModifier {
             }
             .sheet(item: $prompt) { prompt in
                 UsageLimitSheet(snapshot: prompt.snapshot, denial: prompt.denial, store: subscriptions) { self.prompt = nil }
-                    .presentationDetents([.height(380)])
                     .presentationDragIndicator(.visible)
             }
     }

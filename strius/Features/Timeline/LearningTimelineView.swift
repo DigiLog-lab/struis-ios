@@ -1095,7 +1095,6 @@ struct LearningTimelineView: View {
                     }
                 }
                 Spacer()
-                Text("Next").font(Typography.ordinal).foregroundStyle(Theme.tertiaryText)
             }
             .foregroundStyle(Theme.secondaryText)
             // 高さは決めておく(上下に高い式で帯の高さが変わらないように)。積分の上下の端まで入る高さにする(前は 26pt で下が切れた)。

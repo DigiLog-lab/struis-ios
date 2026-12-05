@@ -45,11 +45,11 @@ struct OnboardingPrimaryButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 16, weight: .semibold)) }
-                Text(title).font(Typography.sans(size: 17, weight: .bold, relativeTo: .headline))
+                Text(title).font(Typography.sans(size: 16, weight: .bold, relativeTo: .headline))
             }
             .foregroundStyle(Theme.onAccent)
             .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight)
-            .background(Theme.accentColor.opacity(isEnabled ? 1 : 0.4), in: Capsule())
+            .background { StruisPrimaryCapsule(isEnabled: isEnabled) }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -58,7 +58,32 @@ struct OnboardingPrimaryButton: View {
     }
 }
 
-/// 淡い銅色の補助ボタン。
+/// 主ボタンの面: 平らな塗りにせず、上をわずかに明るく、上縁に光、下に銅色の柔らかい影を落とす(カードの面と同じ作り)。
+struct StruisPrimaryCapsule: View {
+    var isEnabled = true
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Capsule()
+            .fill(LinearGradient(colors: [Theme.accentColor.mix(with: .white, by: scheme == .dark ? 0.06 : 0.10), Theme.accentColor],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay { Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center), lineWidth: 1) }
+            .shadow(color: Theme.accentColor.opacity(isEnabled ? (scheme == .dark ? 0.25 : 0.30) : 0), radius: 10, y: 5)
+            .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+/// 補助ボタンの面: カードと同じ明るい面に、細い縁。主ボタンより一段弱く見せる。
+struct StruisSecondaryCapsule: View {
+    var body: some View {
+        Capsule()
+            .fill(Theme.card)
+            .overlay { Capsule().strokeBorder(Theme.primaryText.opacity(0.12), lineWidth: 1) }
+            .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
+    }
+}
+
+/// 補助ボタン(カードと同じ面に細い縁)。
 struct OnboardingSecondaryButton: View {
     let title: String
     var symbol: String? = nil
@@ -73,8 +98,7 @@ struct OnboardingSecondaryButton: View {
             }
             .foregroundStyle(Theme.primaryText)
             .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight)
-            .background(Theme.accentColor.opacity(0.18), in: Capsule())
-            .overlay { Capsule().strokeBorder(Theme.accentColor.opacity(0.22), lineWidth: 1) }
+            .background { StruisSecondaryCapsule() }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
