@@ -119,7 +119,7 @@ struct LearningTimelineView: View {
                     actions
                         .timelineInkPassThrough()
                         .padding(.trailing, layout.isPad ? 28 : 20)
-                        .padding(.bottom, layout == .padLandscape ? 32 : (showsSelfGradeBar ? 92 : 16))
+                        .padding(.bottom, layout.isPad ? 32 : (showsSelfGradeBar ? 92 : 16))
                         // 書いている間はボタンを薄くして、下に書いた字を透かす。
                         .opacity(isDrawing ? 0.35 : 1)
                         .opacity(isReviewing ? 0 : 1)
@@ -143,11 +143,11 @@ struct LearningTimelineView: View {
                 }
                 .offset(y: min(0, dragOffset) * 0.35)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TimelineInkSpace.name)) } action: { inkArea = $0 }
-                if layout != .padLandscape { nextStrip }
+                if !layout.isPad { nextStrip }
             }
-            // iPad 横向きの下の帯(問題の列の下だけ)。外の ZStack に直接置く。前は問題の欄の overlay に置いていて、
-            // 面が画面の下端まで伸びず、帯の下にホームインジケータの高さの隙間が残っていた。
-            if layout == .padLandscape {
+            // iPad の下の帯(問題の列の下だけ。縦向きも横向きと同じ幅にする: 全幅だと右の書く面の下に中途半端に伸びていた。2026-12-05)。
+            // 外の ZStack に直接置く。前は問題の欄の overlay に置いていて、面が画面の下端まで伸びず、帯の下にホームインジケータの高さの隙間が残っていた。
+            if layout.isPad {
                 nextStrip
                     .frame(width: TimelineLayout.stripWidth)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stripHeight = $0 }
@@ -347,7 +347,7 @@ struct LearningTimelineView: View {
             }
             .padding(.leading, TimelineLayout.panelLeading)
             .padding(.top, 8)
-            .padding(.bottom, layout == .padLandscape ? stripHeight + 8 : 8)
+            .padding(.bottom, layout.isPad ? stripHeight + 8 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         } else {
             content
