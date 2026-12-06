@@ -21,6 +21,14 @@ struct StruisButtonStyle: ButtonStyle {
 
     private var radius: CGFloat { controlSize == .large || controlSize == .extraLarge ? 14 : 12 }
 
+    private var glass: Glass {
+        switch kind {
+        case .primary where isEnabled: .regular.tint(Theme.accentColor).interactive()
+        case .primary: .regular
+        case .secondary: .regular.interactive()
+        }
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         configuration.label
@@ -28,23 +36,10 @@ struct StruisButtonStyle: ButtonStyle {
             .foregroundStyle(kind == .primary && isEnabled ? Theme.onAccent : (isEnabled ? Theme.primaryText : Theme.tertiaryText))
             .padding(.horizontal, controlSize == .small || controlSize == .mini ? 12 : 16)
             .frame(minHeight: minHeight)
-            .background {
-                switch kind {
-                case .primary where !isEnabled:
-                    // 押せない間は、薄い銅色にせず、色の無い面にする。
-                    shape.fill(Theme.primaryText.opacity(0.07))
-                case .primary:
-                    shape.fill(LinearGradient(colors: [Theme.accentColor.mix(with: .white, by: 0.08), Theme.accentColor], startPoint: .top, endPoint: .bottom))
-                        .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.25), .clear], startPoint: .top, endPoint: .center), lineWidth: 1) }
-                        .shadow(color: Theme.accentColor.opacity(0.22), radius: 6, y: 3)
-                case .secondary:
-                    shape.fill(Theme.card)
-                        .overlay { shape.strokeBorder(Theme.primaryText.opacity(0.14), lineWidth: 1) }
-                        .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
-                }
-            }
+            // 2026-12-06: 色の面ではなく Liquid Glass の質感にする(持ち主の希望)。主は銅色を透かしたガラス、補助は無色のガラス。
+            .glassEffect(glass, in: shape)
             .contentShape(shape)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1) : (kind == .primary ? 1 : 0.5))
+            .opacity(isEnabled ? 1 : (kind == .primary ? 1 : 0.5))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: Theme.Duration.quick), value: configuration.isPressed)
     }

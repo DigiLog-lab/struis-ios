@@ -49,7 +49,7 @@ struct OnboardingPrimaryButton: View {
             }
             .foregroundStyle(isEnabled ? Theme.onAccent : Theme.tertiaryText)
             .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight)
-            .background { StruisPrimaryCapsule(isEnabled: isEnabled) }
+            .glassEffect(isEnabled ? .regular.tint(Theme.accentColor).interactive() : .regular, in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -61,29 +61,17 @@ struct OnboardingPrimaryButton: View {
 /// 主ボタンの面: 平らな塗りにせず、上をわずかに明るく、上縁に光、下に銅色の柔らかい影を落とす(カードの面と同じ作り)。
 struct StruisPrimaryCapsule: View {
     var isEnabled = true
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if isEnabled {
-            Capsule()
-                .fill(LinearGradient(colors: [Theme.accentColor.mix(with: .white, by: scheme == .dark ? 0.06 : 0.10), Theme.accentColor],
-                                     startPoint: .top, endPoint: .bottom))
-                .overlay { Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center), lineWidth: 1) }
-                .shadow(color: Theme.accentColor.opacity(scheme == .dark ? 0.25 : 0.30), radius: 10, y: 5)
-        } else {
-            // 押せない間は、薄い銅色(色だけ抜けたカプセル)にせず、色の無い面にする。
-            Capsule().fill(Theme.primaryText.opacity(0.07))
-        }
+        // 2026-12-06: 色の面ではなく Liquid Glass。押せない間は無色のガラス。
+        Color.clear.glassEffect(isEnabled ? .regular.tint(Theme.accentColor) : .regular, in: Capsule())
     }
 }
 
-/// 補助ボタンの面: カードと同じ明るい面に、細い縁。主ボタンより一段弱く見せる。
+/// 補助ボタンの面: 無色のガラス。主ボタンより一段弱く見せる。
 struct StruisSecondaryCapsule: View {
     var body: some View {
-        Capsule()
-            .fill(Theme.card)
-            .overlay { Capsule().strokeBorder(Theme.primaryText.opacity(0.12), lineWidth: 1) }
-            .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
+        Color.clear.glassEffect(.regular, in: Capsule())
     }
 }
 
