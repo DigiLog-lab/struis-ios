@@ -39,7 +39,7 @@ struct WorkbookProposalCard: View {
                         } label: {
                             Text("やめる").frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
-                        .buttonStyle(.struisSecondary)
+                        .struisSecondaryButton()
                         .accessibilityIdentifier("workbook-proposal-decline")
                         Button {
                             guard !isStarting else { return }
@@ -48,7 +48,7 @@ struct WorkbookProposalCard: View {
                         } label: {
                             Text("作る").font(Typography.bodyEmphasized).frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
-                        .buttonStyle(.struisPrimary)
+                        .struisPrimaryButton()
                         .accessibilityIdentifier("workbook-proposal-confirm")
                     }
                     .disabled(isStarting)
@@ -118,7 +118,7 @@ struct WorkbookProposalCard: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 6)
                             }
-                            .buttonStyle(.struisPrimary)
+                            .struisPrimaryButton()
                             .disabled(isStarting)
                             .accessibilityIdentifier("workbook-proposal-start")
                         }

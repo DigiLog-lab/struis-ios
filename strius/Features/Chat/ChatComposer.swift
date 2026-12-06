@@ -78,7 +78,7 @@ struct ChatComposer: View {
                         systemImage: learningContextEnabled ? "rectangle.and.text.magnifyingglass" : "arrow.uturn.backward"
                     )
                 }
-                .buttonStyle(.struisSecondary)
+                .struisSecondaryButton()
                 .controlSize(.small)
                 .accessibilityIdentifier("learning-context-toggle")
             }

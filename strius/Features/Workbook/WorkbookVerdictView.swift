@@ -49,7 +49,7 @@ struct WorkbookVerdictView: View {
                         } label: {
                             Label("判定し直す", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.struisPrimary)
+                        .struisPrimaryButton()
                         .accessibilityIdentifier("workbook-result-regrade")
                         thumbnail
                     case .triage:
@@ -58,7 +58,7 @@ struct WorkbookVerdictView: View {
                         } label: {
                             Label("整理する", systemImage: "tray")
                         }
-                        .buttonStyle(.struisSecondary)
+                        .struisSecondaryButton()
                         thumbnail
                     case .graded:
                         if capture.isPartial, let progress = capture.setProgress {
@@ -240,7 +240,7 @@ struct WorkbookVerdictView: View {
                 Button("止める") {
                     Task { await learnerData.turns.interrupt(targetID: capture.id) }
                 }
-                .buttonStyle(.struisSecondary)
+                .struisSecondaryButton()
                 .accessibilityIdentifier("workbook-result-stop")
             }
         }
@@ -382,7 +382,7 @@ struct WorkbookVerdictView: View {
                 } label: {
                     Text("閉じる").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.struisSecondary)
+                .struisSecondaryButton()
                 .controlSize(.large)
                 .accessibilityIdentifier("workbook-verdict-close")
             }
@@ -437,9 +437,9 @@ struct WorkbookVerdictView: View {
         .disabled(busyAction != nil)
         .accessibilityIdentifier(identifier(action))
         if prominent {
-            button.buttonStyle(.struisPrimary)
+            button.struisPrimaryButton()
         } else {
-            button.buttonStyle(.struisSecondary)
+            button.struisSecondaryButton()
         }
     }
 

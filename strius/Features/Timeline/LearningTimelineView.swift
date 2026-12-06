@@ -677,7 +677,7 @@ struct LearningTimelineView: View {
                 Text(TimelineTurns.batchFailure).font(Typography.sans(size: 17, weight: .bold)).foregroundStyle(Theme.primaryText)
                 let shown: String = TimelineTurns.batchFailureReason(reason)
                 if !shown.isEmpty { Text(shown).font(Typography.micro).foregroundStyle(Theme.secondaryText).lineLimit(3) }
-                Button("もう一度") { Task { await store.retryBatch() } }.buttonStyle(.struisPrimary).accessibilityIdentifier("timeline-batch-retry")
+                Button("もう一度") { Task { await store.retryBatch() } }.struisPrimaryButton().accessibilityIdentifier("timeline-batch-retry")
             }
             .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-batch-failed")
@@ -689,7 +689,7 @@ struct LearningTimelineView: View {
                 Text(denial == .noPlan ? "続けるには、プランを選んでください。" : "枠が戻るか、プランを上げると、次の問題を出します。")
                     .font(Typography.micro).foregroundStyle(Theme.secondaryText)
                 Button(denial == .noPlan ? "プランを選ぶ" : "利用枠を見る") { store.openUsageLimit() }
-                    .buttonStyle(.struisPrimary).accessibilityIdentifier("timeline-usage-limit-open")
+                    .struisPrimaryButton().accessibilityIdentifier("timeline-usage-limit-open")
             }
             .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-usage-limit")
@@ -697,7 +697,7 @@ struct LearningTimelineView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("今日はここまで").font(Typography.sans(size: 26, weight: .bold))
                 Text("✓ \(store.answeredToday) 問").font(Typography.sans(size: 17, weight: .medium)).foregroundStyle(Theme.secondaryText)
-                Button("続ける") { store.resumeAfterFinish() }.buttonStyle(.struisPrimary).accessibilityIdentifier("timeline-resume")
+                Button("続ける") { store.resumeAfterFinish() }.struisPrimaryButton().accessibilityIdentifier("timeline-resume")
             }
             .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-finished")
@@ -735,7 +735,7 @@ struct LearningTimelineView: View {
                             Button { askWithHistory(card) } label: {
                                 Label("質問で一緒に考える", systemImage: TimelineSymbol.ask)
                             }
-                            .buttonStyle(.struisSecondary)
+                            .struisSecondaryButton()
                             // iPad は結果の画面でも書く面が上に乗る(スクロールできる)ので、ボタンには指を通す。
                             .timelineInkPassThrough()
                             .accessibilityIdentifier("timeline-stuck-ask")
@@ -1335,7 +1335,7 @@ struct LearningTimelineView: View {
                 HStack(spacing: 10) { skipReasonButtons }
                 VStack(spacing: 8) { skipReasonButtons }
             }
-            .buttonStyle(.struisSecondary)
+            .struisSecondaryButton()
         }
         .padding(14)
         .frame(maxWidth: .infinity)
@@ -1394,12 +1394,12 @@ struct TimelineStopSheet: View {
         Button { dismiss() } label: {
             Text("あと 1 つ").lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 14)
         }
-        .buttonStyle(.struisPrimary)
+        .struisPrimaryButton()
         .accessibilityIdentifier("timeline-one-more")
         Button { store.stopForToday() } label: {
             Text("今日はここまで").lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 14)
         }
-        .buttonStyle(.struisSecondary)
+        .struisSecondaryButton()
         .accessibilityIdentifier("timeline-stop-today")
     }
 }

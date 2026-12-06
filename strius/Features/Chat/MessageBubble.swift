@@ -151,7 +151,7 @@ struct MessageBubble: View {
                 Label("送り直す", systemImage: "arrow.clockwise")
                     .font(Typography.bodyEmphasized)
             }
-            .buttonStyle(.struisSecondary)
+            .struisSecondaryButton()
             .accessibilityIdentifier("assistant-retry-\(message.id.uuidString)")
         }
     }

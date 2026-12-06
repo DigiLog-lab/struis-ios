@@ -521,7 +521,7 @@ struct TimelineInteractiveCard: View {
             Button("この順で決める") {
                 Task { await store.answer(.array(state.order.map { .number(Double($0)) })) }
             }
-            .buttonStyle(.struisPrimary)
+            .struisPrimaryButton()
             .accessibilityIdentifier("timeline-order-submit")
         }
     }

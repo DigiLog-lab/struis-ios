@@ -47,12 +47,12 @@ struct OnboardingPrimaryButton: View {
                 if let symbol { Image(systemName: symbol).font(.system(size: 16, weight: .semibold)) }
                 Text(title).font(Typography.sans(size: 16, weight: .bold, relativeTo: .headline))
             }
-            .foregroundStyle(isEnabled ? Theme.onAccent : Theme.tertiaryText)
-            .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight)
-            .glassEffect(isEnabled ? .regular.tint(Theme.accentColor).interactive() : .regular, in: Capsule())
-            .contentShape(Capsule())
+            .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight - 16)
         }
-        .buttonStyle(.plain)
+        // 既製の Liquid Glass に任せる(押せない間の色も iOS が決める)。
+        .buttonStyle(.glassProminent)
+        .tint(Theme.accentColor)
+        .controlSize(.large)
         .disabled(!isEnabled)
         .accessibilityIdentifier(identifier ?? "")
     }
@@ -88,12 +88,11 @@ struct OnboardingSecondaryButton: View {
                 if let symbol { Image(systemName: symbol).font(.system(size: 15, weight: .semibold)) }
                 Text(title).font(Typography.sans(size: 15, weight: .medium))
             }
-            .foregroundStyle(Theme.primaryText)
-            .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight)
-            .background { StruisSecondaryCapsule() }
-            .contentShape(Capsule())
+            .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight - 16)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glass)
+        .tint(Theme.primaryText)
+        .controlSize(.large)
         .accessibilityIdentifier(identifier ?? "")
     }
 }
