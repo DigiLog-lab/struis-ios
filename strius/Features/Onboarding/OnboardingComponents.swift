@@ -33,7 +33,7 @@ struct OnboardingTitle: View {
     }
 }
 
-/// 主ボタン(無色のガラスに銅色の文字)。
+/// 主ボタン(深い銅色のガラス)。
 struct OnboardingPrimaryButton: View {
     let title: String
     var symbol: String? = nil
