@@ -155,10 +155,10 @@ struct TurnLiveLine: View {
                     if silence.offersChoice, let onStop, let key = liveKey {
                         HStack(spacing: 8) {
                             Button("止める", action: onStop)
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.struisSecondary)
                                 .accessibilityIdentifier("turn-live-stop")
                             Button("このまま待つ") { board.keepWaiting(key) }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.struisSecondary)
                                 .accessibilityIdentifier("turn-live-keep-waiting")
                         }
                         .font(Typography.caption)

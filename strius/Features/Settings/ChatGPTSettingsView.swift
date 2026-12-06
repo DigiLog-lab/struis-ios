@@ -263,7 +263,7 @@ struct ChatGPTLimitSheet: View {
                         .font(Typography.body)
                         .foregroundStyle(Theme.primaryText)
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(Theme.accentColor.opacity(0.16), in: Capsule())
+                        .background { StruisSecondaryCapsule() }
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("chatgpt-limit-close")

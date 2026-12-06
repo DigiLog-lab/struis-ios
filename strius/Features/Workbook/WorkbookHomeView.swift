@@ -312,7 +312,7 @@ struct WorkbookHomeView: View {
                     .font(Typography.body)
                     .foregroundStyle(Theme.textSecondary(scheme))
                 Button("もう一度") { Task { await store.loadHome() } }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.struisSecondary)
                 Spacer()
             }
             .frame(maxWidth: .infinity)
@@ -442,7 +442,7 @@ struct WorkbookHomeView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.struisPrimary)
             .controlSize(.large)
             .accessibilityIdentifier("workbook-create-unit")
             Spacer(minLength: 40)

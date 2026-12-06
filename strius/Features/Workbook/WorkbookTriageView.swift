@@ -36,7 +36,7 @@ struct WorkbookTriageView: View {
                     }
                     if capture.status != .triage {
                         Button("判定を見る") { coordinator.path.removeLast(); coordinator.open(.capture(capture.id)) }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.struisSecondary)
                     } else if isChoosing || capture.candidates.isEmpty {
                         chooser(capture)
                     } else {
@@ -108,7 +108,7 @@ struct WorkbookTriageView: View {
                     } label: {
                         Text("はい").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.struisPrimary)
                     .disabled(isAssigning)
                     .accessibilityIdentifier("workbook-triage-yes")
                     Button {
@@ -116,7 +116,7 @@ struct WorkbookTriageView: View {
                     } label: {
                         Text("別の問題").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.struisSecondary)
                     .disabled(isAssigning)
                     .accessibilityIdentifier("workbook-triage-other")
                 }
@@ -306,7 +306,7 @@ struct NewSubunitForm: View {
             } label: {
                 Text("綴じる").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.struisSecondary)
             .disabled(isBusy || title.trimmingCharacters(in: .whitespaces).isEmpty || (unitID == nil && unitTitle.trimmingCharacters(in: .whitespaces).isEmpty))
         }
     }

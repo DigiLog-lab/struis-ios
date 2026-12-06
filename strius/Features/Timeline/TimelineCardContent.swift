@@ -152,8 +152,8 @@ struct TimelineProcedureList: View {
                         }
                         .foregroundStyle(Theme.primaryText)
                         .padding(.horizontal, 16).padding(.vertical, 11)
-                        .background(Theme.accentColor.opacity(0.14), in: Capsule())
-                        .overlay(Capsule().stroke(Theme.accentColor, lineWidth: 1.2))
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.accentColor, lineWidth: 1.2))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("timeline-howto-open")
@@ -255,7 +255,7 @@ struct TimelineHowtoView: View {
                         .font(Typography.sans(size: 16, weight: .bold))
                         .padding(.horizontal, 20).padding(.vertical, 16)
                         .foregroundStyle(Theme.primaryText)
-                        .background(Theme.accentColor.opacity(0.16), in: Capsule())
+                        .background { StruisSecondaryCapsule() }
                 }
             }
             .buttonStyle(.plain)
@@ -521,7 +521,7 @@ struct TimelineInteractiveCard: View {
             Button("この順で決める") {
                 Task { await store.answer(.array(state.order.map { .number(Double($0)) })) }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.struisPrimary)
             .accessibilityIdentifier("timeline-order-submit")
         }
     }
