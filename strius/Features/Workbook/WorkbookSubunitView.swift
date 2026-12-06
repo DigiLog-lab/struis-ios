@@ -413,7 +413,7 @@ struct WorkbookSubunitView: View {
                     }
                     .padding(.horizontal, 4)
                 }
-                .buttonStyle(.borderedProminent)
+                .struisPrimaryButton()
                 .buttonBorderShape(.roundedRectangle(radius: 14))
                 .controlSize(.large)
                 .disabled(isRequestingSet)
@@ -436,7 +436,7 @@ struct WorkbookSubunitView: View {
             Label("例題に戻る", systemImage: "arrow.uturn.backward")
                 .font(Typography.caption)
         }
-        .buttonStyle(.bordered)
+        .struisSecondaryButton()
         .disabled(isReturning)
         .padding(.horizontal, 20)
         .accessibilityIdentifier("workbook-return-to-example")

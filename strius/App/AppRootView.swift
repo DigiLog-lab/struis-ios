@@ -284,7 +284,6 @@ struct AppRootView: View {
                     .sheet(item: Binding(get: { isUsagePreviewPresented || limitSnapshot != nil ? nil : timeline.limitPrompt }, set: { timeline.limitPrompt = $0 }),
                            onDismiss: { timeline.recheckUsage() }) { prompt in
                         UsageLimitSheet(snapshot: prompt.snapshot, denial: prompt.denial, store: subscriptions) { timeline.limitPrompt = nil }
-                            .presentationDetents([.height(380)])
                             .presentationDragIndicator(.visible)
                     }
                     .onChange(of: scenePhase) { _, phase in
@@ -295,7 +294,6 @@ struct AppRootView: View {
                     }
                     .sheet(item: $limitSnapshot) { snapshot in
                         UsageLimitSheet(snapshot: snapshot, store: subscriptions) { limitSnapshot = nil }
-                            .presentationDetents([.height(380)])
                             .presentationDragIndicator(.visible)
                     }
             } else if auth.isRestoring {

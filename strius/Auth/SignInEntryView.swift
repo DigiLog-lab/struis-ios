@@ -16,7 +16,7 @@ struct SignInEntryView: View {
                     StruisBrandHeader()
                         .padding(.bottom, 4)
 
-                    Text("つまずきの根を、ひとつずつほどく。")
+                    Text("つまずきの根を、\nひとつずつほどく。")
                         .font(Typography.heading2)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Theme.textPrimary(scheme))
@@ -38,15 +38,7 @@ struct SignInEntryView: View {
                             .foregroundStyle(Theme.regress(scheme))
                             .multilineTextAlignment(.center)
 
-                        Button {
-                            Task { await auth.retrySessionRestore() }
-                        } label: {
-                            Text("もう一度確認")
-                                .font(Typography.bodyEmphasized)
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .foregroundStyle(.white)
-                        }
-                        .background(Theme.accent(scheme), in: Capsule())
+                        OnboardingPrimaryButton(title: "もう一度確認") { Task { await auth.retrySessionRestore() } }
                     } else {
                         if let diagnostic = auth.sessionDiagnostic {
                             Text(diagnostic)
@@ -55,25 +47,8 @@ struct SignInEntryView: View {
                                 .multilineTextAlignment(.center)
                         }
 
-                        Button {
-                            Task { await auth.login() }
-                        } label: {
-                            Text("ログイン")
-                                .font(Typography.bodyEmphasized)
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .foregroundStyle(.white)
-                        }
-                        .background(Theme.accent(scheme), in: Capsule())
-
-                        Button {
-                            Task { await auth.login(screenHint: "signup") }
-                        } label: {
-                            Text("アカウントを作成")
-                                .font(Typography.bodyEmphasized)
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .foregroundStyle(Theme.textPrimary(scheme))
-                        }
-                        .glassSurface(.regular, in: Capsule())
+                        OnboardingPrimaryButton(title: "ログイン") { Task { await auth.login() } }
+                        OnboardingSecondaryButton(title: "アカウントを作成") { Task { await auth.login(screenHint: "signup") } }
 
                         if case .failed(let message) = auth.status {
                             Text(message)

@@ -307,6 +307,7 @@
 		E87A64491A8BAD41B4CC3BFB /* TimelineSkillDrops.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B3EA4E3969958CE2CB86CD /* TimelineSkillDrops.swift */; };
 		E83240CD133059B29514751A /* TimelineSkillDropsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */; };
 		E8E4FA74C615CE902D0B313A /* TimelineGoalReachedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */; };
+		E8D67718F165FD4CBD532CDB /* StruisButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8BAE14D6DFABB3DD7F33BB5 /* StruisButtonStyle.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -643,6 +644,7 @@
 		E8B3EA4E3969958CE2CB86CD /* TimelineSkillDrops.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSkillDrops.swift; sourceTree = "<group>"; };
 		E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSkillDropsView.swift; sourceTree = "<group>"; };
 		E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineGoalReachedView.swift; sourceTree = "<group>"; };
+		E8BAE14D6DFABB3DD7F33BB5 /* StruisButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StruisButtonStyle.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -1235,6 +1237,7 @@
 		E881B728813745973CEE936D /* Design */ = {
 			isa = PBXGroup;
 			children = (
+				E8BAE14D6DFABB3DD7F33BB5 /* StruisButtonStyle.swift */,
 			);
 			path = Design;
 			sourceTree = "<group>";
@@ -1921,6 +1924,7 @@
 				E87A64491A8BAD41B4CC3BFB /* TimelineSkillDrops.swift in Sources */,
 				E83240CD133059B29514751A /* TimelineSkillDropsView.swift in Sources */,
 				E8E4FA74C615CE902D0B313A /* TimelineGoalReachedView.swift in Sources */,
+				E8D67718F165FD4CBD532CDB /* StruisButtonStyle.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

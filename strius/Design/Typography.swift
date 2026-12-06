@@ -33,10 +33,25 @@ enum Typography {
         relativeTo textStyle: Font.TextStyle = .body
     ) -> UIFont {
         let latin = UIFont.systemFont(ofSize: size, weight: weight.systemWeight)
-        let japanese = UIFontDescriptor(fontAttributes: [.name: weight.rawValue])
+        let japanese = japaneseDescriptor(size: size, weight: weight)
         let descriptor = latin.fontDescriptor.addingAttributes([.cascadeList: [japanese]])
         let mixed = UIFont(descriptor: descriptor, size: size)
         return UIFontMetrics(forTextStyle: textStyle.uiTextStyle).scaledFont(for: mixed)
+    }
+
+    /// 見出しの大きさ(この大きさ以上の太字は、かなを詰めて組む)。
+    static let headingMinimumSize: CGFloat = 19
+
+    /// 和文の書体。本文は Zen Kaku Gothic New。見出し(19pt 以上の太字)だけはヒラギノ角ゴの W6 に palt(かなの詰め)を効かせる。
+    /// Zen Kaku Gothic New には palt が無く(フォントの GPOS は kern・mark・mkmk だけ。2026-12-05 に確かめた)、
+    /// 太い見出しのかなが等幅で並んで、「ましょう」の小さい「ょ」や「、」の後ろが浮いて見えていた。
+    private static func japaneseDescriptor(size: CGFloat, weight: SansFontName) -> UIFontDescriptor {
+        guard weight == .bold, size >= headingMinimumSize else {
+            return UIFontDescriptor(fontAttributes: [.name: weight.rawValue])
+        }
+        // kTextSpacingType(22)・kAltProportionalTextSelector(5) = OpenType の palt。
+        let palt: [UIFontDescriptor.FeatureKey: Int] = [.type: 22, .selector: 5]
+        return UIFontDescriptor(fontAttributes: [.name: "HiraginoSans-W6", .featureSettings: [palt]])
     }
 
     // 斜体のセリフ体(Cormorant Garamond)は 2026-10-30 に全廃した。見出しの小さな欧文・数字もゴシックで組む。

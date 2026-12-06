@@ -367,9 +367,9 @@ struct OnboardingFlowView: View {
                     Label("範囲表・教科書を撮って選ぶ", systemImage: "camera")
                         .font(Typography.sans(size: 15, weight: .medium))
                         .foregroundStyle(Theme.accentColor)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .frame(minHeight: 44)
-                        .background(Theme.accentColor.opacity(0.16), in: Capsule())
+                        .background { StruisSecondaryCapsule() }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)

@@ -37,7 +37,7 @@ struct WorkbookSetView: View {
                             Button("止める") {
                                 Task { await learnerData.turns.interrupt(targetID: set.id) }
                             }
-                            .buttonStyle(.bordered)
+                            .struisSecondaryButton()
                             .accessibilityIdentifier("workbook-set-stop")
                         }
                         .padding(.top, set.problems.isEmpty ? 24 : 8)
@@ -70,7 +70,7 @@ struct WorkbookSetView: View {
                                 }
                             }
                         }
-                        .buttonStyle(.bordered)
+                        .struisSecondaryButton()
                     case .open, .graded, .superseded:
                         ForEach(Array(set.problems.enumerated()), id: \.element.id) { index, tile in
                             problemCard(index: index, tile: tile, set: set)
@@ -293,7 +293,7 @@ struct WorkbookCountSheet: View {
                             .font(.title2.weight(.semibold))
                             .frame(width: 52, height: 52)
                     }
-                    .buttonStyle(.bordered)
+                    .struisSecondaryButton()
                     .disabled(value <= subunit.n)
                     .accessibilityLabel("減らす")
                     Text("\(value)")
@@ -307,7 +307,7 @@ struct WorkbookCountSheet: View {
                             .font(.title2.weight(.semibold))
                             .frame(width: 52, height: 52)
                     }
-                    .buttonStyle(.bordered)
+                    .struisSecondaryButton()
                     .disabled(value >= 100)
                     .accessibilityLabel("増やす")
                 }

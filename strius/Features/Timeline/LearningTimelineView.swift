@@ -119,7 +119,7 @@ struct LearningTimelineView: View {
                     actions
                         .timelineInkPassThrough()
                         .padding(.trailing, layout.isPad ? 28 : 20)
-                        .padding(.bottom, layout == .padLandscape ? 32 : (showsSelfGradeBar ? 92 : 16))
+                        .padding(.bottom, layout.isPad ? 32 : (showsSelfGradeBar ? 92 : 16))
                         // 書いている間はボタンを薄くして、下に書いた字を透かす。
                         .opacity(isDrawing ? 0.35 : 1)
                         .opacity(isReviewing ? 0 : 1)
@@ -143,11 +143,11 @@ struct LearningTimelineView: View {
                 }
                 .offset(y: min(0, dragOffset) * 0.35)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TimelineInkSpace.name)) } action: { inkArea = $0 }
-                if layout != .padLandscape { nextStrip }
+                if !layout.isPad { nextStrip }
             }
-            // iPad 横向きの下の帯(問題の列の下だけ)。外の ZStack に直接置く。前は問題の欄の overlay に置いていて、
-            // 面が画面の下端まで伸びず、帯の下にホームインジケータの高さの隙間が残っていた。
-            if layout == .padLandscape {
+            // iPad の下の帯(問題の列の下だけ。縦向きも横向きと同じ幅にする: 全幅だと右の書く面の下に中途半端に伸びていた。2026-12-05)。
+            // 外の ZStack に直接置く。前は問題の欄の overlay に置いていて、面が画面の下端まで伸びず、帯の下にホームインジケータの高さの隙間が残っていた。
+            if layout.isPad {
                 nextStrip
                     .frame(width: TimelineLayout.stripWidth)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stripHeight = $0 }
@@ -347,7 +347,7 @@ struct LearningTimelineView: View {
             }
             .padding(.leading, TimelineLayout.panelLeading)
             .padding(.top, 8)
-            .padding(.bottom, layout == .padLandscape ? stripHeight + 8 : 8)
+            .padding(.bottom, layout.isPad ? stripHeight + 8 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         } else {
             content
@@ -677,7 +677,7 @@ struct LearningTimelineView: View {
                 Text(TimelineTurns.batchFailure).font(Typography.sans(size: 17, weight: .bold)).foregroundStyle(Theme.primaryText)
                 let shown: String = TimelineTurns.batchFailureReason(reason)
                 if !shown.isEmpty { Text(shown).font(Typography.micro).foregroundStyle(Theme.secondaryText).lineLimit(3) }
-                Button("もう一度") { Task { await store.retryBatch() } }.buttonStyle(.bordered).accessibilityIdentifier("timeline-batch-retry")
+                Button("もう一度") { Task { await store.retryBatch() } }.struisPrimaryButton().accessibilityIdentifier("timeline-batch-retry")
             }
             .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-batch-failed")
@@ -689,7 +689,7 @@ struct LearningTimelineView: View {
                 Text(denial == .noPlan ? "続けるには、プランを選んでください。" : "枠が戻るか、プランを上げると、次の問題を出します。")
                     .font(Typography.micro).foregroundStyle(Theme.secondaryText)
                 Button(denial == .noPlan ? "プランを選ぶ" : "利用枠を見る") { store.openUsageLimit() }
-                    .buttonStyle(.bordered).accessibilityIdentifier("timeline-usage-limit-open")
+                    .struisPrimaryButton().accessibilityIdentifier("timeline-usage-limit-open")
             }
             .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-usage-limit")
@@ -697,7 +697,7 @@ struct LearningTimelineView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("今日はここまで").font(Typography.sans(size: 26, weight: .bold))
                 Text("✓ \(store.answeredToday) 問").font(Typography.sans(size: 17, weight: .medium)).foregroundStyle(Theme.secondaryText)
-                Button("続ける") { store.resumeAfterFinish() }.buttonStyle(.bordered).accessibilityIdentifier("timeline-resume")
+                Button("続ける") { store.resumeAfterFinish() }.struisPrimaryButton().accessibilityIdentifier("timeline-resume")
             }
             .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-finished")
@@ -734,12 +734,8 @@ struct LearningTimelineView: View {
                             // 2日続けて同じ所で止まった: 直近の答案をすべて渡して、質問(チューターとの会話)で一緒に考える。
                             Button { askWithHistory(card) } label: {
                                 Label("質問で一緒に考える", systemImage: TimelineSymbol.ask)
-                                    .font(Typography.sans(size: 15, weight: .bold))
-                                    .padding(.horizontal, 18).padding(.vertical, 12)
-                                    .foregroundStyle(Theme.primaryText)
-                                    .background(Theme.accentColor.opacity(0.16), in: Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .struisSecondaryButton()
                             // iPad は結果の画面でも書く面が上に乗る(スクロールできる)ので、ボタンには指を通す。
                             .timelineInkPassThrough()
                             .accessibilityIdentifier("timeline-stuck-ask")
@@ -1095,7 +1091,6 @@ struct LearningTimelineView: View {
                     }
                 }
                 Spacer()
-                Text("Next").font(Typography.ordinal).foregroundStyle(Theme.tertiaryText)
             }
             .foregroundStyle(Theme.secondaryText)
             // 高さは決めておく(上下に高い式で帯の高さが変わらないように)。積分の上下の端まで入る高さにする(前は 26pt で下が切れた)。
@@ -1340,7 +1335,7 @@ struct LearningTimelineView: View {
                 HStack(spacing: 10) { skipReasonButtons }
                 VStack(spacing: 8) { skipReasonButtons }
             }
-            .buttonStyle(.bordered)
+            .struisSecondaryButton()
         }
         .padding(14)
         .frame(maxWidth: .infinity)
@@ -1399,12 +1394,12 @@ struct TimelineStopSheet: View {
         Button { dismiss() } label: {
             Text("あと 1 つ").lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 14)
         }
-        .buttonStyle(.borderedProminent)
+        .struisPrimaryButton()
         .accessibilityIdentifier("timeline-one-more")
         Button { store.stopForToday() } label: {
             Text("今日はここまで").lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 14)
         }
-        .buttonStyle(.bordered)
+        .struisSecondaryButton()
         .accessibilityIdentifier("timeline-stop-today")
     }
 }

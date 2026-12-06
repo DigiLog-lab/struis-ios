@@ -33,7 +33,7 @@ struct OnboardingTitle: View {
     }
 }
 
-/// 銅色の主ボタン。押せない時は薄くする。
+/// 主ボタン(銅色のガラス)。
 struct OnboardingPrimaryButton: View {
     let title: String
     var symbol: String? = nil
@@ -45,20 +45,36 @@ struct OnboardingPrimaryButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 16, weight: .semibold)) }
-                Text(title).font(Typography.sans(size: 17, weight: .bold, relativeTo: .headline))
+                Text(title).font(Typography.sans(size: 16, weight: .bold, relativeTo: .headline))
             }
-            .foregroundStyle(Theme.onAccent)
-            .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight)
-            .background(Theme.accentColor.opacity(isEnabled ? 1 : 0.4), in: Capsule())
-            .contentShape(Capsule())
+            .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight - 16)
         }
-        .buttonStyle(.plain)
+        // 既製の Liquid Glass に任せる(押せない間の色も iOS が決める)。
+        .modifier(StruisPrimaryGlass())
+        .controlSize(.large)
         .disabled(!isEnabled)
         .accessibilityIdentifier(identifier ?? "")
     }
 }
 
-/// 淡い銅色の補助ボタン。
+/// 主ボタンの面: 平らな塗りにせず、上をわずかに明るく、上縁に光、下に銅色の柔らかい影を落とす(カードの面と同じ作り)。
+struct StruisPrimaryCapsule: View {
+    var isEnabled = true
+
+    var body: some View {
+        // 2026-12-06: 色の面ではなく Liquid Glass。押せない間は無色のガラス。
+        Color.clear.glassEffect(isEnabled ? .regular.tint(Theme.accentColor) : .regular, in: Capsule())
+    }
+}
+
+/// 補助ボタンの面: 無色のガラス。主ボタンより一段弱く見せる。
+struct StruisSecondaryCapsule: View {
+    var body: some View {
+        Color.clear.glassEffect(.regular, in: Capsule())
+    }
+}
+
+/// 補助ボタン(カードと同じ面に細い縁)。
 struct OnboardingSecondaryButton: View {
     let title: String
     var symbol: String? = nil
@@ -71,13 +87,11 @@ struct OnboardingSecondaryButton: View {
                 if let symbol { Image(systemName: symbol).font(.system(size: 15, weight: .semibold)) }
                 Text(title).font(Typography.sans(size: 15, weight: .medium))
             }
-            .foregroundStyle(Theme.primaryText)
-            .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight)
-            .background(Theme.accentColor.opacity(0.18), in: Capsule())
-            .overlay { Capsule().strokeBorder(Theme.accentColor.opacity(0.22), lineWidth: 1) }
-            .contentShape(Capsule())
+            .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight - 16)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glass)
+        .tint(Theme.primaryText)
+        .controlSize(.large)
         .accessibilityIdentifier(identifier ?? "")
     }
 }
@@ -114,8 +128,8 @@ struct OnboardingPill: View {
                 .font(Typography.sans(size: 15, weight: isSelected ? .bold : .medium))
                 .foregroundStyle(isSelected ? Theme.onAccent : Theme.primaryText)
                 .frame(maxWidth: .infinity, minHeight: height)
-                .background(isSelected ? AnyShapeStyle(Theme.accentColor) : AnyShapeStyle(Theme.card), in: Capsule())
-                .overlay { Capsule().strokeBorder(isSelected ? Color.clear : Theme.hairline, lineWidth: 1) }
+                // 2026-12-06: 選択肢も Liquid Glass(選んだものは銅色のガラス、ほかは無色のガラス)。
+                .glassEffect(isSelected ? .regular.tint(Theme.accentColor).interactive() : .regular.interactive(), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
