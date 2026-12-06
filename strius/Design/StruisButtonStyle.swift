@@ -18,10 +18,9 @@ extension View {
     }
 }
 
-/// 主ボタンのガラス。少し深い銅色のガラス(2026-12-06 持ち主が選んだ)。
-/// そのままの銅色を `tint` で乗せると、縁の光が橙に転んで色合いが濁った。14% だけ深くすると目立たない。
+/// 主ボタンのガラス。今までの銅色をそのまま iOS 既製のガラスに渡す(2026-12-06 持ち主が選んだ)。
 struct StruisPrimaryGlass: ViewModifier {
     func body(content: Content) -> some View {
-        content.buttonStyle(.glassProminent).tint(Theme.accentColor.mix(with: .black, by: 0.14))
+        content.buttonStyle(.glassProminent).tint(Theme.accentColor)
     }
 }

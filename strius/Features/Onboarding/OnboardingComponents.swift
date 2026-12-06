@@ -33,7 +33,7 @@ struct OnboardingTitle: View {
     }
 }
 
-/// 主ボタン(深い銅色のガラス)。
+/// 主ボタン(銅色のガラス)。
 struct OnboardingPrimaryButton: View {
     let title: String
     var symbol: String? = nil
@@ -128,8 +128,8 @@ struct OnboardingPill: View {
                 .font(Typography.sans(size: 15, weight: isSelected ? .bold : .medium))
                 .foregroundStyle(isSelected ? Theme.onAccent : Theme.primaryText)
                 .frame(maxWidth: .infinity, minHeight: height)
-                .background(isSelected ? AnyShapeStyle(Theme.accentColor) : AnyShapeStyle(Theme.card), in: Capsule())
-                .overlay { Capsule().strokeBorder(isSelected ? Color.clear : Theme.hairline, lineWidth: 1) }
+                // 2026-12-06: 選択肢も Liquid Glass(選んだものは銅色のガラス、ほかは無色のガラス)。
+                .glassEffect(isSelected ? .regular.tint(Theme.accentColor).interactive() : .regular.interactive(), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
