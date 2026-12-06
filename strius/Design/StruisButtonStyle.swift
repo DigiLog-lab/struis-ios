@@ -18,21 +18,10 @@ extension View {
     }
 }
 
-/// 主ボタンのガラス。銅色をどう乗せるかを1か所で決める。
+/// 主ボタンのガラス。無色のガラスに銅色の文字(2026-12-06 持ち主が選んだ)。
+/// 銅色を `tint` でガラスに乗せると、縁の光が橙に転んで色合いが濁った。補助ボタンとの差は文字の色で付ける。
 struct StruisPrimaryGlass: ViewModifier {
-    /// DEBUG: 色合いの比べ用(`STRUIS_GLASS_VARIANT=clear|deep`。持ち主に見比べてもらうため。決まったら外す)。
-    static let variant = ProcessInfo.processInfo.environment["STRUIS_GLASS_VARIANT"] ?? "tint"
-
     func body(content: Content) -> some View {
-        switch Self.variant {
-        case "clear":
-            // 無色のガラスに、銅色の文字。
-            content.buttonStyle(.glass).tint(Theme.accentColor)
-        case "deep":
-            // 少し深い銅色を渡す(縁の光が橙に転びにくい)。
-            content.buttonStyle(.glassProminent).tint(Theme.accentColor.mix(with: .black, by: 0.14))
-        default:
-            content.buttonStyle(.glassProminent).tint(Theme.accentColor)
-        }
+        content.buttonStyle(.glass).tint(Theme.accentColor)
     }
 }
