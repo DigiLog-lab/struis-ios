@@ -50,8 +50,7 @@ struct OnboardingPrimaryButton: View {
             .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight - 16)
         }
         // 既製の Liquid Glass に任せる(押せない間の色も iOS が決める)。
-        .buttonStyle(.glassProminent)
-        .tint(Theme.accentColor)
+        .modifier(StruisPrimaryGlass())
         .controlSize(.large)
         .disabled(!isEnabled)
         .accessibilityIdentifier(identifier ?? "")
