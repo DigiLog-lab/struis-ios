@@ -25,11 +25,14 @@ struct StruisButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         configuration.label
             .font(Typography.sans(size: controlSize == .small || controlSize == .mini ? 13 : 15, weight: .bold))
-            .foregroundStyle(kind == .primary ? Theme.onAccent : Theme.primaryText)
+            .foregroundStyle(kind == .primary && isEnabled ? Theme.onAccent : (isEnabled ? Theme.primaryText : Theme.tertiaryText))
             .padding(.horizontal, controlSize == .small || controlSize == .mini ? 12 : 16)
             .frame(minHeight: minHeight)
             .background {
                 switch kind {
+                case .primary where !isEnabled:
+                    // 押せない間は、薄い銅色にせず、色の無い面にする。
+                    shape.fill(Theme.primaryText.opacity(0.07))
                 case .primary:
                     shape.fill(LinearGradient(colors: [Theme.accentColor.mix(with: .white, by: 0.08), Theme.accentColor], startPoint: .top, endPoint: .bottom))
                         .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.25), .clear], startPoint: .top, endPoint: .center), lineWidth: 1) }
@@ -41,7 +44,7 @@ struct StruisButtonStyle: ButtonStyle {
                 }
             }
             .contentShape(shape)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1) : 0.45)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1) : (kind == .primary ? 1 : 0.5))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: Theme.Duration.quick), value: configuration.isPressed)
     }

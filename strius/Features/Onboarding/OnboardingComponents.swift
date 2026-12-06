@@ -47,7 +47,7 @@ struct OnboardingPrimaryButton: View {
                 if let symbol { Image(systemName: symbol).font(.system(size: 16, weight: .semibold)) }
                 Text(title).font(Typography.sans(size: 16, weight: .bold, relativeTo: .headline))
             }
-            .foregroundStyle(Theme.onAccent)
+            .foregroundStyle(isEnabled ? Theme.onAccent : Theme.tertiaryText)
             .frame(maxWidth: .infinity, minHeight: OnboardingMetrics.buttonHeight)
             .background { StruisPrimaryCapsule(isEnabled: isEnabled) }
             .contentShape(Capsule())
@@ -64,12 +64,16 @@ struct StruisPrimaryCapsule: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Capsule()
-            .fill(LinearGradient(colors: [Theme.accentColor.mix(with: .white, by: scheme == .dark ? 0.06 : 0.10), Theme.accentColor],
-                                 startPoint: .top, endPoint: .bottom))
-            .overlay { Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center), lineWidth: 1) }
-            .shadow(color: Theme.accentColor.opacity(isEnabled ? (scheme == .dark ? 0.25 : 0.30) : 0), radius: 10, y: 5)
-            .opacity(isEnabled ? 1 : 0.4)
+        if isEnabled {
+            Capsule()
+                .fill(LinearGradient(colors: [Theme.accentColor.mix(with: .white, by: scheme == .dark ? 0.06 : 0.10), Theme.accentColor],
+                                     startPoint: .top, endPoint: .bottom))
+                .overlay { Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center), lineWidth: 1) }
+                .shadow(color: Theme.accentColor.opacity(scheme == .dark ? 0.25 : 0.30), radius: 10, y: 5)
+        } else {
+            // 押せない間は、薄い銅色(色だけ抜けたカプセル)にせず、色の無い面にする。
+            Capsule().fill(Theme.primaryText.opacity(0.07))
+        }
     }
 }
 
