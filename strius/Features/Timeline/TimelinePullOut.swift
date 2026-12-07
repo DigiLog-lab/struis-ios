@@ -534,7 +534,7 @@ enum TimelinePullTargets {
             .first { $0.isKeyWindow }
         guard let window else { return [:] }
         return targets(bounds: window.bounds, safeTop: window.safeAreaInsets.top, isPad: isPad,
-                       displayCorner: isPad ? 21 : 55, chip: chip, scopeContentHeight: scopeContentHeight)
+                       displayCorner: isPad ? 21 : 55, chip: chip, scopeContentHeight: scopeContentHeight.map(Double.init))
     }
 
     /// 単元の一覧の最小の幅。チップが右に寄っている時(文字を大きくした時など)は、左へずらしてこの幅を取る。
