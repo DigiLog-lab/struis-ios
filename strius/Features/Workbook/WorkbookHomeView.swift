@@ -521,7 +521,7 @@ struct WorkbookUnitCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(unit.title)
+                Text(WorkbookUnitTitle.display(unit.title))
                     .font(Typography.title)
                     .foregroundStyle(Theme.primaryText)
                 Spacer()
@@ -617,7 +617,7 @@ struct WorkbookSubunitRow: View {
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     if showsUnitTitle {
-                        Text(subunit.unitTitle)
+                        Text(WorkbookUnitTitle.display(subunit.unitTitle))
                             .font(Typography.micro)
                             .foregroundStyle(Theme.secondaryText)
                     }

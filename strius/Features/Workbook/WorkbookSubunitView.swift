@@ -316,7 +316,7 @@ struct WorkbookSubunitView: View {
 
     private func header(_ subunit: WorkbookSubunitDTO) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(subunit.unitTitle)
+            Text(WorkbookUnitTitle.display(subunit.unitTitle))
                 .font(Typography.micro)
                 .foregroundStyle(Theme.secondaryText)
             WorkbookStageSteps(stage: subunit.stage, passed: subunit.status == .passed)
