@@ -1,6 +1,9 @@
 import Foundation
+import os
 import PencilKit
 import SwiftUI
+
+private let inkLog = Logger(subsystem: "com.digiloglab.strius", category: "timeline")
 
 /// タイムラインの周りの情報は、文字より記号で出す。記号の意味は1つに固定する(Issue #46 の対応表)。
 enum TimelineSymbol {
@@ -961,20 +964,76 @@ final class TimelineInkController {
         guard let canvas, TimelineInkCanvas.hasMeaningfulInk(canvas.drawing) else { return nil }
         let drawing: PKDrawing = canvas.drawing
         let bounds: CGRect = drawing.bounds.insetBy(dx: -24, dy: -24)
+        // 広く書いた答案は 2 倍で描くと画素が多すぎ、真っ黒な画像になって採点が「読めない」になった(2026-12-07、
+        // iPad で 5,623×3,582pt → 11,246×7,164px)。画素の数に上限を付け、それでも真っ黒なら倍率を下げて描き直す。
+        var scale: CGFloat = TimelineInkExport.scale(for: bounds)
+        var composed: UIImage?
+        for _ in 0..<3 {
+            composed = Self.compose(drawing, bounds: bounds, scale: scale)
+            if let pixels = composed?.cgImage, !TimelineInkExport.isAllDark(pixels) { break }
+            inkLog.error("timeline ink export came out dark at scale \(Double(scale), privacy: .public); retrying smaller")
+            composed = nil
+            scale /= 2
+        }
+        guard let composed, let data = composed.jpegData(compressionQuality: 0.85), let pixels = composed.cgImage else { return nil }
+        let strokes: [[CGPoint]] = drawing.strokes.map { stroke in stroke.path.map { $0.location.applying(stroke.transform) } }
+        return TimelineInkAnswer(data: data, frame: TimelineRedPen.InkFrame(bounds: bounds, pixelWidth: pixels.width, pixelHeight: pixels.height), strokes: strokes,
+                                 drawing: drawing.dataRepresentation())
+    }
+
+    /// 白地に、ライトモードの色(黒い線)で描く。
+    private static func compose(_ drawing: PKDrawing, bounds: CGRect, scale: CGFloat) -> UIImage {
         var ink: UIImage = UIImage()
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            ink = drawing.image(from: bounds, scale: 2)
+            ink = drawing.image(from: bounds, scale: scale)
         }
-        let renderer: UIGraphicsImageRenderer = UIGraphicsImageRenderer(size: ink.size)
-        let composed: UIImage = renderer.image { context in
+        // 画面の倍率・広い色域(iPad Pro は 1 画素 8 バイト)を引き継がず、描いた画像の画素どおりの 8 ビットで重ねる。
+        let format: UIGraphicsImageRendererFormat = UIGraphicsImageRendererFormat()
+        format.scale = ink.scale
+        format.opaque = true
+        format.preferredRange = .standard
+        let renderer: UIGraphicsImageRenderer = UIGraphicsImageRenderer(size: ink.size, format: format)
+        return renderer.image { context in
             UIColor.white.setFill()
             context.fill(CGRect(origin: .zero, size: ink.size))
             ink.draw(at: .zero)
         }
-        guard let data = composed.jpegData(compressionQuality: 0.85), let pixels = composed.cgImage else { return nil }
-        let strokes: [[CGPoint]] = drawing.strokes.map { stroke in stroke.path.map { $0.location.applying(stroke.transform) } }
-        return TimelineInkAnswer(data: data, frame: TimelineRedPen.InkFrame(bounds: bounds, pixelWidth: pixels.width, pixelHeight: pixels.height), strokes: strokes,
-                                 drawing: drawing.dataRepresentation())
+    }
+}
+
+/// 書く面の答案を画像にする大きさ(2026-12-07: 広く書いた答案が真っ黒な画像で送られ、採点されなかった)。
+nonisolated enum TimelineInkExport {
+    /// ふつうの倍率(1pt = 2px)。
+    static let preferredScale: CGFloat = 2
+    /// 画素の数の上限。同じ iPad で 4,238×5,724(約 2,430 万)は描けて、11,246×7,164(約 8,060 万)は真っ黒だった。
+    /// 採点の依頼に付くのは長い辺 1,092、道具で見るのも長い辺 2,576 までなので、1,600 万あれば字の細部まで足りる。
+    static let maxPixels: CGFloat = 16_000_000
+    /// 長い辺の上限(細長く書いた時)。
+    static let maxSide: CGFloat = 8_192
+
+    /// 紙の範囲 `bounds`(pt)を描く倍率。収まる時は 2 倍のまま、大きい時だけ下げる。
+    static func scale(for bounds: CGRect) -> CGFloat {
+        let width: CGFloat = max(1, bounds.width), height: CGFloat = max(1, bounds.height)
+        return min(preferredScale, maxSide / max(width, height), (maxPixels / (width * height)).squareRoot())
+    }
+
+    /// 描いた画像が全面ほぼ黒か(白地に描くので、正しく描けていれば明るい画素が必ずある)。
+    static func isAllDark(_ image: CGImage) -> Bool {
+        let side: Int = 32
+        var pixels: [UInt8] = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.interpolationQuality = .low
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return false }
+        var brightest: UInt8 = 0
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            brightest = max(brightest, pixels[index], pixels[index + 1], pixels[index + 2])
+        }
+        return brightest < 16
     }
 }
 
@@ -1669,7 +1728,8 @@ struct TimelineRedPenPaper: View {
         guard !answer.drawing.isEmpty, let drawing = try? PKDrawing(data: answer.drawing), !drawing.strokes.isEmpty else { return nil }
         var image: UIImage?
         UITraitCollection(userInterfaceStyle: dark ? .dark : .light).performAsCurrent {
-            image = drawing.image(from: answer.frame.bounds, scale: max(1, scale))
+            // 送った画像と同じく、広い答案は画素の数を抑えて描く(結果の画面で真っ黒にしない)。
+            image = drawing.image(from: answer.frame.bounds, scale: min(max(1, scale), TimelineInkExport.scale(for: answer.frame.bounds)))
         }
         return image
     }
