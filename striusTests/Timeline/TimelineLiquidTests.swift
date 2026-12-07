@@ -190,6 +190,19 @@ final class TimelinePullOutTests: XCTestCase {
         XCTAssertEqual(t[.scope]?.rect.minX ?? 0, 96, accuracy: 1)
         XCTAssertEqual(t[.scope]?.rect.minY ?? 0, 70, accuracy: 1)
     }
+
+    /// 単元の一覧: チップが右に寄っても幅を 280pt 取り(左へずらす)、高さは中身に合わせる(上限は画面の 60%)。
+    @MainActor
+    func testScopeTargetKeepsWidthAndFitsContent() {
+        let bounds = CGRect(x: 0, y: 0, width: 393, height: 852)
+        let chip = CGRect(x: 180, y: 70, width: 160, height: 52)
+        let fit = TimelinePullTargets.targets(bounds: bounds, safeTop: 59, isPad: false, displayCorner: 55, chip: chip, scopeContentHeight: 300)
+        XCTAssertEqual(fit[.scope]?.rect.width ?? 0, 280, accuracy: 1)
+        XCTAssertEqual(fit[.scope]?.rect.maxX ?? 0, 373, accuracy: 1)
+        XCTAssertEqual(fit[.scope]?.rect.height ?? 0, 300, accuracy: 1)
+        let tall = TimelinePullTargets.targets(bounds: bounds, safeTop: 59, isPad: false, displayCorner: 55, chip: chip, scopeContentHeight: 2000)
+        XCTAssertEqual(tall[.scope]?.rect.height ?? 0, 852 * 0.6, accuracy: 1)
+    }
 }
 
 /// 引っぱって開く動きが、描く層が無くても止まらないこと(Codex のレビューの指摘)。

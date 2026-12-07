@@ -1810,7 +1810,10 @@ struct TimelineScopeSheet: View {
         let parser = ISO8601DateFormatter()
         parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         guard let date = parser.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return nil }
-        return date.formatted(.dateTime.month().day().hour().minute()) + " に作成"
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "ja_JP")
+        format.dateFormat = "M月d日 H:mm"
+        return format.string(from: date) + " に作成"
     }
 
     private func row(_ unit: WorkbookUnitRecord, showsDate: Bool) -> some View {
