@@ -302,6 +302,14 @@ struct LearningTimelineView: View {
             TimeAttackFlowView(session: session) { timeAttack = nil }
         }
         #endif
+        #if DEBUG
+        // 表示の確かめ用: 起動したら単元の一覧を開いておく(画面を撮るため)。
+        .task {
+            guard ProcessInfo.processInfo.arguments.contains("-timeline-open-scope") else { return }
+            try? await Task.sleep(for: .seconds(3))
+            store.isScopeSheetPresented = true
+        }
+        #endif
         .sheet(isPresented: Binding(get: { store.isStopSheetPresented }, set: { store.isStopSheetPresented = $0 })) {
             TimelineStopSheet(store: store)
                 .presentationDetents([.medium])
