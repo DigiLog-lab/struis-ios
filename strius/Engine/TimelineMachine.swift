@@ -693,7 +693,9 @@ nonisolated struct TimelineMachine {
         guard grading.readable else {
             row.verdict = "unreadable"
             row.countsForAccuracy = false
-            row.feedback = grading.comment.isEmpty ? "字が読めませんでした。撮り直してください。" : grading.comment
+            // 画面に書いた答案に「撮り直して」とは言わない(2026-12-07)。
+            let retry: String = TimelineTurns.isInkCapture(row.capturePath) ? "字が読めませんでした。もう一度書いて送ってください。" : "字が読めませんでした。撮り直してください。"
+            row.feedback = grading.comment.isEmpty ? retry : grading.comment
             row.transcript = grading.transcript
             row.notes = grading.notes
             put("timeline.attempt_unreadable", row)
