@@ -303,11 +303,12 @@ struct LearningTimelineView: View {
         }
         #endif
         #if DEBUG
-        // 表示の確かめ用: 起動したら単元の一覧を開いておく(画面を撮るため)。
+        // 表示の確かめ用: 起動したら単元の一覧(または単元ホーム)を開いておく(画面を撮るため)。
         .task {
-            guard ProcessInfo.processInfo.arguments.contains("-timeline-open-scope") else { return }
+            let arguments = ProcessInfo.processInfo.arguments
+            guard arguments.contains("-timeline-open-scope") || arguments.contains("-timeline-open-units") else { return }
             try? await Task.sleep(for: .seconds(3))
-            store.isScopeSheetPresented = true
+            if arguments.contains("-timeline-open-units") { onOpenUnits() } else { store.isScopeSheetPresented = true }
         }
         #endif
         .sheet(isPresented: Binding(get: { store.isStopSheetPresented }, set: { store.isStopSheetPresented = $0 })) {
