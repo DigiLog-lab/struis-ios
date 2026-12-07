@@ -329,7 +329,7 @@ struct LearningTimelineView: View {
                 }
             }
             guard arguments.contains("-timeline-open-scope") || arguments.contains("-timeline-open-units") else { return }
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(arguments.contains("-layout-stress-pin") ? 6 : 3))
             if arguments.contains("-timeline-open-units") { onOpenUnits() } else { store.isScopeSheetPresented = true }
         }
         #endif
