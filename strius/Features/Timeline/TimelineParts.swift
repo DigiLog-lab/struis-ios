@@ -962,14 +962,18 @@ final class TimelineInkController {
     /// ダークモードでは PencilKit が線を明るい色に反転して描くため、白地に重ねる画像はライトモードの色で描く。
     func answer() -> TimelineInkAnswer? {
         guard let canvas, TimelineInkCanvas.hasMeaningfulInk(canvas.drawing) else { return nil }
-        let drawing: PKDrawing = canvas.drawing
+        return Self.answer(for: canvas.drawing)
+    }
+
+    /// 線から送る答案を作る(書く面が無くても呼べる。テストで広い答案を描くため)。
+    static func answer(for drawing: PKDrawing) -> TimelineInkAnswer? {
         let bounds: CGRect = drawing.bounds.insetBy(dx: -24, dy: -24)
         // 広く書いた答案は 2 倍で描くと画素が多すぎ、真っ黒な画像になって採点が「読めない」になった(2026-12-07、
         // iPad で 5,623×3,582pt → 11,246×7,164px)。画素の数に上限を付け、それでも真っ黒なら倍率を下げて描き直す。
         var scale: CGFloat = TimelineInkExport.scale(for: bounds)
         var composed: UIImage?
         for _ in 0..<3 {
-            composed = Self.compose(drawing, bounds: bounds, scale: scale)
+            composed = compose(drawing, bounds: bounds, scale: scale)
             if let pixels = composed?.cgImage, !TimelineInkExport.isAllDark(pixels) { break }
             inkLog.error("timeline ink export came out dark at scale \(Double(scale), privacy: .public); retrying smaller")
             composed = nil
