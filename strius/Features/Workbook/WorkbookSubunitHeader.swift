@@ -93,7 +93,7 @@ struct WorkbookSubunitHeader: View {
 
     private var expandedContent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(subunit.unitTitle)
+            Text(WorkbookUnitTitle.display(subunit.unitTitle))
                 .font(Typography.micro)
                 .foregroundStyle(Theme.secondaryText)
             WorkbookStageSteps(stage: subunit.stage, passed: subunit.status == .passed)
@@ -115,7 +115,7 @@ struct WorkbookSubunitHeader: View {
 
     private var collapsedContent: some View {
         HStack(spacing: 12) {
-            Text(subunit.unitTitle)
+            Text(WorkbookUnitTitle.display(subunit.unitTitle))
                 .font(Typography.micro)
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)

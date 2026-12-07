@@ -381,6 +381,8 @@ struct TimelinePullPanel<Content: View>: View {
     var dims = false
     /// 開いている間、外側を押したら閉じる(単元の一覧)。
     var closesOnOutsideTap = false
+    /// ガラスに重ねる地の色の濃さ。文字の並ぶ一覧は濃くして、後ろの問題やボタンが透けないようにする。
+    var tintOpacity: Double = 0.6
     @ViewBuilder let content: () -> Content
     @State private var layerOrigin: CGPoint = .zero
 
@@ -431,7 +433,7 @@ struct TimelinePullPanel<Content: View>: View {
         let rect = shape.rect.offsetBy(dx: -layerOrigin.x, dy: -layerOrigin.y)
         return Color.clear
             .frame(width: rect.width, height: rect.height)
-            .glassEffect(.regular.tint(Theme.card.opacity(0.6)), in: shape.swiftUIShape)
+            .glassEffect(.regular.tint(Theme.card.opacity(tintOpacity)), in: shape.swiftUIShape)
             .offset(x: rect.minX, y: rect.minY)
     }
 }
@@ -525,17 +527,22 @@ extension View {
 /// (2026-11-13 に Dev Box のシミュレータで、開いた画面の要素の位置と画面写真から測った値)。
 enum TimelinePullTargets {
     @MainActor
-    static func current(isPad: Bool, chip: CGRect?) -> [TimelinePullKind: TimelinePullTarget] {
+    static func current(isPad: Bool, chip: CGRect?, scopeContentHeight: CGFloat? = nil) -> [TimelinePullKind: TimelinePullTarget] {
         let window = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
             .first { $0.isKeyWindow }
         guard let window else { return [:] }
         return targets(bounds: window.bounds, safeTop: window.safeAreaInsets.top, isPad: isPad,
-                       displayCorner: isPad ? 21 : 55, chip: chip)
+                       displayCorner: isPad ? 21 : 55, chip: chip, scopeContentHeight: scopeContentHeight.map(Double.init))
     }
 
-    static func targets(bounds: CGRect, safeTop: Double, isPad: Bool, displayCorner: Double, chip: CGRect?) -> [TimelinePullKind: TimelinePullTarget] {
+    /// 単元の一覧の最小の幅。チップが右に寄っている時(文字を大きくした時など)は、左へずらしてこの幅を取る。
+    /// 前はチップの左端から右の余白までにしていて、文字を大きくすると幅が 150pt ほどになり、行が右で切れていた(2026-12-07)。
+    static let scopeMinWidth: Double = 280
+
+    static func targets(bounds: CGRect, safeTop: Double, isPad: Bool, displayCorner: Double, chip: CGRect?,
+                        scopeContentHeight: Double? = nil) -> [TimelinePullKind: TimelinePullTarget] {
         let w = bounds.width, h = bounds.height
         var result: [TimelinePullKind: TimelinePullTarget] = [:]
         // カメラ: 下の 65% に、縁から 8pt 浮いて出る枠。下端はディスプレイの下端で、下の角はディスプレイの角に沿う。
@@ -553,10 +560,14 @@ enum TimelinePullTargets {
         }
         // 単元の一覧: チップの左上から下へ伸びるプルダウン。
         if let chip {
-            // 幅はチップの左端から画面の右の余白まで(iPhone)。iPad は広げすぎない。
-            let width = isPad ? min(440, w - chip.minX - 24) : w - chip.minX - 20
-            let height = min(h * (isPad ? 0.5 : 0.6), 560)
-            result[.scope] = TimelinePullTarget(rect: CGRect(x: chip.minX, y: chip.minY, width: width, height: height), cornerRadius: 24)
+            // 幅はチップの左端から画面の右の余白まで(iPhone)。iPad は広げすぎない。狭すぎる時は左へずらす。
+            let margin: Double = isPad ? 24 : 20
+            let x = max(margin, min(chip.minX, w - margin - scopeMinWidth))
+            let width = isPad ? min(440, w - x - margin) : w - x - margin
+            // 高さは中身に合わせる(単元が少ないと、下に大きな空きが残り、後ろのボタンが透けて見えていた)。上限は今まで通り。
+            let maxHeight = min(h * (isPad ? 0.5 : 0.6), 560)
+            let height = scopeContentHeight.map { min(maxHeight, max(chip.height, $0)) } ?? maxHeight
+            result[.scope] = TimelinePullTarget(rect: CGRect(x: x, y: chip.minY, width: width, height: height), cornerRadius: 24)
         }
         return result
     }

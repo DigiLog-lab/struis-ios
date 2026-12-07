@@ -50,6 +50,11 @@ nonisolated enum LedgerFixtures {
                     firstStage: 3
                 )
             }
+            // 表示崩れの洗い出し用: 長い単元名・名前の無い単元・同じ名前の単元・小単元の多い/少ない単元を並べる。
+            // `-layout-stress-pin` を付けると、小単元の多い単元に固定した状態から始める(LearningTimelineView)。
+            if arguments.contains("-layout-stress") {
+                seedLayoutStress(&machine, few: arguments.contains("-layout-stress-few"))
+            }
             if arguments.contains("-workbook-practice-ready") {
                 try seedReadyPractice(&machine, subunitID: "sub-1")
             }
@@ -80,6 +85,31 @@ nonisolated enum LedgerFixtures {
         }
         if arguments.contains("-timeline-warmup-demo"), let template = try? DrillTemplate.decode(json: warmupDemoTemplate), let json = try? template.canonicalJSON() {
             try? DrillTemplateStore(queue: ledger.queue).save(skillID: "demo.exp", outcome: .ready(json: json, numericallyChecked: true, problems: 100))
+        }
+    }
+
+    /// `few` は単元を少なく(同じ名前の2つと長い名前の1つだけ)して、一覧の高さと同じ名前の見分けを確かめる。
+    private static func seedLayoutStress(_ machine: inout WorkbookMachine, few: Bool) {
+        TimelineScope.unitID = nil
+        func unit(_ title: String, _ subunits: [String]) -> String {
+            return machine.createUnit(
+                title: title, outcome: title.isEmpty ? "" : "\(title)の基本問題が自力で解ける", source: "consult",
+                subunits: subunits.map { WorkbookMachine.SubunitSpec(title: $0, outcome: "\($0)ができる", n: 5, scoringUnit: "1問ごとに正誤") },
+                overview: .object(["unit_title": .string(title), "outcome": .string(title)]),
+                firstStage: 3
+            )
+        }
+        let fourier = (1...5).map { "フーリエ級数の性質 \($0)" }
+        _ = unit("フーリエ解析", fourier)
+        _ = unit("フーリエ解析", fourier)
+        _ = unit("三角関数の直交性とフーリエ級数の収束、ギブズ現象と各点収束・一様収束の違いまで",
+                        (1...13).map { "直交性を使って係数を求める練習・その\($0)" })
+        if few { return }
+        _ = unit("", (1...13).map { "小単元\($0)" })
+        _ = unit("線形代数", ["行列の積"])
+        _ = unit("Electromagnetic induction and Faraday's law in rotating frames", ["Lenz", "Faraday", "Eddy"])
+        for title in ["確率", "数列", "ベクトル", "複素数平面", "積分法", "化学平衡"] {
+            _ = unit(title, (1...4).map { "\(title)の小単元\($0)" })
         }
     }
 

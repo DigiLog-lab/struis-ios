@@ -57,6 +57,16 @@ nonisolated struct WorkbookUnitRecord: LedgerRow {
     var updatedAt: String
     var passedAt: String?
     var entityID: String { id }
+    /// 画面に出す単元名(名前が空の単元は「名前のない単元」)。
+    var displayTitle: String { WorkbookUnitTitle.display(title) }
+}
+
+/// 単元名の表示。AI が名前を返さなかった単元などで空のことがあり、そのまま出すと行に名前の無い所ができる。
+nonisolated enum WorkbookUnitTitle {
+    static let untitled = "名前のない単元"
+    static func display(_ title: String) -> String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? untitled : title
+    }
 }
 
 nonisolated struct WorkbookSubunitRecord: LedgerRow {

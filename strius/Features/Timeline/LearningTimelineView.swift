@@ -69,6 +69,8 @@ struct LearningTimelineView: View {
     /// お知らせと飛ばしたあとの帯の場所。iPad の書く面はこの上にも乗るので、ここだけ線を描かない(#172)。
     @State private var skipBannerFrame: CGRect?
     @State private var errorBannerFrame: CGRect?
+    /// 単元の一覧の中身の高さ(一覧の形の高さに使う)。
+    @State private var scopeContentHeight: CGFloat?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -161,8 +163,18 @@ struct LearningTimelineView: View {
             // 撮るを引いている間の形と、単元のチップから伸びる一覧(書いた線や下の帯の上にも重ねる)。
             // 質問の画面は、iPad で右の欄になるので、タイムラインの外(AppRootView)で出す。
             TimelinePullGlassLayer(pullOut: pullOut, cameraIsProminent: !layout.isPad && !hasInk)
-            TimelinePullPanel(pullOut: pullOut, kind: .scope, closesOnOutsideTap: true) {
+            TimelinePullPanel(pullOut: pullOut, kind: .scope, closesOnOutsideTap: true, tintOpacity: 0.9) {
                 TimelineScopeSheet(store: store, asDropdown: true)
+            }
+            .background(alignment: .topLeading) {
+                // 一覧の中身の高さを測る(開き始めから、形を中身の高さで止めるため)。見えない写しを、開く間だけ置く。
+                if pullOut.active == .scope, let width = pullOut.targets[.scope]?.rect.width {
+                    TimelineScopeSheet(store: store, asDropdown: true) { scopeContentHeight = $0 }
+                        .frame(width: width)
+                        .hidden()
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                }
             }
         }
         // 指を通す区画は、画面全体(この ZStack)の座標で集め、書く面の位置を引いて書く面の座標に直す。
@@ -222,7 +234,10 @@ struct LearningTimelineView: View {
             var origins = origins
             if let kind = pullOut.active, origins[kind] == nil, let last = pullOut.origins[kind] { origins[kind] = last }
             pullOut.origins = origins
-            pullOut.targets = TimelinePullTargets.current(isPad: layout.isPad, chip: origins[.scope])
+            pullOut.targets = TimelinePullTargets.current(isPad: layout.isPad, chip: origins[.scope], scopeContentHeight: scopeContentHeight)
+        }
+        .onChange(of: scopeContentHeight) { _, height in
+            pullOut.targets = TimelinePullTargets.current(isPad: layout.isPad, chip: pullOut.origins[.scope], scopeContentHeight: height)
         }
         // 質問は、引き始めた時に画面を作って読み込みを始める(開ききった時に中身が出そろっているように)。
         .onChange(of: pullOut.fingerProgress) { _, progress in
@@ -300,6 +315,22 @@ struct LearningTimelineView: View {
         #if STRUIS_TIME_ATTACK
         .fullScreenCover(item: $timeAttack) { session in
             TimeAttackFlowView(session: session) { timeAttack = nil }
+        }
+        #endif
+        #if DEBUG
+        // 表示の確かめ用: 起動したら単元の一覧(または単元ホーム)を開いておく(画面を撮るため)。
+        .task {
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("-layout-stress-pin") {
+                // 小単元のいちばん多い単元に固定する(起動時の範囲は、モックを入れる前に読まれるため)。
+                try? await Task.sleep(for: .seconds(2))
+                if let unit = store.workbook.orderedUnits().max(by: { store.subunitMarks($0.id).count < store.subunitMarks($1.id).count }) {
+                    await store.setScope(unit.id)
+                }
+            }
+            guard arguments.contains("-timeline-open-scope") || arguments.contains("-timeline-open-units") else { return }
+            try? await Task.sleep(for: .seconds(arguments.contains("-layout-stress-pin") ? 6 : 3))
+            if arguments.contains("-timeline-open-units") { onOpenUnits() } else { store.isScopeSheetPresented = true }
         }
         #endif
         .sheet(isPresented: Binding(get: { store.isStopSheetPresented }, set: { store.isStopSheetPresented = $0 })) {
@@ -489,7 +520,7 @@ struct LearningTimelineView: View {
     private var scopeChip: some View {
         if let unit = store.pinnedUnit {
             HStack(spacing: 0) {
-                Text(unit.title)
+                Text(unit.displayTitle)
                     .font(Typography.sans(size: 15, weight: .bold))
                     .lineLimit(1)
                     .foregroundStyle(Theme.primaryText)
@@ -498,7 +529,7 @@ struct LearningTimelineView: View {
                     .contentShape(Rectangle())
                     .gesture(TimelinePullGesture.make(pullOut: pullOut, kind: .scope, isDragging: $isScopeDragging))
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("解く範囲: \(unit.title)")
+                    .accessibilityLabel("解く範囲: \(unit.displayTitle)")
                     .accessibilityHint("引っぱって開く")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { pullOut.open(.scope) }

@@ -290,7 +290,7 @@ struct NewSubunitForm: View {
                 Picker("単元", selection: $unitID) {
                     Text("新しい単元").tag(String?.none)
                     ForEach(units) { unit in
-                        Text(unit.title).tag(String?.some(unit.id))
+                        Text(WorkbookUnitTitle.display(unit.title)).tag(String?.some(unit.id))
                     }
                 }
                 .pickerStyle(.menu)

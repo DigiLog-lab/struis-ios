@@ -1685,6 +1685,7 @@ struct TimelineScopeFocus: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(title).font(Typography.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                .layoutPriority(1)
             TimelineScopeMarks(marks: marks, size: 8)
             Text("\(marks.filter { $0 }.count) / \(marks.count)")
                 .font(Typography.caption.monospacedDigit())
@@ -1701,12 +1702,30 @@ struct TimelineScopeMarks: View {
     let marks: [Bool]
     var size: CGFloat = 10
 
+    /// これより多い時は、マスを並べずに短い横棒にする(13 個並べると 170pt ほどになり、行の名前と数字を押し出していた)。
+    static let maxSquares = 8
+
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(Array(marks.enumerated()), id: \.offset) { _, passed in
-                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-                    .fill(passed ? Theme.growthColor : Theme.primaryText.opacity(0.09))
-                    .frame(width: size, height: size)
+        Group {
+            if marks.count > Self.maxSquares {
+                let passed = marks.filter { $0 }.count
+                Capsule().fill(Theme.primaryText.opacity(0.09))
+                    .overlay(alignment: .leading) {
+                        GeometryReader { proxy in
+                            Capsule().fill(Theme.growthColor)
+                                .frame(width: proxy.size.width * CGFloat(passed) / CGFloat(max(1, marks.count)))
+                        }
+                    }
+                    .clipShape(Capsule())
+                    .frame(width: size * 6, height: max(4, size * 0.5))
+            } else {
+                HStack(spacing: 3) {
+                    ForEach(Array(marks.enumerated()), id: \.offset) { _, passed in
+                        RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+                            .fill(passed ? Theme.growthColor : Theme.primaryText.opacity(0.09))
+                            .frame(width: size, height: size)
+                    }
+                }
             }
         }
         .accessibilityHidden(true)
@@ -1718,6 +1737,8 @@ struct TimelineScopeSheet: View {
     let store: TimelineStore
     /// チップから下へ伸びるプルダウンの中身として出す(見出しを省き、余白を詰める)。
     var asDropdown = false
+    /// 中身の高さを知らせる(プルダウンの形を中身の高さで止めるため)。
+    var onContentHeight: ((CGFloat) -> Void)?
 
     var body: some View {
         ScrollView {
@@ -1725,7 +1746,7 @@ struct TimelineScopeSheet: View {
                 if asDropdown {
                     // チップと同じ場所・大きさの見出し(チップがそのまま伸びて一覧になったように見せる)。
                     HStack(spacing: 4) {
-                        Text(store.pinnedUnit?.title ?? "おまかせ").lineLimit(1)
+                        Text(store.pinnedUnit?.displayTitle ?? "おまかせ").lineLimit(1)
                         Image(systemName: "chevron.up").font(.system(size: 11, weight: .bold))
                     }
                     .font(Typography.sans(size: 15, weight: .medium))
@@ -1755,13 +1776,14 @@ struct TimelineScopeSheet: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("timeline-scope-auto")
+                let duplicated = duplicatedTitles
                 ForEach(store.scopeSections) { section in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(section.subject).font(Typography.caption).foregroundStyle(Theme.secondaryText)
                         VStack(spacing: 0) {
                             ForEach(Array(section.units.enumerated()), id: \.element.id) { index, unit in
                                 if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 16) }
-                                row(unit)
+                                row(unit, showsDate: duplicated.contains(unit.displayTitle))
                             }
                         }
                         .background(Theme.cardLow, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -1772,24 +1794,67 @@ struct TimelineScopeSheet: View {
             .padding(.horizontal, asDropdown ? 12 : 20)
             .padding(.top, asDropdown ? 0 : 24)
             .padding(.bottom, asDropdown ? 16 : 32)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onContentHeight?($0) }
         }
         .accessibilityIdentifier("timeline-scope-sheet")
     }
 
-    private func row(_ unit: WorkbookUnitRecord) -> some View {
+    /// 同じ名前の単元(同じ教材を2回撮った時など)。見分けられるように、作った日を添える。
+    private var duplicatedTitles: Set<String> {
+        var seen: [String: Int] = [:]
+        for section in store.scopeSections { for unit in section.units { seen[unit.displayTitle, default: 0] += 1 } }
+        return Set(seen.filter { $0.value > 1 }.keys)
+    }
+
+    private static func createdLabel(_ iso: String) -> String? {
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = parser.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return nil }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "ja_JP")
+        format.dateFormat = "M月d日 H:mm"
+        return format.string(from: date) + " に作成"
+    }
+
+    private func row(_ unit: WorkbookUnitRecord, showsDate: Bool) -> some View {
         let marks = store.subunitMarks(unit.id)
         let selected = store.pinnedUnit?.id == unit.id
+        let untitled = unit.displayTitle == WorkbookUnitTitle.untitled
+        let name = VStack(alignment: .leading, spacing: 2) {
+            Text(unit.displayTitle)
+                .font(Typography.sans(size: 15, weight: selected ? .bold : .medium))
+                .foregroundStyle(untitled ? Theme.secondaryText : Theme.primaryText)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            if showsDate, let created = Self.createdLabel(unit.createdAt) {
+                Text(created).font(Typography.caption).foregroundStyle(Theme.tertiaryText).lineLimit(1)
+            }
+        }
+        let progress = HStack(spacing: 8) {
+            TimelineScopeMarks(marks: marks)
+            Text("\(marks.filter { $0 }.count) / \(marks.count)")
+                .font(Typography.caption.monospacedDigit())
+                .foregroundStyle(Theme.secondaryText)
+                .fixedSize()
+        }
+        let check = Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.accentColor)
         return Button { Task { await store.setScope(unit.id) } } label: {
-            HStack(spacing: 12) {
-                Text(unit.title).font(Typography.sans(size: 15, weight: selected ? .bold : .medium)).foregroundStyle(Theme.primaryText).lineLimit(1)
-                Spacer(minLength: 8)
-                TimelineScopeMarks(marks: marks)
-                Text("\(marks.filter { $0 }.count) / \(marks.count)")
-                    .font(Typography.caption.monospacedDigit())
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(minWidth: 34, alignment: .trailing)
-                if selected {
-                    Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.accentColor)
+            // 名前と進みが1行に入らない時(長い名前・大きな文字)は、名前の下に進みを置く。
+            // 前は1行に詰めていて、名前が消えて「マスだけの行」になったり、数字が右で切れたりしていた(2026-12-07)。
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    name.fixedSize()
+                    Spacer(minLength: 8)
+                    progress
+                    if selected { check }
+                }
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        name
+                        progress
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if selected { check }
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 14)
