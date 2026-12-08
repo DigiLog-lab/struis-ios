@@ -16,10 +16,14 @@ final class LearnerData {
     let runner: any TurnRunning
     let iCloud: ICloudSync
     let isEphemeral: Bool
+    /// Ad Hoc プロトタイプ(`.preview`)か。Ad Hoc では iCloud 同期・iCloud 消去通知を無効化する。
+    let isPrototype: Bool
     /// DEBUG の模擬のターンで動いている(実 AI に繋がない)。
     let usesMockTurns: Bool
 
-    init(runtime: DeviceRuntime?) {
+    init(runtime: DeviceRuntime?, bundleIdentifier: String? = Bundle.main.bundleIdentifier) {
+        let prototype = InternalBuild.isPrototype(bundleIdentifier: bundleIdentifier)
+        isPrototype = prototype
         var ephemeral = false
         #if DEBUG
         // Simulator fixtures start from a fresh workbook on every launch, like the old in-memory fixture.
@@ -34,8 +38,8 @@ final class LearnerData {
         } catch {
             fatalError("ledger unavailable: \(error)")
         }
-        // iCloud sync (Issue #51) only for the real ledger, never under unit tests or fixtures.
-        var syncs = !ephemeral && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+        // iCloud sync (Issue #51) only for the real ledger, never under unit tests, fixtures, or Ad Hoc prototypes.
+        var syncs = !ephemeral && !prototype && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
         #if DEBUG
         syncs = syncs && !SimulatorFixtures.isEnabled && ProcessInfo.processInfo.environment["STRUIS_ICLOUD_SYNC"] != "off"
         #endif
@@ -55,7 +59,20 @@ final class LearnerData {
         }
         #if DEBUG
         // Simulator の実 AI の検証では `STRUIS_DEVICE_RUNTIME=1` も要る(無いとモック)。
-        runner = useMock ? MockTurnRunner() : claude(runtime!)
+        if useMock {
+            runner = MockTurnRunner()
+        } else if prototype {
+            runner = PrototypeTurnRunnerProxy(live: claude(runtime!))
+        } else {
+            runner = claude(runtime!)
+        }
+        #elseif STRUIS_INTERNAL
+        let liveRunner = claude(runtime!)
+        if prototype {
+            runner = PrototypeTurnRunnerProxy(live: liveRunner)
+        } else {
+            runner = liveRunner
+        }
         #else
         runner = claude(runtime!)
         #endif
@@ -89,14 +106,19 @@ final class LearnerData {
         let marker = ledger.pendingErasure()?.marker ?? LearningErasure.Marker.new()
         try await ledger.beginErasure(marker, remote: false)
         // 別の端末にも消してもらう印。ゾーンを作り直す前に置く(先にゾーンが消えた端末も、印で backups の ZIP まで消す)。
-        if !isEphemeral { LearningErasure.publish(marker) }
+        // Ad Hoc プロトタイプは本番の iCloud へ一切書かない。
+        if !isEphemeral && !isPrototype { LearningErasure.publish(marker) }
         try await eraseOnThisDevice()
+        if isPrototype {
+            try await ledger.finishErasure()
+            return .erased
+        }
         return await iCloud.eraseCloud() ? .erased : .cloudPending
     }
 
     /// 起動した時: 途中で止まった消去の続きと、別の端末の消去の印を確かめる。印が届いたら(iCloud の Key-Value ストア)もう一度。
     func resumeErasure() async {
-        if erasureObserver == nil, !isEphemeral {
+        if erasureObserver == nil, !isEphemeral && !isPrototype {
             erasureObserver = NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
                                                                     object: NSUbiquitousKeyValueStore.default, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -108,17 +130,19 @@ final class LearnerData {
         if let pending = ledger.pendingErasure() {
             do {
                 if !pending.localDone { try await eraseOnThisDevice() }
-                if pending.remote { try await ledger.finishErasure() } else { _ = await iCloud.eraseCloud() }
+                if pending.remote || isPrototype { try await ledger.finishErasure() } else { _ = await iCloud.eraseCloud() }
             } catch {
                 learnerDataLog.error("resuming the erasure failed: \(String(describing: error), privacy: .public)")
             }
         }
-        await applyRemoteErasure()
+        if !isPrototype {
+            await applyRemoteErasure()
+        }
     }
 
     /// 別の端末で学習記録が消された(iCloud の Key-Value ストアの印): この台帳が印より前に作られていれば、この端末の記録も消す。
     func applyRemoteErasure(marker: LearningErasure.Marker? = nil) async {
-        guard !isErasing, let marker = marker ?? (isEphemeral ? nil : LearningErasure.cloudMarker()) else { return }
+        guard !isErasing, let marker = marker ?? ((isEphemeral || isPrototype) ? nil : LearningErasure.cloudMarker()) else { return }
         do {
             switch ledger.remoteErasure(for: marker) {
             case .none:
@@ -148,6 +172,59 @@ final class LearnerData {
         await onLearningRecordsErased?()
     }
 
+    #if DEBUG || STRUIS_INTERNAL
+    // MARK: - Ad Hoc セルフ UI テストプリセット
+
+    /// プリセット切替後に `AppRootView` へ画面遷移(オンボーディング表示/非表示)を知らせるカウンタ。
+    private(set) var prototypeTransitionCount = 0
+    private(set) var prototypeRequestedOnboarding: Bool?
+    /// プリセット切替で台帳を書き換えた後に各ストアを再読み込みする(`striusApp` が設定)。
+    var onPrototypeStateChanged: (@MainActor (_ showOnboarding: Bool) async -> Void)?
+
+    /// Ad Hoc のセルフ UI テスト用に、iCloud を一切触らず端末の状態を指定プリセットへ切り替える。
+    func applyPrototypePreset(_ preset: PrototypePreset) async throws {
+        await turns.stopEverything()
+        try await PrototypeFixtureSeeder.eraseLedgerLocally(ledger)
+        LearningErasure.clearDeviceState()
+        ThreadContextStore.shared.removeAll()
+        TimelineScope.unitID = nil
+        UserDefaults.standard.removeObject(forKey: OnboardingModel.draftKey)
+
+        switch preset {
+        case .onboarding:
+            OnboardingProfile.clear()
+            OnboardingRecords.shared.resetForTesting()
+        case .empty:
+            OnboardingProfile.clear()
+            OnboardingProfile.markCompleted()
+            OnboardingRecords.shared.seedAdultConsentForTesting()
+        case .seeded:
+            OnboardingProfile.clear()
+            OnboardingProfile.markCompleted()
+            OnboardingRecords.shared.seedAdultConsentForTesting()
+            try await PrototypeFixtureSeeder.seedSampleData(into: ledger)
+        }
+
+        await onPrototypeStateChanged?(preset.showsOnboarding)
+        prototypeRequestedOnboarding = preset.showsOnboarding
+        prototypeTransitionCount += 1
+    }
+
+    /// ビルド時に `Info.plist` へ指定された初期プリセット・初期採点モードを、そのビルドの初回起動時だけ適用する。
+    func applyPendingInitialPrototypePresetIfNeeded() async {
+        if let mock = PrototypePresetConfig.pendingInitialMockGrading() {
+            PrototypePresetConfig.markInitialMockGradingApplied(mock: mock)
+        }
+        guard let preset = PrototypePresetConfig.pendingInitialPreset() else { return }
+        PrototypePresetConfig.markInitialPresetApplied(preset: preset)
+        do {
+            try await applyPrototypePreset(preset)
+        } catch {
+            learnerDataLog.error("applying initial prototype preset failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+    #endif
+
     /// Start the usage reporter and seed fixtures (DEBUG).
     func prepare(client: APIClient) async {
         if usageReporter == nil {
@@ -155,6 +232,9 @@ final class LearnerData {
             usageReporter = reporter
             await reporter.start()
         }
+        #if DEBUG || STRUIS_INTERNAL
+        await applyPendingInitialPrototypePresetIfNeeded()
+        #endif
         #if DEBUG
         if SimulatorFixtures.isEnabled || (isEphemeral && ProcessInfo.processInfo.environment["STRUIS_UNIT_DELETION_UI_TEST"] == "1") {
             await LedgerFixtures.seedWorkbookIfEmpty(ledger)

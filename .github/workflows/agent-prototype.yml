@@ -32,6 +32,16 @@ on:
       summary:
         description: 変更内容の要約(archive では理由)
         type: string
+      preset:
+        description: セルフ UI テスト初期状態 (none / onboarding / empty / seeded)
+        type: choice
+        options: [none, onboarding, empty, seeded]
+        default: none
+      mock_grading:
+        description: 初期の採点モード (off / correct / wrongRedPen)
+        type: choice
+        options: [off, correct, wrongRedPen]
+        default: off
       slot_count:
         description: register-slots で用意する枠の数
         type: string
@@ -155,6 +165,8 @@ jobs:
       REF: ${{ (inputs.ref || github.event.client_payload.ref) }}
       TITLE: ${{ (inputs.title || github.event.client_payload.title) }}
       SUMMARY: ${{ (inputs.summary || github.event.client_payload.summary) }}
+      PRESET: ${{ (inputs.preset || github.event.client_payload.preset) }}
+      MOCK_GRADING: ${{ (inputs.mock_grading || github.event.client_payload.mock_grading) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -194,7 +206,7 @@ jobs:
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-        run: python3 "$RUNNER_TEMP/agent-tools/prototype.py" build --issue "$ISSUE" --variant "$VARIANT" --ref "$REF"
+        run: python3 "$RUNNER_TEMP/agent-tools/prototype.py" build --issue "$ISSUE" --variant "$VARIANT" --ref "$REF" --preset "$PRESET" --mock-grading "$MOCK_GRADING"
       - name: Simulatorでスクリーンショット
         continue-on-error: true
         timeout-minutes: 30
