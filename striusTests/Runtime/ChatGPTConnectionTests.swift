@@ -59,6 +59,62 @@ final class ChatGPTConnectionTests: XCTestCase {
         XCTAssertFalse(first.session === second.session)
     }
 
+    // MARK: 温め
+
+    /// 温めの要求に返す応答(テストごとに決める)。nil は通信の失敗。
+    final class WarmStub: URLProtocol, @unchecked Sendable {
+        nonisolated(unsafe) static var status: Int? = 401
+        nonisolated(unsafe) static var requests: [URLRequest] = []
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            Self.requests.append(request)
+            guard let status = Self.status else {
+                client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+                return
+            }
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/2", headerFields: [:])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    private func stubbedConnection(_ clock: Clock) -> ChatGPTConnection {
+        ChatGPTConnection(now: { clock.now }, make: {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.protocolClasses = [WarmStub.self]
+            return URLSession(configuration: configuration)
+        })
+    }
+
+    /// 温めは認証を付けない HEAD を送る(ChatGPT のプランの枠を使わない)。401 でも接続が生きている印として数える。
+    func testPingSendsAnUnauthenticatedHeadAndKeepsTheConnection() async {
+        WarmStub.status = 401
+        WarmStub.requests = []
+        let clock = Clock()
+        let connection = stubbedConnection(clock)
+        clock.now += 25
+        let alive = await connection.ping()
+        XCTAssertTrue(alive)
+        let request = WarmStub.requests.first
+        XCTAssertEqual(request?.httpMethod, "HEAD")
+        XCTAssertEqual(request?.url?.absoluteString, "https://api.openai.com/v1/models")
+        XCTAssertNil(request?.value(forHTTPHeaderField: "Authorization"))
+        // 温めた直後に答案を送っても、張り直さない(送る時に握手の時間を足さない)。
+        clock.now += ChatGPTConnection.warmInterval
+        XCTAssertFalse(connection.session().fresh)
+        XCTAssertEqual(connection.generation, 1)
+    }
+
+    func testFailedPingReportsADeadConnection() async {
+        WarmStub.status = nil
+        defer { WarmStub.status = 401 }
+        let connection = stubbedConnection(Clock())
+        let alive = await connection.ping()
+        XCTAssertFalse(alive)
+    }
+
     func testResponseStartIsShorterThanTheAnswerTurnLimit() {
         // 読み取りのターン(timeline_answer)の期限 45 秒の中で、1 回張り直して送り直せる長さにする。
         XCTAssertLessThanOrEqual(ClaudeTurnRunner.Timeouts().responseStart, .seconds(15))

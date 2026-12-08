@@ -60,6 +60,47 @@ nonisolated final class ChatGPTConnection: @unchecked Sendable {
         }
     }
 
+    // MARK: 温めておく
+
+    /// 温めの間隔(秒)。`idleLimit` より短くして、経路に接続を忘れさせず、送る時に張り直しの費用も出さない。
+    static let warmInterval: TimeInterval = 20
+    /// 温めの要求がこれより遅ければ、その接続は死んでいるとみなして張り直す(秒)。
+    static let warmTimeout: TimeInterval = 5
+
+    /// 答案を書いている間(タイムラインが画面に出ている間)、`warmInterval` 秒ごとに api.openai.com へ軽い要求を送り、
+    /// 接続を生かしておく。送るのは認証を付けない `HEAD /v1/models`(401 が返る。ChatGPT のプランの枠も料金も使わない)。
+    /// 返らない・失敗した時は接続を捨てて、すぐ新しい接続で温め直す。呼んだ Task が止められるまで続く。
+    /// `isActive`: 送ってよいか(アプリが前にあって ChatGPT に送る設定の時だけ true)。
+    func keepWarm(isActive: @escaping @Sendable () async -> Bool) async {
+        while !Task.isCancelled {
+            if await isActive() {
+                let alive = await ping()
+                if !alive, !Task.isCancelled {
+                    discard()
+                    _ = await ping()
+                }
+            }
+            try? await Task.sleep(for: .seconds(Self.warmInterval))
+        }
+    }
+
+    /// 温めの要求を 1 回送る。応答の見出しが `warmTimeout` 秒以内に返れば true。
+    @discardableResult
+    func ping() async -> Bool {
+        let (session, _) = session()
+        var request = URLRequest(url: ChatGPTConfig.apiBaseURL.appendingPathComponent("models"))
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = Self.warmTimeout
+        do {
+            let (_, response) = try await session.data(for: request)
+            guard response is HTTPURLResponse else { return false }
+            touch()
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Claude の経路(`ClaudeUpstream`)と同じ設定。止まったストリームはランナーの見張りで切る。
     static func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
