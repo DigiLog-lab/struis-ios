@@ -24,8 +24,8 @@ private enum FluencyLabQuestionBank {
         }
         let parity = ["偶関数", "奇関数", "どちらでもない"]
         for n in 1...8 {
-            add(.parity, "x sin(\(n)x)", parity[0], parity, "奇関数 × 奇関数 = 偶関数")
-            add(.parity, "x cos(\(n)x)", parity[1], parity, "奇関数 × 偶関数 = 奇関数")
+            add(.parity, "x sin(\(n == 1 ? "" : String(n))x)", parity[0], parity, "奇関数 × 奇関数 = 偶関数")
+            add(.parity, "x cos(\(n == 1 ? "" : String(n))x)", parity[1], parity, "奇関数 × 偶関数 = 奇関数")
             add(.trig, "cos(\(n)π)", n.isMultiple(of: 2) ? "1" : "−1", [], "cos(nπ) = (−1)ⁿ")
             add(.trig, "sin(\(n)π)", "0", [], "整数 n に対して sin(nπ) = 0")
             add(.calculus, "∫[−\(n), \(n)] x³ dx", "0", [], "奇関数を対称区間で積分すると 0")
@@ -33,7 +33,7 @@ private enum FluencyLabQuestionBank {
         }
         for n in 2...7 {
             add(.factorial, "\(n)!", String((1...n).reduce(1, *)), [], "1 から \(n) までの整数の積")
-            add(.calculus, "d/dx sin(\(n)x)", "\(n)cos(\(n)x)", ["\(n)cos(\(n)x)", "cos(\(n)x)", "−\(n)sin(\(n)x)"], "合成関数の微分")
+            add(.calculus, "d/dx sin(\(n == 1 ? "" : String(n))x)", "\(n)cos(\(n)x)", ["\(n)cos(\(n)x)", "cos(\(n)x)", "−\(n)sin(\(n)x)"], "合成関数の微分")
         }
         return result
     }()
@@ -52,7 +52,13 @@ private let fluencyAccent = Theme.accentColor
 private let fluencyDeep = Color(red: 0.25, green: 0.17, blue: 0.11)
 
 struct FluencyLabView: View {
-    @State private var questions = Array(FluencyLabQuestionBank.all.prefix(1)) + Array(FluencyLabQuestionBank.all.dropFirst().shuffled().prefix(11))
+    @State private var questions = Self.initialQuestions()
+    private static func initialQuestions() -> [FluencyLabQuestion] {
+        let bank = FluencyLabQuestionBank.all
+        let first = ProcessInfo.processInfo.arguments.contains("-fluency-number")
+            ? (bank.first { $0.topic == .factorial } ?? bank[0]) : bank[0]
+        return [first] + Array(bank.filter { $0.id != first.id }.shuffled().prefix(11))
+    }
     @State private var attempts: [FluencyLabAttempt] = []
     @State private var index = 0
     @State private var streak = 0
@@ -94,7 +100,7 @@ struct FluencyLabView: View {
                     }
                     if let f = feedback {
                         VStack(spacing: 6) {
-                            Label(f.correct ? "正解・\(f.duration, specifier: "%.1f") 秒" : "正解：\(q.answer)", systemImage: f.correct ? "checkmark.circle.fill" : "info.circle")
+                            Label(f.correct ? String(format: "正解・%.1f 秒", f.duration) : "正解：\(q.answer)", systemImage: f.correct ? "checkmark.circle.fill" : "info.circle")
                                 .font(.headline).foregroundStyle(f.correct ? fluencyAccent : Color.orange)
                             if !f.correct { Text(q.explanation).font(.subheadline).foregroundStyle(.secondary) }
                         }
@@ -111,7 +117,16 @@ struct FluencyLabView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Theme.ground)
-        .onAppear { prepare() }
+        .onAppear {
+            prepare()
+            if ProcessInfo.processInfo.arguments.contains("-fluency-result"), attempts.isEmpty {
+                attempts = questions.enumerated().map { position, item in
+                    FluencyLabAttempt(question: item, correct: position != 3 && position != 8, duration: Double(position % 4 + 1) * 0.7)
+                }
+                best = 4
+                index = questions.count
+            }
+        }
         .onDisappear { advanceTask?.cancel() }
     }
 
