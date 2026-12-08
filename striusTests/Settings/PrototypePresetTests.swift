@@ -74,7 +74,7 @@ final class PrototypePresetTests: XCTestCase {
                 units: try WorkbookUnitRecord.fetchCount(db),
                 cards: try TimelineCardRecord.fetchCount(db),
                 skills: try TimelineSkillRecord.fetchCount(db),
-                threads: try ChatThreadRecord.fetchCount(db)
+                threads: try ThreadRecord.fetchCount(db)
             )
         }
         XCTAssertEqual(counts.units, 3)
@@ -100,7 +100,7 @@ final class PrototypePresetTests: XCTestCase {
             (
                 units: try WorkbookUnitRecord.fetchCount(db),
                 cards: try TimelineCardRecord.fetchCount(db),
-                threads: try ChatThreadRecord.fetchCount(db)
+                threads: try ThreadRecord.fetchCount(db)
             )
         }
         XCTAssertEqual(afterEmpty.units, 0)
