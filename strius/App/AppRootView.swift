@@ -23,6 +23,9 @@ struct AppRootView: View {
     /// 規約の版が上がった(または版の記録が無い)。オンボーディングを終えた利用者に、規約と送る内容の同意を取り直す(#78)。
     @State private var needsReconsent = Self.needsReconsent
     @State private var isSettingsPresented = false
+    #if DEBUG || STRUIS_INTERNAL
+    @State private var isPrototypePresetsPresented = false
+    #endif
     /// 単元ホームをタイムラインの上に重ねている。
     @State private var isUnitsPresented = Self.startsOnUnits
     /// 画面全体の大きさ(iPad の横向き・縦向きを、右の質問の欄を含めた幅で決める)。
@@ -151,6 +154,36 @@ struct AppRootView: View {
                 authenticatedContent
             }
         }
+        #if DEBUG || STRUIS_INTERNAL
+        .overlay(alignment: .topTrailing) {
+            if auth.canUseApp, (isShowingOnboarding || needsReconsent), learnerData.isPrototype {
+                Button { isPrototypePresetsPresented = true } label: {
+                    Text("試作")
+                        .font(Typography.caption)
+                        .foregroundStyle(Theme.primaryText)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .glassSurface(.regular, in: Capsule(), interactive: true)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+                .padding(.trailing, 16)
+                .accessibilityIdentifier("prototype-onboarding-presets")
+            }
+        }
+        .sheet(isPresented: $isPrototypePresetsPresented) {
+            PrototypeTestSheet()
+                .presentationDetents([.medium, .large])
+        }
+        .onChange(of: learnerData.prototypeTransitionCount) { _, _ in
+            guard let showOnboarding = learnerData.prototypeRequestedOnboarding else { return }
+            isPrototypePresetsPresented = false
+            isSettingsPresented = false
+            isUnitsPresented = false
+            needsReconsent = false
+            isShowingOnboarding = showOnboarding
+        }
+        #endif
         #if DEBUG
         .overlay(alignment: .topLeading) { MainThreadWatchdogProbe() }
         #endif

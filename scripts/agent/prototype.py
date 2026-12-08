@@ -360,8 +360,28 @@ def strip_hardened_process(root):
             path.write_bytes(plistlib.dumps(kept))
 
 
-def patch_workspace(meta, build_number, root):
+PRESET_CHOICES = ('', 'none', 'onboarding', 'empty', 'seeded')
+MOCK_GRADING_CHOICES = ('', 'off', 'correct', 'wrongRedPen')
+
+
+def normalize_preset(value: str | None) -> str:
+    raw = (value or '').strip()
+    if raw not in PRESET_CHOICES:
+        raise SystemExit(f'preset must be one of {", ".join(c for c in PRESET_CHOICES if c)} (got {raw!r})')
+    return '' if raw in ('', 'none') else raw
+
+
+def normalize_mock_grading(value: str | None) -> str:
+    raw = (value or '').strip()
+    if raw not in MOCK_GRADING_CHOICES:
+        raise SystemExit(f'mock_grading must be one of {", ".join(c for c in MOCK_GRADING_CHOICES if c)} (got {raw!r})')
+    return '' if raw in ('', 'off') else raw
+
+
+def patch_workspace(meta, build_number, root, preset='', mock_grading=''):
     """Prototype identity lives only in this disposable checkout."""
+    preset = normalize_preset(preset)
+    mock_grading = normalize_mock_grading(mock_grading)
     worker = root / WORKER_SOURCE
     source = worker.read_text()
     if source.count(WORKER_LITERAL) != 1:
@@ -371,6 +391,14 @@ def patch_workspace(meta, build_number, root):
     info = plistlib.loads(info_path.read_bytes())
     label = f"{meta['issue']}{meta['variant'].upper()}"
     info['CFBundleDisplayName'] = f'{label} Struis'
+    if preset:
+        info['StruisPrototypePreset'] = preset
+    else:
+        info.pop('StruisPrototypePreset', None)
+    if mock_grading:
+        info['StruisPrototypeMockGrading'] = mock_grading
+    else:
+        info.pop('StruisPrototypeMockGrading', None)
     info_path.write_bytes(plistlib.dumps(info))
     run(['swift', TOOLS / 'badge_icon.swift', root / ICON, f"#{meta['issue']} {meta['variant'].upper()}"])
     local = root / 'Config/Local.xcconfig'
@@ -390,6 +418,8 @@ def terminate(signum, _frame):
 
 def cmd_build(args):
     issue, variant = args.issue, args.variant
+    preset = normalize_preset(getattr(args, 'preset', ''))
+    mock_grading = normalize_mock_grading(getattr(args, 'mock_grading', ''))
     store = Store()
     root = workspace()
     out = home()
@@ -402,6 +432,7 @@ def cmd_build(args):
         'issue': issue, 'variant': variant, 'prototypeId': variant.upper(), 'slot': meta['slot'],
         'bundleId': meta['bundleId'], 'appGroup': meta['appGroup'], 'branch': args.ref, 'commit': commit,
         'buildNumber': build_number, 'title': meta.get('title'), 'summary': meta.get('summary'),
+        'preset': preset or 'none', 'mockGrading': mock_grading or 'off',
         'run': run_url(), 'startedAt': iso(), 'result': 'failure', 'stage': 'provisioning',
     }
     (out / 'record.json').write_text(json.dumps(record, ensure_ascii=False, indent=2))
@@ -441,7 +472,7 @@ def cmd_build(args):
                 installed.append(destination)
 
         record['stage'] = 'patch'
-        display_name = patch_workspace(meta, build_number, root)
+        display_name = patch_workspace(meta, build_number, root, preset=preset, mock_grading=mock_grading)
         record['displayName'] = display_name
 
         record['stage'] = 'archive'
@@ -581,6 +612,7 @@ def cmd_report(args):
                 f"| App Group | `{record['appGroup']}` |",
                 f"| Version (Build) | {record['version']} ({record['buildNumber']}) |",
                 f"| Commit | {commit_link} (`{record.get('branch')}`) |",
+                f"| 初期状態 / 採点 | `{record.get('preset', 'none')}` / `{record.get('mockGrading', 'off')}` (iCloud 無効・アプリ内で切替可) |",
                 f"| 署名 | Ad Hoc / 登録端末 {record.get('devices')} 台 |",
                 f"| IPA | {round(record.get('ipaBytes', 0) / 1048576, 1)} MB / sha256 `{record.get('ipaSha256', '')[:12]}` |",
                 f"| リンク有効期限 | {links['expiresAt']} |",
@@ -641,6 +673,8 @@ def main():
         command.add_argument('--ref', required=True)
         command.add_argument('--title', default='')
         command.add_argument('--summary', default='')
+        command.add_argument('--preset', default='')
+        command.add_argument('--mock-grading', default='')
         command.set_defaults(func=func)
     args = parser.parse_args()
     if hasattr(args, 'variant') and not re.fullmatch(r'[a-z][a-z0-9]{0,7}', args.variant):
