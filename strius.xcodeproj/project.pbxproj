@@ -215,6 +215,7 @@
 		E8740A5DE35F396B50411D7F /* DrillTemplateStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8F5B87F20BE30FD61E393BC /* DrillTemplateStore.swift */; };
 		E87542C6658A8F71FB08E31B /* DelegationWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = E82295A416B575E96234977A /* DelegationWatcher.swift */; };
 		E8755431858BA56FA534BD2F /* OfflineDrillLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E804138CDC5186501C4BC2E6 /* OfflineDrillLabView.swift */; };
+		F2A621365C1146D6A2F00001 /* FluencyLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A621365C1146D6A2F00002 /* FluencyLabView.swift */; };
 		E87824F253585D19960E8317 /* DrillUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = E89C7A97F3A2B89E41B44159 /* DrillUnit.swift */; };
 		E87ABECC414E69C935E94562 /* UnitPrefetch.swift in Sources */ = {isa = PBXBuildFile; fileRef = E827BBC3DC33CD7D7EB730FB /* UnitPrefetch.swift */; };
 		E87AE1716C4A031CF5DF3BAD /* DrillFunctions.swift in Sources */ = {isa = PBXBuildFile; fileRef = E83A2B74B1B680E5CD103107 /* DrillFunctions.swift */; };
@@ -513,6 +514,7 @@
 		E720000000000000000000016 /* SimulatorFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorFixtures.swift; sourceTree = "<group>"; };
 		E720000000000000000000017 /* WorkbookSubunitHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbookSubunitHeader.swift; sourceTree = "<group>"; };
 		E804138CDC5186501C4BC2E6 /* OfflineDrillLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineDrillLabView.swift; sourceTree = "<group>"; };
+		F2A621365C1146D6A2F00002 /* FluencyLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FluencyLabView.swift; sourceTree = "<group>"; };
 		E8081A91E57E1C458F7533C3 /* MathTextLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MathTextLayout.swift; sourceTree = "<group>"; };
 		E809FECB70422360A2C0E640 /* ClaudeMessageReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeMessageReader.swift; sourceTree = "<group>"; };
 		E80AE3819EE636AC63BFA77A /* WorkspaceOperationBroker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceOperationBroker.swift; sourceTree = "<group>"; };
@@ -1285,6 +1287,7 @@
 				E86647D6F950C6033BAEDD99 /* DrillRenderProbe.swift */,
 				E821C1816C56388DA71229E3 /* OfflineDrillLabSamples.swift */,
 				E804138CDC5186501C4BC2E6 /* OfflineDrillLabView.swift */,
+				F2A621365C1146D6A2F00002 /* FluencyLabView.swift */,
 			);
 			path = OfflineDrill;
 			sourceTree = "<group>";
@@ -1908,6 +1911,7 @@
 				E8B6AFFFB48B32BD0FB88B98 /* DrillRenderProbe.swift in Sources */,
 				E835DD30AFD2D6960EE3D545 /* OfflineDrillLabSamples.swift in Sources */,
 				E8755431858BA56FA534BD2F /* OfflineDrillLabView.swift in Sources */,
+				F2A621365C1146D6A2F00001 /* FluencyLabView.swift in Sources */,
 				E8740A5DE35F396B50411D7F /* DrillTemplateStore.swift in Sources */,
 				E82E9F6A43660E5D712F7B10 /* TimelinePlanMode.swift in Sources */,
 				E8C18780367A5F364A5B809F /* TimelineProgress.swift in Sources */,
