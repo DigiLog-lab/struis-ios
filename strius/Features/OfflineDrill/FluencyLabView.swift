@@ -95,7 +95,7 @@ struct FluencyLabView: View {
                         ForEach(options, id: \.self) { option in
                             Button { submit(option) } label: {
                                 Text(option).font(.system(size: 19, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 52)
-                            }.buttonStyle(FluencyLabTileStyle()).disabled(feedback != nil)
+                            }.buttonStyle(FluencyLabTileStyle()).disabled(feedback != nil).accessibilityIdentifier("fluency-option-" + option)
                         }
                     }
                     if let f = feedback {
@@ -132,7 +132,7 @@ struct FluencyLabView: View {
 
     private var progress: some View {
         VStack(spacing: 8) {
-            HStack { Text(review ? "REVIEW · 苦手の復習" : "QUICK TRAINING"); Spacer(); Text("\(index + 1) / \(questions.count)") }
+            HStack { Text(review ? "REVIEW · 苦手の復習" : "QUICK TRAINING"); Spacer(); Text("\(index + 1) / \(questions.count)").accessibilityIdentifier("fluency-progress") }
                 .font(.caption.weight(.medium)).foregroundStyle(.secondary)
             ProgressView(value: Double(attempts.count), total: Double(max(1, questions.count))).tint(fluencyAccent)
         }
@@ -179,12 +179,12 @@ struct FluencyLabView: View {
                         else if input.count < 9 { input += key }
                     } label: {
                         Text(key).font(.title3.monospacedDigit()).frame(maxWidth: .infinity, minHeight: 36)
-                    }.buttonStyle(FluencyLabTileStyle())
+                    }.buttonStyle(FluencyLabTileStyle()).accessibilityIdentifier("fluency-key-" + key)
                 }
             }.disabled(feedback != nil)
             Button { submit(input) } label: {
                 Text("解答する").frame(maxWidth: .infinity).padding(8)
-            }.buttonStyle(.borderedProminent).tint(fluencyAccent).disabled(input.isEmpty || feedback != nil)
+            }.buttonStyle(.borderedProminent).tint(fluencyAccent).disabled(input.isEmpty || feedback != nil).accessibilityIdentifier("fluency-submit")
         }
     }
 
