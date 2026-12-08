@@ -1114,11 +1114,13 @@ nonisolated private final class ClaudeStreamWatch: @unchecked Sendable {
     private let lock: NSLock = NSLock()
     private var last: TimeInterval = ActiveClock.shared.now
     private var started: Bool = false
-    private let sentAt: TimeInterval = ActiveClock.shared.now
+    private var sentAt: TimeInterval = ActiveClock.shared.now
     private var respondedAt: TimeInterval?
 
     func touch() { lock.withLock { last = ActiveClock.shared.now } }
     func startAnswer() { lock.withLock { started = true } }
+    /// 要求を送り出した(見出しを待つ時間はここから数える。トークンの更新などの準備の時間は入れない)。
+    func markSent() { lock.withLock { sentAt = ActiveClock.shared.now; respondedAt = nil } }
     /// 応答の見出し(HTTP の状態とヘッダー)が届いた。
     func respond() { lock.withLock { respondedAt = ActiveClock.shared.now } }
     var lastEventAt: TimeInterval { lock.withLock { last } }
@@ -1267,6 +1269,7 @@ extension ClaudeTurn {
                 request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                 request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
                 request.httpBody = data
+                watch.markSent()
                 exchange = try await send(request, bearer: token, translator: translator, reader: reader, responses: events,
                                           session: connection.session, responseStart: dependencies.timeouts.responseStart, watch: watch)
                 ChatGPTConnection.shared.touch()
