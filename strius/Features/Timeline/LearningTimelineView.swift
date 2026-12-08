@@ -71,10 +71,20 @@ struct LearningTimelineView: View {
     @State private var errorBannerFrame: CGRect?
     /// 単元の一覧の中身の高さ(一覧の形の高さに使う)。
     @State private var scopeContentHeight: CGFloat?
+    /// 提出時の銅色シマー(書く面の範囲を 1 回だけ通す)。
+    @State private var inkScanID = 0
+    @State private var inkScanBounds: CGRect?
+    /// 赤ペンへの自動フォーカスを 1 答案につき 1 回だけに抑える。
+    @State private var redPenFocusedAttemptID: String?
 
     var body: some View {
         ZStack(alignment: .top) {
             LinearGradient(colors: [Theme.card, Theme.ground], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            if layout.isPad && showsInk {
+                // 紙に連動する極薄ドット方眼。問題パネル(Liquid Glass)の後ろに置き、紙を動かすとガラス越しに屈折する。
+                TimelinePaperDotGrid(viewport: ink.viewport)
+                    .ignoresSafeArea()
+            }
             VStack(spacing: 0) {
                 topBar
                     .padding(.horizontal, layout.isPad ? 24 : 20)
@@ -274,16 +284,30 @@ struct LearningTimelineView: View {
             if !open, store.isScopeSheetPresented { store.isScopeSheetPresented = false }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: pullOut.commitFeedback)
+        .onChange(of: layout.isPad, initial: true) { _, isPad in
+            pullOut.onAskProgress = isPad ? { [ink] progress in
+                ink.setAskDrawerProgress(progress, drawerWidth: TimelineLayout.questionPanelWidth)
+            } : nil
+            if !isPad { ink.setAskDrawerProgress(0, drawerWidth: 0) }
+        }
         .onChange(of: store.phase, initial: true) { old, phase in
             switch phase {
             case .grading:
                 liquid.startGrading()
+                if layout.isPad, hasInk {
+                    inkScanBounds = ink.currentDrawingBounds
+                    inkScanID += 1
+                }
             case .result:
                 expandPanel()
                 if case .grading = old { liquid.emerge(correct: store.lastAttempt?.verdict == "correct") } else if liquid.stage != .emerging { liquid.reset() }
+                if liquid.hasLanded { focusRedPenIfNeeded() }
             default:
                 if liquid.stage != .idle { liquid.reset() }
             }
+        }
+        .onChange(of: liquid.hasLanded) { _, landed in
+            if landed { focusRedPenIfNeeded() }
         }
         .onChange(of: store.currentID) { old, new in
             // 見直しに入る時は、書きかけの答えを預かる(見直しが終わってそのカードに戻ったら書き戻す)。
@@ -291,6 +315,8 @@ struct LearningTimelineView: View {
                let drawing = ink.canvas?.drawing, !drawing.strokes.isEmpty {
                 reviewInkStash = TimelineInkStash(cardID: old, drawing: drawing)
             }
+            redPenFocusedAttemptID = nil
+            inkScanBounds = nil
             clearInk()
             if !store.isInReview, let stash = reviewInkStash {
                 reviewInkStash = nil
@@ -950,9 +976,19 @@ struct LearningTimelineView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // 結果の画面では、書き足しはできないがスクロールと拡大縮小はできる(採点中は触らせない)。
                 .allowsHitTesting(!isGrading)
-            // 結果の画面: 書く面の上に赤ペンの層(生徒の線とは別の層)。
+            // 提出直後: 書いた線の範囲を銅色の光が 1 回だけ穏やかに通る。
+            if layout.isPad {
+                TimelineInkScanOverlay(scanID: inkScanID, paperBounds: inkScanBounds, viewport: ink.viewport)
+            }
+            // 結果の画面: 書く面の上に赤ペンの層(生徒の線とは別の層)。iPad はしずく着地後に一筆書きで囲む。
             if isResult, let attempt = store.lastAttempt {
-                TimelineRedPenLayer(marks: store.redPen(attempt.id), viewport: ink.viewport)
+                TimelineRedPenLayer(
+                    marks: store.redPen(attempt.id),
+                    viewport: ink.viewport,
+                    attemptID: attempt.id,
+                    animateOnReveal: layout.isPad,
+                    isRevealed: liquid.hasLanded
+                )
             }
             if !layout.isPad, hasInk || isInkZoomed {
                 HStack(spacing: 14) {
@@ -974,6 +1010,17 @@ struct LearningTimelineView: View {
             }
         }
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(TimelineInkSpace.name)).origin } action: { inkOrigin = $0 }
+    }
+
+    /// 赤ペンが画面外や左の問題パネルの後ろに隠れていれば、結果のしずくが着地したタイミングで一度だけ見やすい位置へ寄せる。
+    private func focusRedPenIfNeeded() {
+        guard layout.isPad, isResult, liquid.hasLanded,
+              let attempt = store.lastAttempt, redPenFocusedAttemptID != attempt.id else { return }
+        let marks: [TimelineRedPen.Placed] = store.redPen(attempt.id)
+        guard !marks.isEmpty else { return }
+        redPenFocusedAttemptID = attempt.id
+        let obscuredLeading: CGFloat = panelFrame.map { $0.maxX - inkOrigin.x } ?? (TimelineLayout.panelLeading + TimelineLayout.panelWidth)
+        ink.focusOnRedPen(marks: marks, obscuredLeading: obscuredLeading, animated: !reduceMotion)
     }
 
     private var guide: some View {

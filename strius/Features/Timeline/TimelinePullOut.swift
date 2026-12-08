@@ -86,6 +86,9 @@ final class TimelinePullOut {
     /// 指で引いている途中のもの(`pull` から、離す・取り消すまで)。
     @ObservationIgnored private var fingerDown: TimelinePullKind?
     @ObservationIgnored private var sequence: Task<Void, Never>?
+    /// iPad で「質問」を引き出す進み(0〜1)をリアルタイムに伝える(紙の自動ズームと連動させるため)。
+    @ObservationIgnored var onAskProgress: ((Double) -> Void)?
+    @ObservationIgnored private var lastNotifiedAskProgress: Double = 0
 
     // MARK: 指
 
@@ -211,6 +214,7 @@ final class TimelinePullOut {
             // 開ききった形で止める(待つのは 96% までなので、残りをここで埋める。動きを減らす設定では待たずにここへ来る)。
             // 止まっている間は描き直さないので、止める前に最後の形にしておく。
             lead.hold(1); trail.hold(1)
+            if kind == .ask { notifyAskProgress(1) }
             isOpen = true
             return
         }
@@ -245,6 +249,7 @@ final class TimelinePullOut {
 
     /// 普段の見た目に戻す。
     func finish() {
+        let wasAsk = active == .ask
         sequence?.cancel()
         fingerDown = nil
         committing = false
@@ -254,6 +259,14 @@ final class TimelinePullOut {
         fingerProgress = 0
         lead.hold(0); trail.hold(0); visibility.hold(1)
         lastDate = nil
+        if wasAsk { notifyAskProgress(0) }
+    }
+
+    private func notifyAskProgress(_ raw: Double) {
+        let clamped: Double = min(1, max(0, raw))
+        guard abs(clamped - lastNotifiedAskProgress) > 0.0005 || ((clamped == 0 || clamped == 1) && clamped != lastNotifiedAskProgress) else { return }
+        lastNotifiedAskProgress = clamped
+        onAskProgress?(clamped)
     }
 
     private func settleThenIdle() {
@@ -310,6 +323,7 @@ final class TimelinePullOut {
             }
         }
         lastDate = date
+        if active == .ask { notifyAskProgress(trail.value) }
     }
 
     /// 描く層がしばらく進めていなければ、ここで進める(待つ側から呼ぶ)。

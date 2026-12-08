@@ -600,14 +600,19 @@ struct TimelineInkCanvas: UIViewRepresentable {
             (canvasView as? TimelinePassThroughCanvas)?.growPaperIfNeeded()
         }
         func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
-            (canvasView as? TimelinePassThroughCanvas)?.isUsingTool = true
+            let passCanvas = canvasView as? TimelinePassThroughCanvas
+            passCanvas?.cancelFocusAnimation()
+            passCanvas?.isUsingTool = true
             if !isDrawing.wrappedValue { isDrawing.wrappedValue = true }
             // 質問の欄で文字を打った後などに道具パレットが隠れていたら、書き始めた時に戻す。
-            (canvasView as? TimelinePassThroughCanvas)?.restoreToolPickerFocus()
+            passCanvas?.restoreToolPickerFocus()
         }
         func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
             (canvasView as? TimelinePassThroughCanvas)?.isUsingTool = false
             if isDrawing.wrappedValue { isDrawing.wrappedValue = false }
+        }
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            (scrollView as? TimelinePassThroughCanvas)?.cancelFocusAnimation()
         }
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             (scrollView as? TimelinePassThroughCanvas)?.updateAccessibilityCenter()
@@ -621,7 +626,9 @@ struct TimelineInkCanvas: UIViewRepresentable {
         }
         func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
             // 自分でつまんだら、欄を閉じた時にも倍率を戻さない。
-            (scrollView as? TimelinePassThroughCanvas)?.forgetAutoFit()
+            let passCanvas = scrollView as? TimelinePassThroughCanvas
+            passCanvas?.cancelFocusAnimation()
+            passCanvas?.forgetAutoFit()
         }
         func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
             (scrollView as? TimelinePassThroughCanvas)?.fitPaper()
@@ -666,6 +673,18 @@ final class TimelinePassThroughCanvas: PKCanvasView {
     private var viewport: CGSize = .zero
     /// 狭くなって自動で縮めている(広がったら等倍に戻す)。
     private var isAutoFitted: Bool = false
+    /// iPad で右の「質問」を引き出している進み(0〜1)と、引き出し先の幅。
+    private var askProgress: CGFloat = 0
+    private var askDrawerWidth: CGFloat = 0
+    /// 質問を引き出す前の紙の本来の幅(開ききった瞬間に二重に縮まないように覚える)。
+    private var unshrunkWidth: CGFloat = 0
+
+    /// 赤ペンへの自動フォーカスを 120fps で回すドライバ(PKCanvasView・ドット方眼・赤ペンを 0px ずれで連動させる)。
+    private var focusDisplayLink: CADisplayLink?
+    private var focusLastTimestamp: CFTimeInterval = 0
+    private var focusZoomSpring: LiquidSpring = LiquidSpring(1)
+    private var focusXSpring: LiquidSpring = LiquidSpring(0)
+    private var focusYSpring: LiquidSpring = LiquidSpring(0)
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -674,6 +693,11 @@ final class TimelinePassThroughCanvas: PKCanvasView {
         guard bounds.width > 0, bounds.height > 0, bounds.size != viewport, !isZooming, !isZoomBouncing else { return }
         let previous: CGSize = viewport
         viewport = bounds.size
+        if askProgress <= 0.001 {
+            unshrunkWidth = bounds.width
+        } else {
+            unshrunkWidth = max(unshrunkWidth, bounds.width)
+        }
         if margin == 0 {
             // 下限(0.25倍)まで縮めても紙が画面より小さくならないよう、上と左に長い辺の2倍、右と下にも同じだけ取る(計4倍)。
             margin = max(bounds.width, bounds.height) * 2
@@ -688,6 +712,11 @@ final class TimelinePassThroughCanvas: PKCanvasView {
         guard previous.width > 0 else { return }
         // 倍率を変えると delegate から SwiftUI の状態(isZoomed)が変わるので、レイアウトが終わってから変える。
         DispatchQueue.main.async { [weak self] in self?.keepInkVisible() }
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil { cancelFocusAnimation() }
     }
 
     override func didMoveToWindow() {
@@ -724,20 +753,110 @@ final class TimelinePassThroughCanvas: PKCanvasView {
         updateAccessibilityCenter()
     }
 
+    /// iPad で右から「質問」を引き出す進み(0〜1)に合わせて、紙の倍率をリアルタイムに連動させる。
+    func setAskDrawerProgress(_ progress: CGFloat, drawerWidth: CGFloat) {
+        let clamped: CGFloat = min(1, max(0, progress))
+        if askProgress <= 0.001, clamped > 0.001, bounds.width > 0 {
+            unshrunkWidth = max(unshrunkWidth, bounds.width)
+        }
+        askProgress = clamped
+        askDrawerWidth = drawerWidth
+        if clamped <= 0.001, bounds.width > 0 {
+            unshrunkWidth = bounds.width
+        }
+        keepInkVisible(threshold: 0.0005)
+    }
+
     /// 書いた線が見える範囲からはみ出したら縮め、自動で縮めた後に広がったら等倍に戻す。自分でつまんだ倍率は変えない。
-    private func keepInkVisible() {
+    private func keepInkVisible(threshold: CGFloat = 0.01) {
         guard !isZooming, !isZoomBouncing, bounds.width > 0, bounds.height > 0 else { return }
         let ink: CGRect = drawing.strokes.isEmpty ? CGRect.null : drawing.bounds
-        let edge: CGFloat = 32
-        let needed: CGFloat = ink.isNull ? 1 : min(1,
-                                                  bounds.width / max(1, ink.maxX - home.x + edge),
-                                                  bounds.height / max(1, ink.maxY - home.y + edge))
+        let baseWidth: CGFloat = unshrunkWidth > 0 ? unshrunkWidth : bounds.width
+        let effectiveWidth: CGFloat = TimelineInkAskZoom.effectiveWidth(
+            baseWidth: baseWidth,
+            boundsWidth: bounds.width,
+            drawerWidth: askDrawerWidth,
+            progress: askProgress
+        )
+        let target: CGFloat = TimelineInkAskZoom.zoom(
+            for: ink,
+            home: home,
+            effectiveWidth: effectiveWidth,
+            boundsHeight: bounds.height,
+            minimumZoom: minimumZoomScale
+        )
         if isAutoFitted || abs(zoomScale - 1) <= 0.01 {
-            let target: CGFloat = max(minimumZoomScale, needed)
-            guard abs(target - zoomScale) > 0.01 else { return }
-            isAutoFitted = target < 1
+            guard abs(target - zoomScale) > threshold else { return }
+            cancelFocusAnimation()
+            isAutoFitted = target < 0.999
             show(zoom: target)
         }
+    }
+
+    /// 赤ペン箇所が見やすい位置へバネで滑らかに寄せる。`CADisplayLink` で進めるため、ドット方眼・赤ペンも 1 フレームもずれずに追従する。
+    func focus(to target: TimelineRedPenFocus.ViewportTarget, animated: Bool) {
+        cancelFocusAnimation()
+        guard bounds.width > 0, bounds.height > 0, margin > 0 else { return }
+        let clampedZoom: CGFloat = min(maximumZoomScale, max(minimumZoomScale, target.zoom))
+        let maxOffsetX: CGFloat = max(0, paper.width * clampedZoom - bounds.width)
+        let maxOffsetY: CGFloat = max(0, paper.height * clampedZoom - bounds.height)
+        let clampedOffset: CGPoint = CGPoint(
+            x: min(maxOffsetX, max(0, target.offset.x)),
+            y: min(maxOffsetY, max(0, target.offset.y))
+        )
+        if !animated {
+            setZoomScale(clampedZoom, animated: false)
+            fitPaper()
+            contentOffset = clampedOffset
+            updateAccessibilityCenter()
+            return
+        }
+        focusZoomSpring = LiquidSpring(Double(zoomScale))
+        focusZoomSpring.aim(Double(clampedZoom), stiffness: 170, dampingRatio: 0.86)
+        focusXSpring = LiquidSpring(Double(contentOffset.x))
+        focusXSpring.aim(Double(clampedOffset.x), stiffness: 170, dampingRatio: 0.86)
+        focusYSpring = LiquidSpring(Double(contentOffset.y))
+        focusYSpring.aim(Double(clampedOffset.y), stiffness: 170, dampingRatio: 0.86)
+        focusLastTimestamp = 0
+        let link = CADisplayLink(target: self, selector: #selector(stepFocusAnimation(_:)))
+        link.add(to: .main, forMode: .common)
+        focusDisplayLink = link
+    }
+
+    func cancelFocusAnimation() {
+        focusDisplayLink?.invalidate()
+        focusDisplayLink = nil
+        focusLastTimestamp = 0
+    }
+
+    @objc private func stepFocusAnimation(_ link: CADisplayLink) {
+        if focusLastTimestamp == 0 {
+            focusLastTimestamp = link.timestamp
+            return
+        }
+        let dt: Double = min(1.0 / 30, max(0, link.timestamp - focusLastTimestamp))
+        focusLastTimestamp = link.timestamp
+        for _ in 0..<2 {
+            focusZoomSpring.step(dt / 2)
+            focusXSpring.step(dt / 2)
+            focusYSpring.step(dt / 2)
+        }
+        let settled: Bool = abs(focusZoomSpring.value - focusZoomSpring.target) < 0.001
+            && abs(focusZoomSpring.velocity) < 0.01
+            && abs(focusXSpring.value - focusXSpring.target) < 0.4
+            && abs(focusXSpring.velocity) < 1
+            && abs(focusYSpring.value - focusYSpring.target) < 0.4
+            && abs(focusYSpring.velocity) < 1
+        let nextZoom: CGFloat = settled ? CGFloat(focusZoomSpring.target) : CGFloat(focusZoomSpring.value)
+        let nextX: CGFloat = settled ? CGFloat(focusXSpring.target) : CGFloat(focusXSpring.value)
+        let nextY: CGFloat = settled ? CGFloat(focusYSpring.target) : CGFloat(focusYSpring.value)
+        setZoomScale(min(maximumZoomScale, max(minimumZoomScale, nextZoom)), animated: false)
+        fitPaper()
+        let maxOffsetX: CGFloat = max(0, contentSize.width - bounds.width)
+        let maxOffsetY: CGFloat = max(0, contentSize.height - bounds.height)
+        contentOffset = CGPoint(x: min(maxOffsetX, max(0, nextX)), y: min(maxOffsetY, max(0, nextY)))
+        updateAccessibilityCenter()
+        if settled { cancelFocusAnimation() }
     }
 
     func forgetAutoFit() { isAutoFitted = false }
@@ -948,8 +1067,42 @@ final class TimelineInkController {
 
     func resetZoom() {
         guard let canvas = canvas as? TimelinePassThroughCanvas else { return }
+        canvas.cancelFocusAnimation()
         canvas.forgetAutoFit()
         UIView.animate(withDuration: 0.25) { canvas.show(zoom: 1) }
+    }
+
+    /// 今の書いた線の範囲(紙の座標)。提出シマーの範囲に使う。
+    var currentDrawingBounds: CGRect? {
+        guard let drawing = canvas?.drawing, !drawing.strokes.isEmpty else { return nil }
+        return drawing.bounds
+    }
+
+    /// iPad で右から「質問」を引き出している進み(0〜1)を書く面へ伝える。
+    func setAskDrawerProgress(_ progress: Double, drawerWidth: CGFloat) {
+        guard let canvas = canvas as? TimelinePassThroughCanvas else { return }
+        canvas.setAskDrawerProgress(CGFloat(progress), drawerWidth: drawerWidth)
+    }
+
+    /// 赤ペン箇所が画面外や左のパネルの後ろにあれば、見やすい位置へ滑らかに寄せる。
+    func focusOnRedPen(marks: [TimelineRedPen.Placed], obscuredLeading: CGFloat, animated: Bool) {
+        guard let canvas = canvas as? TimelinePassThroughCanvas, canvas.bounds.width > 0, canvas.bounds.height > 0 else { return }
+        let safeX: CGFloat = min(canvas.bounds.width * 0.65, max(20, obscuredLeading + 20))
+        let safeArea: CGRect = CGRect(
+            x: safeX,
+            y: 72,
+            width: max(80, canvas.bounds.width - safeX - 28),
+            height: max(80, canvas.bounds.height - 112)
+        )
+        guard let target = TimelineRedPenFocus.targetViewport(
+            marks: marks,
+            safeArea: safeArea,
+            currentZoom: canvas.zoomScale,
+            currentOffset: canvas.contentOffset,
+            minimumZoom: canvas.minimumZoomScale,
+            maximumZoom: canvas.maximumZoomScale
+        ) else { return }
+        canvas.focus(to: target, animated: animated)
     }
 
     /// 書く面の今の倍率と表示位置(赤ペンの層を生徒の線に合わせて動かす)。
@@ -1638,13 +1791,28 @@ nonisolated enum TimelinePlainMath {
 struct TimelineRedPenLayer: View {
     let marks: [TimelineRedPen.Placed]
     let viewport: TimelineInkViewport
+    /// 新しい答案ごとに赤ペンの一筆書きをやり直すための識別子。
+    var attemptID: String = ""
+    /// 一筆書きで囲む動きを付けるか(iPad の書く面)。
+    var animateOnReveal: Bool = false
+    /// 銅色のしずくが結果へ着地した後に描き始める(「動きは 1 つずつ」を守る)。
+    var isRevealed: Bool = true
 
     var body: some View {
         let zoom = viewport.zoom
         ZStack(alignment: .topLeading) {
-            ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
+            ForEach(Array(marks.enumerated()), id: \.offset) { index, mark in
                 let rect = viewport.viewRect(mark.rect)
-                TimelineRedPenMark(rect: rect, correction: mark.correction, scale: zoom, color: Theme.redPen)
+                TimelineRedPenMark(
+                    rect: rect,
+                    correction: mark.correction,
+                    scale: zoom,
+                    color: Theme.redPen,
+                    animate: animateOnReveal,
+                    isRevealed: isRevealed,
+                    delay: Double(index) * 0.42
+                )
+                .id("\(attemptID)-\(index)")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1660,16 +1828,71 @@ struct TimelineRedPenMark: View {
     let correction: String
     var scale: CGFloat = 1
     let color: Color
+    var animate: Bool = false
+    var isRevealed: Bool = true
+    var delay: Double = 0
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var strokeProgress: CGFloat
+    @State private var labelOpacity: Double
+
+    init(
+        rect: CGRect,
+        correction: String,
+        scale: CGFloat = 1,
+        color: Color,
+        animate: Bool = false,
+        isRevealed: Bool = true,
+        delay: Double = 0
+    ) {
+        self.rect = rect
+        self.correction = correction
+        self.scale = scale
+        self.color = color
+        self.animate = animate
+        self.isRevealed = isRevealed
+        self.delay = delay
+        let immediate: Bool = !animate
+        _strokeProgress = State(initialValue: immediate ? 1 : 0)
+        _labelOpacity = State(initialValue: immediate ? 1 : 0)
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             TimelineRedPen.loop(around: rect, padding: 6 * scale)
+                .trim(from: 0, to: strokeProgress)
                 .stroke(color, style: StrokeStyle(lineWidth: max(1.5, 2.4 * scale), lineCap: .round, lineJoin: .round))
             if !correction.isEmpty {
                 TimelineRichText(text: correction, size: min(28, max(11, 15 * scale)), weight: .bold, color: color)
                     .frame(maxWidth: max(140, 260 * scale), alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .offset(x: max(0, rect.minX - 4 * scale), y: rect.maxY + 8 * scale)
+                    .opacity(labelOpacity)
+                    .offset(x: max(0, rect.minX - 4 * scale), y: rect.maxY + 8 * scale + (1 - labelOpacity) * 5)
+            }
+        }
+        .task(id: isRevealed) {
+            guard animate else {
+                strokeProgress = 1
+                labelOpacity = 1
+                return
+            }
+            guard isRevealed else { return }
+            if reduceMotion {
+                strokeProgress = 1
+                labelOpacity = 1
+                return
+            }
+            if delay > 0 {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+            }
+            withAnimation(.timingCurve(0.22, 0.82, 0.24, 1.0, duration: 0.38)) {
+                strokeProgress = 1
+            }
+            try? await Task.sleep(for: .milliseconds(240))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.24)) {
+                labelOpacity = 1
             }
         }
         .accessibilityElement(children: .ignore)

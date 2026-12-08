@@ -308,6 +308,7 @@
 		E83240CD133059B29514751A /* TimelineSkillDropsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */; };
 		E8E4FA74C615CE902D0B313A /* TimelineGoalReachedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */; };
 		E8D67718F165FD4CBD532CDB /* StruisButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8BAE14D6DFABB3DD7F33BB5 /* StruisButtonStyle.swift */; };
+		E82689512789F076D559E9B1 /* TimelinePaperFeel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8172B6E904B8F8EC386E38C /* TimelinePaperFeel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -645,6 +646,7 @@
 		E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSkillDropsView.swift; sourceTree = "<group>"; };
 		E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineGoalReachedView.swift; sourceTree = "<group>"; };
 		E8BAE14D6DFABB3DD7F33BB5 /* StruisButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StruisButtonStyle.swift; sourceTree = "<group>"; };
+		E8172B6E904B8F8EC386E38C /* TimelinePaperFeel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelinePaperFeel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -1209,6 +1211,7 @@
 				E80D8B2DB6EBBC00722D149D /* ProgressLabView.swift */,
 				E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */,
 				E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */,
+				E8172B6E904B8F8EC386E38C /* TimelinePaperFeel.swift */,
 			);
 			path = Timeline;
 			sourceTree = "<group>";
@@ -1925,6 +1928,7 @@
 				E83240CD133059B29514751A /* TimelineSkillDropsView.swift in Sources */,
 				E8E4FA74C615CE902D0B313A /* TimelineGoalReachedView.swift in Sources */,
 				E8D67718F165FD4CBD532CDB /* StruisButtonStyle.swift in Sources */,
+				E82689512789F076D559E9B1 /* TimelinePaperFeel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
