@@ -28,12 +28,12 @@ private enum FluencyLabQuestionBank {
             add(.parity, "x cos(\(n == 1 ? "" : String(n))x)", parity[1], parity, "奇関数 × 偶関数 = 奇関数")
             add(.trig, "cos(\(n)π)", n.isMultiple(of: 2) ? "1" : "−1", [], "cos(nπ) = (−1)ⁿ")
             add(.trig, "sin(\(n)π)", "0", [], "整数 n に対して sin(nπ) = 0")
-            add(.calculus, "∫[−\(n), \(n)] x³ dx", "0", [], "奇関数を対称区間で積分すると 0")
+            add(.calculus, "\\int_{-\(n)}^{\(n)} x^3\\,dx", "0", [], "奇関数を対称区間で積分すると 0")
             add(.complex, "i^\(n)", ["1","i","−1","−i"][n % 4], ["1","i","−1","−i"], "i の累乗は4周期")
         }
         for n in 2...7 {
             add(.factorial, "\(n)!", String((1...n).reduce(1, *)), [], "1 から \(n) までの整数の積")
-            add(.calculus, "d/dx sin(\(n == 1 ? "" : String(n))x)", "\(n)cos(\(n)x)", ["\(n)cos(\(n)x)", "cos(\(n)x)", "−\(n)sin(\(n)x)"], "合成関数の微分")
+            add(.calculus, "\\frac{d}{dx} sin(\(n)x)", "\(n)cos(\(n)x)", ["\(n)cos(\(n)x)", "cos(\(n)x)", "−\(n)sin(\(n)x)"], "合成関数の微分")
         }
         return result
     }()
@@ -49,7 +49,6 @@ private struct FluencyLabAttempt {
 
 
 private let fluencyAccent = Theme.accentColor
-private let fluencyDeep = Color(red: 0.25, green: 0.17, blue: 0.11)
 
 struct FluencyLabView: View {
     @State private var questions = Self.initialQuestions()
@@ -77,15 +76,15 @@ struct FluencyLabView: View {
         ScrollView {
             VStack(spacing: 18) {
                 HStack {
-                    Text("基礎計算").font(.title2.bold())
-                    Text(" / 暗算").font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text("基礎計算").font(Typography.heading1)
+                    Text("暗算").font(Typography.caption).foregroundStyle(Theme.secondaryText)
                     Spacer()
-                    Text("フーリエ解析").font(.caption.weight(.semibold)).padding(9).background(fluencyAccent.opacity(0.12), in: Capsule())
+                    Text("フーリエ解析").font(Typography.caption).padding(.horizontal, 12).padding(.vertical, 8).background(fluencyAccent.opacity(0.16), in: Capsule())
                 }
                 if let q = current {
                     progress
                     HStack(spacing: 12) {
-                        metric("連続正解", "\(streak)", icon: "flame.fill")
+                        metric("連続正解", "\(streak)", icon: "checkmark.circle")
                         metric("正答率", attempts.isEmpty ? "—" : "\(correct * 100 / attempts.count)%", icon: "checkmark.circle")
                     }
                     problem(q)
@@ -94,19 +93,19 @@ struct FluencyLabView: View {
                     } else {
                         ForEach(options, id: \.self) { option in
                             Button { submit(option) } label: {
-                                Text(option).font(.system(size: 19, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 52)
+                                Text(option).font(Typography.bodyEmphasized).frame(maxWidth: .infinity, minHeight: 42)
                             }.buttonStyle(FluencyLabTileStyle()).disabled(feedback != nil).accessibilityIdentifier("fluency-option-" + option)
                         }
                     }
                     if let f = feedback {
                         VStack(spacing: 6) {
-                            Label(f.correct ? String(format: "正解・%.1f 秒", f.duration) : "正解：\(q.answer)", systemImage: f.correct ? "checkmark.circle.fill" : "info.circle")
-                                .font(.headline).foregroundStyle(f.correct ? fluencyAccent : Color.orange)
-                            if !f.correct { Text(q.explanation).font(.subheadline).foregroundStyle(.secondary) }
+                            Text(f.correct ? String(format: "○ 正解・%.1f秒", f.duration) : "× 誤答　正解：\(q.answer)")
+                                .font(Typography.bodyEmphasized).foregroundStyle(Theme.primaryText).padding(12).frame(maxWidth: .infinity).background((f.correct ? fluencyAccent : Theme.regressColor).opacity(0.16), in: RoundedRectangle(cornerRadius: Theme.Radius.stat, style: .continuous))
+                            if !f.correct { Text(q.explanation).font(Typography.body).foregroundStyle(Theme.secondaryText) }
                         }
                         Button("次へ") { advance() }.buttonStyle(.borderedProminent).tint(fluencyAccent)
                     } else {
-                        Button("わからない") { submit("") }.font(.subheadline).foregroundStyle(.secondary)
+                        Button("わからない") { submit("") }.font(Typography.body).foregroundStyle(Theme.secondaryText)
                     }
                 } else {
                     results
@@ -116,7 +115,9 @@ struct FluencyLabView: View {
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
         }
+        .foregroundStyle(Theme.primaryText)
         .background(Theme.ground)
+        .tint(Theme.accentColor)
         .onAppear {
             prepare()
             if ProcessInfo.processInfo.arguments.contains("-fluency-result"), attempts.isEmpty {
@@ -132,19 +133,19 @@ struct FluencyLabView: View {
 
     private var progress: some View {
         VStack(spacing: 8) {
-            HStack { Text(review ? "REVIEW · 苦手の復習" : "QUICK TRAINING"); Spacer(); Text("\(index + 1) / \(questions.count)").accessibilityIdentifier("fluency-progress") }
-                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            HStack { Text(review ? "苦手の復習" : "基礎計算の練習"); Spacer(); Text("\(index + 1) / \(questions.count)").accessibilityIdentifier("fluency-progress") }
+                .font(Typography.caption).foregroundStyle(Theme.secondaryText).monospacedDigit()
             ProgressView(value: Double(attempts.count), total: Double(max(1, questions.count))).tint(fluencyAccent)
         }
     }
 
     private func metric(_ caption: String, _ value: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(caption, systemImage: icon).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
+            Label(caption, systemImage: icon).font(Typography.caption).foregroundStyle(Theme.secondaryText)
+            Text(value).font(Typography.sans(size: 30, weight: .bold, relativeTo: .largeTitle)).monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
+        .struisSurface(radius: Theme.Radius.stat)
     }
 
     private func problem(_ q: FluencyLabQuestion) -> some View {
@@ -153,24 +154,24 @@ struct FluencyLabView: View {
                 Text(q.topic.rawValue)
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 0.1)) { context in
-                    Text("\(feedback?.duration ?? max(0, context.date.timeIntervalSince(started)), specifier: "%.1f") s").monospacedDigit()
+                    Text("\(feedback?.duration ?? max(0, context.date.timeIntervalSince(started)), specifier: "%.1f")秒").monospacedDigit()
                 }
-            }.font(.caption).foregroundStyle(.white.opacity(0.75))
-            Text(q.formula).font(.system(size: 34, weight: .medium, design: .serif))
-                .minimumScaleFactor(0.5).frame(maxWidth: .infinity, minHeight: 76)
+            }.font(Typography.caption).foregroundStyle(Theme.secondaryText)
+            KaTeXMathText(q.formula.replacingOccurrences(of: "π", with: "\\pi").replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: "sin", with: "\\sin").replacingOccurrences(of: "cos", with: "\\cos"), display: true, foregroundColor: UIColor(Theme.primaryText), fontSize: 34, fontWeight: 500)
+                .frame(maxWidth: .infinity, minHeight: 76)
                 .accessibilityLabel(q.formula)
-            Text(q.topic == .parity ? "この関数は？" : "暗算で答えてください").font(.subheadline).foregroundStyle(.white.opacity(0.8))
-        }.padding(22).foregroundStyle(.white)
-            .background(fluencyDeep.gradient, in: RoundedRectangle(cornerRadius: 28))
+            Text(q.topic == .parity ? "関数の偶奇を判定してください" : "暗算で答えてください").font(Typography.body).foregroundStyle(Theme.secondaryText)
+        }.padding(16).foregroundStyle(Theme.primaryText)
+            .struisSurface(radius: Theme.Radius.cardLarge)
     }
 
     private var numericPad: some View {
         VStack(spacing: 8) {
             Text(input.isEmpty ? "答え" : input)
-                .font(.system(size: 27, weight: .medium, design: .rounded)).monospacedDigit()
-                .foregroundStyle(input.isEmpty ? Color.secondary : Theme.primaryText)
+                .font(Typography.counter).monospacedDigit()
+                .foregroundStyle(input.isEmpty ? Theme.secondaryText : Theme.primaryText)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+                .struisSurface(radius: Theme.Radius.input)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(["7","8","9","4","5","6","1","2","3","−","0","⌫"], id: \.self) { key in
                     Button {
@@ -178,41 +179,41 @@ struct FluencyLabView: View {
                         else if key == "−" { if input.hasPrefix("−") { input.removeFirst() } else { input = "−" + input } }
                         else if input.count < 9 { input += key }
                     } label: {
-                        Text(key).font(.title3.monospacedDigit()).frame(maxWidth: .infinity, minHeight: 36)
+                        Text(key).font(Typography.title.monospacedDigit()).frame(maxWidth: .infinity, minHeight: 36)
                     }.buttonStyle(FluencyLabTileStyle()).accessibilityIdentifier("fluency-key-" + key)
                 }
             }.disabled(feedback != nil)
             Button { submit(input) } label: {
-                Text("解答する").frame(maxWidth: .infinity).padding(8)
+                Text("解答する").font(Typography.bodyEmphasized).frame(maxWidth: .infinity, minHeight: 40)
             }.buttonStyle(.borderedProminent).tint(fluencyAccent).disabled(input.isEmpty || feedback != nil).accessibilityIdentifier("fluency-submit")
         }
     }
 
     private var results: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("SESSION COMPLETE").font(.caption.monospaced()).foregroundStyle(fluencyAccent)
-            Text("おつかれさま！").font(.largeTitle.bold())
+            Text("練習が終わりました").font(Typography.caption).foregroundStyle(Theme.secondaryText)
+            Text("おつかれさまでした").font(Typography.heading1)
             HStack {
-                metric("正解", "\(correct)/\(attempts.count)", icon: "checkmark.circle")
-                metric("最高コンボ", "\(best)", icon: "flame")
+                metric("正解", "\(correct) / \(attempts.count)", icon: "checkmark.circle")
+                metric("最高連続正解", "\(best)", icon: "checkmark.seal")
             }
             let hits = attempts.filter(\.correct)
             if !hits.isEmpty {
-                Text("正解時の平均：\(hits.map(\.duration).reduce(0,+) / Double(hits.count), specifier: "%.1f") 秒").font(.headline)
+                Text("正解時の平均：\(hits.map(\.duration).reduce(0,+) / Double(hits.count), specifier: "%.1f") 秒").font(Typography.title)
             }
             ForEach(FluencyLabTopic.allCases, id: \.self) { topic in
                 let items = attempts.filter { $0.question.topic == topic }
                 if !items.isEmpty {
-                    HStack { Text(topic.rawValue); Spacer(); Text("\(items.filter(\.correct).count) / \(items.count)").monospacedDigit() }
+                    HStack { Text(topic.rawValue); Spacer(); Text("\(items.filter(\.correct).count) / \(items.count)").monospacedDigit() }.font(Typography.body)
                     ProgressView(value: Double(items.filter(\.correct).count), total: Double(items.count)).tint(fluencyAccent)
                 }
             }
             let missed = attempts.filter { !$0.correct }.map(\.question)
             if !missed.isEmpty {
-                Button { restart(missed, review: true) } label: { Text("苦手 \(missed.count) 問を復習").frame(maxWidth: .infinity).padding(8) }
+                Button { restart(missed, review: true) } label: { Text("苦手な\(missed.count)問を復習する").font(Typography.bodyEmphasized).frame(maxWidth: .infinity, minHeight: 40) }
                     .buttonStyle(.borderedProminent).tint(fluencyAccent)
             }
-            Button { restart(Array(FluencyLabQuestionBank.all.shuffled().prefix(12)), review: false) } label: { Text("新しい12問に挑戦").frame(maxWidth: .infinity).padding(8) }.buttonStyle(.bordered).tint(fluencyAccent)
+            Button { restart(Array(FluencyLabQuestionBank.all.shuffled().prefix(12)), review: false) } label: { Text("新しい12問に挑戦する").font(Typography.bodyEmphasized).frame(maxWidth: .infinity, minHeight: 40) }.buttonStyle(.bordered).tint(fluencyAccent)
         }
     }
 
@@ -251,7 +252,7 @@ private struct FluencyLabTileStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.padding(5)
             .foregroundStyle(Theme.primaryText)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 15))
+            .struisSurface(radius: Theme.Radius.card)
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
