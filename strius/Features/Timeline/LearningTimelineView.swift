@@ -145,11 +145,11 @@ struct LearningTimelineView: View {
                 }
                 .offset(y: min(0, dragOffset) * 0.35)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TimelineInkSpace.name)) } action: { inkArea = $0 }
-                if !layout.isPad { nextStrip }
+                if !layout.isPad && showsNextStrip { nextStrip }
             }
             // iPad の下の帯(問題の列の下だけ。縦向きも横向きと同じ幅にする: 全幅だと右の書く面の下に中途半端に伸びていた。2026-12-05)。
             // 外の ZStack に直接置く。前は問題の欄の overlay に置いていて、面が画面の下端まで伸びず、帯の下にホームインジケータの高さの隙間が残っていた。
-            if layout.isPad {
+            if layout.isPad && showsNextStrip {
                 nextStrip
                     .frame(width: TimelineLayout.stripWidth)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stripHeight = $0 }
@@ -217,6 +217,9 @@ struct LearningTimelineView: View {
             guard !needsGuardianConsent else { return }
             let draft = hasInk
             Task { await store.scenePhaseChanged(phase, hasDraft: draft) }
+        }
+        .onChange(of: showsNextStrip) { _, shows in
+            if !shows { stripHeight = 0 }
         }
         .onChange(of: store.skipBannerAttemptID) { _, id in
             if id == nil { skipBannerFrame = nil }
@@ -527,7 +530,7 @@ struct LearningTimelineView: View {
                     .padding(.leading, 14).padding(.trailing, 4)
                     .frame(height: 40)
                     .contentShape(Rectangle())
-                    .gesture(TimelinePullGesture.make(pullOut: pullOut, kind: .scope, isDragging: $isScopeDragging))
+                    .timelinePullGesture(pullOut: pullOut, kind: .scope, isDragging: $isScopeDragging)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("解く範囲: \(unit.displayTitle)")
                     .accessibilityHint("引っぱって開く")
@@ -562,7 +565,7 @@ struct LearningTimelineView: View {
             .timelinePullOrigin(.scope)
             .opacity(pullOut.active == .scope ? 0 : 1)
             .contentShape(Capsule())
-            .gesture(TimelinePullGesture.make(pullOut: pullOut, kind: .scope, isDragging: $isScopeDragging))
+            .timelinePullGesture(pullOut: pullOut, kind: .scope, isDragging: $isScopeDragging)
             .timelineInkPassThrough()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("解く範囲: おまかせ")
@@ -1152,6 +1155,12 @@ struct LearningTimelineView: View {
         .accessibilityActions {
             if canAdvance { Button("次へ") { Task { await advance() } } }
         }
+    }
+
+    /// 下の帯に出すものがある(次の問題か「用意しています」)。無い時は帯を出さない(2026-12-07: iPad で次の問題がまだ無い時、
+    /// 中身の無い帯の面だけが問題のパネルの下に残っていた)。iPad の問題のパネルは、帯が無ければ画面の下まで伸ばす。
+    private var showsNextStrip: Bool {
+        !stripSource.isEmpty
     }
 
     private var isRapid: Bool { if case .rapid = store.phase { true } else { false } }

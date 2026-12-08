@@ -227,6 +227,31 @@ final class TimelinePullOutSettleTests: XCTestCase {
         XCTAssertEqual(pullOut.active, .camera, "質問をタップした後に、撮るを引けない")
     }
 
+    /// 引いている途中で指の動きが取り消された(書き始めて「質問」が消えた・別の指の動きに取られた)時は、途中の形のまま
+    /// 残さずにボタンへ戻る(2026-12-07: iPad で空の丸と、撮るのすりガラスの四角が残っていた)。
+    @MainActor
+    func testCancelledPullReturnsToTheButton() async throws {
+        let pullOut = makePullOut()
+        pullOut.pull(.camera, translation: CGSize(width: -40, height: -60))
+        XCTAssertEqual(pullOut.active, .camera)
+        pullOut.cancelPull(.camera)
+        for _ in 0..<150 where pullOut.active != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(pullOut.active, "取り消した後も、引いた途中の形が残った")
+        pullOut.pull(.ask, translation: CGSize(width: -20, height: 0))
+        XCTAssertEqual(pullOut.active, .ask, "撮るを取り消した後に、質問を引けない")
+    }
+
+    /// 離した後(`release` 済み)の取り消しの知らせは何もしない。開いている最中の形も止めない。
+    @MainActor
+    func testCancelAfterOpenDoesNothing() async throws {
+        let pullOut = makePullOut()
+        pullOut.pull(.ask, translation: CGSize(width: -200, height: 0))
+        XCTAssertTrue(pullOut.release(.ask, translation: CGSize(width: -200, height: 0), velocity: .zero))
+        pullOut.cancelPull(.ask)
+        for _ in 0..<150 where !pullOut.isOpen { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(pullOut.isOpen, "離して開くと決まった後の取り消しで、開くのが止まった")
+    }
+
     @MainActor
     func testClosingFinishesEvenIfTheButtonDisappears() async throws {
         let pullOut = makePullOut()

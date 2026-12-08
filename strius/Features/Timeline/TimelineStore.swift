@@ -192,6 +192,10 @@ final class TimelineStore {
 
     /// 下の帯に出す次の 1 枚。答えた後は決めた 1 枚、答える前は手元の次のカード。
     var upcoming: TimelineCardRecord? {
+        #if DEBUG
+        // 表示の確かめ用: 次の問題がまだ無い状態(作っている途中など)にする。
+        if Self.hidesUpcomingForLayoutCheck { return nil }
+        #endif
         if case .rapid(let index) = phase { return rapidIDs.dropFirst(index + 1).first.flatMap { machine.cards[$0] } }
         if let decided { return decided.cardID.flatMap { machine.cards[$0] } }
         if let returnToID, current?.origin == "easier" { return machine.cards[returnToID] }
@@ -199,6 +203,10 @@ final class TimelineStore {
         if let warmupReturnID, current?.origin == TimelineWarmup.origin, let card = machine.cards[warmupReturnID] { return card }
         return machine.queue.first { $0.id != currentID } ?? machine.rapidCards.first { $0.id != currentID }
     }
+
+    #if DEBUG
+    private static let hidesUpcomingForLayoutCheck: Bool = ProcessInfo.processInfo.arguments.contains("-timeline-no-upcoming")
+    #endif
 
     /// 解いている間、どのスキルの問題かを伏せるカードか。定着したスキルだけのカード(不意打ちの確かめ)と、混ぜて出す復習の
     /// カードは、スキルの名前が見えると、どの解き方を使うかが分かってしまう。単元のチップと、上の帯の点(押すと知識グラフで

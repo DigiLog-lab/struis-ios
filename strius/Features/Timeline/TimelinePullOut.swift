@@ -83,6 +83,8 @@ final class TimelinePullOut {
     @ObservationIgnored private var visibility = LiquidSpring(1)
     @ObservationIgnored private var lastDate: Date?
     @ObservationIgnored private var committing = false
+    /// 指で引いている途中のもの(`pull` から、離す・取り消すまで)。
+    @ObservationIgnored private var fingerDown: TimelinePullKind?
     @ObservationIgnored private var sequence: Task<Void, Never>?
 
     // MARK: 指
@@ -115,6 +117,7 @@ final class TimelinePullOut {
         guard canMove(kind), let p = progress(kind, translation: translation) else { return }
         sequence?.cancel()
         active = kind
+        fingerDown = kind
         visibility.hold(1)
         let value = max(0, p)
         lead.hold(value)
@@ -124,20 +127,39 @@ final class TimelinePullOut {
     /// 指を離した。開くなら true。
     @discardableResult
     func release(_ kind: TimelinePullKind, translation: CGSize, velocity: CGSize) -> Bool {
+        if fingerDown == kind { fingerDown = nil }
         guard active == kind, canMove(kind), let p = progress(kind, translation: translation),
               let ahead = progress(kind, translation: CGSize(width: translation.width + velocity.width, height: translation.height + velocity.height))
-        else { return false }
+        else {
+            // 場所が分からず進みを測れない時も、引いた途中の形のまま残さず、ボタンへ戻す。
+            if active == kind, canMove(kind) { springBack() }
+            return false
+        }
         // 1秒あたりの進み(速さを、開く向きの進みに直す)。
         let speed = ahead - p
         if TimelinePullRule.opens(progress: p, velocity: speed) {
             open(kind, velocity: speed)
             return true
         }
+        springBack(velocity: min(0, speed))
+        return false
+    }
+
+    /// 指の動きが離す前に終わった(ボタンが消えた、別の指の動きに取られた)。引いた途中の形のまま止めずに、ボタンへ戻す。
+    /// 2026-12-07: iPad で書き始めると「質問」が消え、その時に引きかけていると、質問の形がボタンの大きさの空の丸のまま残った。
+    /// 「撮る」も、引きかけたすりガラスの四角のまま「送る」に重なって残った。
+    func cancelPull(_ kind: TimelinePullKind) {
+        guard fingerDown == kind else { return }
+        fingerDown = nil
+        guard active == kind, canMove(kind) else { return }
+        springBack()
+    }
+
+    private func springBack(velocity: Double = 0) {
         lead.aim(0, stiffness: 240, dampingRatio: z(0.7))
-        lead.velocity = min(0, speed)
+        lead.velocity = velocity
         fingerProgress = 0
         settleThenIdle()
-        return false
     }
 
     /// タップした: 開く方へ少し顔を出して戻る。
@@ -224,6 +246,7 @@ final class TimelinePullOut {
     /// 普段の見た目に戻す。
     func finish() {
         sequence?.cancel()
+        fingerDown = nil
         committing = false
         isOpen = false
         active = nil
@@ -468,7 +491,7 @@ struct TimelinePullButton: View {
             Text(label).font(Typography.sans(size: 12, weight: .bold)).foregroundStyle(Theme.secondaryText)
         }
         .contentShape(Rectangle())
-        .gesture(TimelinePullGesture.make(pullOut: pullOut, kind: kind, isDragging: $isDragging))
+        .timelinePullGesture(pullOut: pullOut, kind: kind, isDragging: $isDragging)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityHint("引っぱって開く")
@@ -501,6 +524,38 @@ enum TimelinePullGesture {
                     pullOut.peek(kind)
                 }
             }
+    }
+}
+
+/// 引っぱって開く指の動きを付け、離す前に終わった時(指の動きが取り消された・ボタンが消えた)は形をボタンへ戻す。
+/// `DragGesture` は取り消されると `onEnded` を呼ばないので、`@GestureState` が戻ったことで気づく。
+private struct TimelinePullGestureModifier: ViewModifier {
+    let pullOut: TimelinePullOut
+    let kind: TimelinePullKind
+    @Binding var isDragging: Bool
+    @GestureState private var touching = false
+
+    func body(content: Content) -> some View {
+        content
+            .gesture(TimelinePullGesture.make(pullOut: pullOut, kind: kind, isDragging: $isDragging)
+                .updating($touching) { _, state, _ in state = true })
+            .onChange(of: touching) { _, now in
+                guard !now else { return }
+                // 離した時は `onEnded` が先に `release` を済ませているので、ここでは何もしない。
+                isDragging = false
+                pullOut.cancelPull(kind)
+            }
+            .onDisappear {
+                isDragging = false
+                pullOut.cancelPull(kind)
+            }
+    }
+}
+
+extension View {
+    /// 引っぱって開く指の動き(ボタンにもチップにも付ける)。取り消された時は形をボタンへ戻す。
+    func timelinePullGesture(pullOut: TimelinePullOut, kind: TimelinePullKind, isDragging: Binding<Bool>) -> some View {
+        modifier(TimelinePullGestureModifier(pullOut: pullOut, kind: kind, isDragging: isDragging))
     }
 }
 
