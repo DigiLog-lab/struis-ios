@@ -987,7 +987,7 @@ struct LearningTimelineView: View {
                     viewport: ink.viewport,
                     attemptID: attempt.id,
                     animateOnReveal: layout.isPad,
-                    isRevealed: liquid.hasLanded
+                    isRevealed: isRedPenRevealed
                 )
             }
             if !layout.isPad, hasInk || isInkZoomed {
@@ -1012,9 +1012,14 @@ struct LearningTimelineView: View {
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(TimelineInkSpace.name)).origin } action: { inkOrigin = $0 }
     }
 
+    /// 結果のしずくが着地済みか(`.grading` から `.result` へ移る最初の 1 フレームではまだ `emerge` 前なので待たせる)。
+    private var isRedPenRevealed: Bool {
+        liquid.hasLanded && liquid.stage != .grading
+    }
+
     /// 赤ペンが画面外や左の問題パネルの後ろに隠れていれば、結果のしずくが着地したタイミングで一度だけ見やすい位置へ寄せる。
     private func focusRedPenIfNeeded() {
-        guard layout.isPad, isResult, liquid.hasLanded,
+        guard layout.isPad, isResult, isRedPenRevealed,
               let attempt = store.lastAttempt, redPenFocusedAttemptID != attempt.id else { return }
         let marks: [TimelineRedPen.Placed] = store.redPen(attempt.id)
         guard !marks.isEmpty else { return }
