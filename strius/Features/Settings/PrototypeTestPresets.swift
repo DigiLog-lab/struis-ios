@@ -68,6 +68,7 @@ nonisolated enum PrototypePresetConfig {
     static let infoPresetKey = "StruisPrototypePreset"
     static let infoMockGradingKey = "StruisPrototypeMockGrading"
     static let appliedBuildKey = "struis.prototype.appliedBuildPreset.v1"
+    static let appliedBuildMockKey = "struis.prototype.appliedBuildMockGrading.v1"
 
     /// Ad Hoc プロトタイプの Bundle ID(`.preview`)で動いているか。
     static func isPrototypeRuntime(bundleIdentifier: String? = Bundle.main.bundleIdentifier) -> Bool {
@@ -82,7 +83,7 @@ nonisolated enum PrototypePresetConfig {
 
     /// ビルド時に `Info.plist` へ埋め込まれた初期モック採点モード。
     static func configuredMockGrading(info: [String: Any]? = Bundle.main.infoDictionary) -> PrototypeMockGrading? {
-        guard let raw = info?[infoMockGradingKey] as? String, !raw.isEmpty else { return nil }
+        guard let raw = info?[infoMockGradingKey] as? String, !raw.isEmpty, raw != "off" else { return nil }
         return PrototypeMockGrading(rawValue: raw)
     }
 
@@ -94,7 +95,7 @@ nonisolated enum PrototypePresetConfig {
     ) -> PrototypePreset? {
         guard isPrototypeRuntime(bundleIdentifier: bundleIdentifier),
               let preset = configuredPreset(info: info) else { return nil }
-        let stamp = buildStamp(info: info, preset: preset)
+        let stamp = buildStamp(info: info, value: preset.rawValue)
         guard defaults.string(forKey: appliedBuildKey) != stamp else { return nil }
         return preset
     }
@@ -104,21 +105,48 @@ nonisolated enum PrototypePresetConfig {
         info: [String: Any]? = Bundle.main.infoDictionary,
         defaults: UserDefaults = .standard
     ) {
-        defaults.set(buildStamp(info: info, preset: preset), forKey: appliedBuildKey)
-        if let mock = configuredMockGrading(info: info) {
-            defaults.set(mock.rawValue, forKey: PrototypeMockGrading.defaultsKey)
-        }
+        defaults.set(buildStamp(info: info, value: preset.rawValue), forKey: appliedBuildKey)
     }
 
-    private static func buildStamp(info: [String: Any]?, preset: PrototypePreset) -> String {
+    /// 同じビルド番号につき初回起動の 1 回だけ適用する初期モック採点モードを返す(`preset=none` でも独立して効く)。
+    static func pendingInitialMockGrading(
+        info: [String: Any]? = Bundle.main.infoDictionary,
+        defaults: UserDefaults = .standard,
+        bundleIdentifier: String? = Bundle.main.bundleIdentifier
+    ) -> PrototypeMockGrading? {
+        guard isPrototypeRuntime(bundleIdentifier: bundleIdentifier),
+              let mock = configuredMockGrading(info: info) else { return nil }
+        let stamp = buildStamp(info: info, value: mock.rawValue)
+        guard defaults.string(forKey: appliedBuildMockKey) != stamp else { return nil }
+        return mock
+    }
+
+    static func markInitialMockGradingApplied(
+        mock: PrototypeMockGrading,
+        info: [String: Any]? = Bundle.main.infoDictionary,
+        defaults: UserDefaults = .standard
+    ) {
+        defaults.set(buildStamp(info: info, value: mock.rawValue), forKey: appliedBuildMockKey)
+        defaults.set(mock.rawValue, forKey: PrototypeMockGrading.defaultsKey)
+    }
+
+    private static func buildStamp(info: [String: Any]?, value: String) -> String {
         let version = info?["CFBundleVersion"] as? String ?? "0"
-        return "\(version):\(preset.rawValue)"
+        return "\(version):\(value)"
     }
 }
 
 /// Ad Hoc プロトタイプの「サンプルあり」で台帳へ投入する固定データ。
 nonisolated enum PrototypeFixtureSeeder {
     static let chatThreadID = "20000000-0000-0000-0000-000000000099"
+
+    /// iCloud へ一切触れずにローカルの台帳だけを安全に空にする(`eraseLearningRecords` は消去ジャーナルを要するためローカルで開閉する)。
+    static func eraseLedgerLocally(_ ledger: Ledger) async throws {
+        let marker = LearningErasure.Marker.new()
+        try await ledger.beginErasure(marker, remote: false)
+        try await ledger.eraseLearningRecords()
+        try await ledger.finishErasure()
+    }
 
     static func seedSampleData(into ledger: Ledger) async throws {
         try await ledger.commit { db in
@@ -295,9 +323,9 @@ actor PrototypeTurnRunnerProxy: TurnRunning {
         }
         switch plan.kind {
         case .timelineAnswer:
-            return mockOutcome(plan: plan, json: ["readable": false, "learner_answer": ""])
+            return mockOutcome(plan: plan, request: [:], json: ["readable": false, "learner_answer": ""])
         case .timelineReview:
-            return mockOutcome(plan: plan, json: ["skill_results": [], "notes": ""])
+            return mockOutcome(plan: plan, request: [:], json: ["skill_results": [], "notes": ""])
         case .timelineGrading:
             // 提出シマーや採点カプセルの手触りを確認できるよう、ごく短い待ちを挟む。
             try? await Task.sleep(for: .milliseconds(650))
@@ -305,18 +333,18 @@ actor PrototypeTurnRunnerProxy: TurnRunning {
             let isWrong = mode == .wrongRedPen
             let hasRedPenPrompt = (plan.turn?.text ?? "").contains("# 赤ペン")
             let key = request["answer_key"] as? String ?? "最大値 3、最小値 -5"
+            // `skill_ids` は省略し、`TimelineMachine.applyGrading` がカードのスキルへ進捗を付けられるようにする。
             let payload: [String: Any] = [
                 "readable": true,
                 "grade": isWrong ? "wrong" : "correct",
                 "learner_answer": isWrong ? "-3" : key,
-                "skill_ids": [String](),
                 "transcript": isWrong ? "y = 2(x - 2)^2 - 5\n最小値 -3" : key,
                 "notes": isWrong ? "定義域の端点の確認が抜けています。" : "",
                 "comment": isWrong ? "頂点の計算は合っていますが、定義域の端点の確認が抜けています。" : "",
                 "key_suspect": false,
                 "marks": isWrong && hasRedPenPrompt ? [["x": 0, "y": 0, "width": 400, "height": 200, "correction": "$-5$（$x = 2$ で最小）"]] : [],
             ]
-            return mockOutcome(plan: plan, json: payload)
+            return mockOutcome(plan: plan, request: request, json: payload)
         default:
             return try await live.run(plan, progress: progress)
         }
@@ -327,15 +355,27 @@ actor PrototypeTurnRunnerProxy: TurnRunning {
     func forgetThreads(_ ids: Set<String>) async throws { try await live.forgetThreads(ids) }
     func resumes(threadID: String?) async -> Bool { await live.resumes(threadID: threadID) }
 
-    private func mockOutcome(plan: TurnPlan, json: [String: Any]) -> TurnOutcome {
+    private func mockOutcome(plan: TurnPlan, request: [String: Any], json: [String: Any]) -> TurnOutcome {
         counter += 1
         let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("{}".utf8)
         let text = String(decoding: data, as: UTF8.self)
         let threadID = plan.thread.codexThreadID ?? "thr_proto_\(UUID().uuidString.prefix(12).lowercased())"
+        var execution: [String: LedgerJSON] = [
+            "execution_id": .string(UUID().uuidString),
+            "task_type": .string(plan.kind.rawValue),
+            "status": .string("completed"),
+            "requested_model": .string(plan.thread.model),
+            "billing_source": .string("prototype_mock"),
+        ]
+        // `TimelineTurns.viewedCapture` を満たすよう、赤ペン対象ターンでは attempt_id の閲覧記録を付ける。
+        if plan.kind == .timelineGrading, (plan.turn?.text ?? "").contains("# 赤ペン"),
+           let attemptID = request["attempt_id"] as? String {
+            execution["capture_views"] = .array([.object(["attempt_id": .string(attemptID)])])
+        }
         return TurnOutcome(
             planID: plan.id, round: plan.round, status: .completed, codexThreadID: threadID,
             codexTurnID: "turn_proto_\(counter)", finalText: text,
-            executions: [], rateLimits: nil, files: [], error: nil, elapsedMs: 650
+            executions: [.object(execution)], rateLimits: nil, files: [], error: nil, elapsedMs: 650
         )
     }
 

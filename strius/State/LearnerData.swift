@@ -59,10 +59,20 @@ final class LearnerData {
         }
         #if DEBUG
         // Simulator の実 AI の検証では `STRUIS_DEVICE_RUNTIME=1` も要る(無いとモック)。
-        runner = useMock ? MockTurnRunner() : (prototype ? PrototypeTurnRunnerProxy(live: claude(runtime!)) : claude(runtime!))
+        if useMock {
+            runner = MockTurnRunner()
+        } else if prototype {
+            runner = PrototypeTurnRunnerProxy(live: claude(runtime!))
+        } else {
+            runner = claude(runtime!)
+        }
         #elseif STRUIS_INTERNAL
         let liveRunner = claude(runtime!)
-        runner = prototype ? PrototypeTurnRunnerProxy(live: liveRunner) : liveRunner
+        if prototype {
+            runner = PrototypeTurnRunnerProxy(live: liveRunner)
+        } else {
+            runner = liveRunner
+        }
         #else
         runner = claude(runtime!)
         #endif
@@ -174,7 +184,7 @@ final class LearnerData {
     /// Ad Hoc のセルフ UI テスト用に、iCloud を一切触らず端末の状態を指定プリセットへ切り替える。
     func applyPrototypePreset(_ preset: PrototypePreset) async throws {
         await turns.stopEverything()
-        try await ledger.eraseLearningRecords()
+        try await PrototypeFixtureSeeder.eraseLedgerLocally(ledger)
         LearningErasure.clearDeviceState()
         ThreadContextStore.shared.removeAll()
         TimelineScope.unitID = nil
@@ -200,8 +210,11 @@ final class LearnerData {
         prototypeTransitionCount += 1
     }
 
-    /// ビルド時に `Info.plist` へ指定された初期プリセットを、そのビルドの初回起動時だけ適用する。
+    /// ビルド時に `Info.plist` へ指定された初期プリセット・初期採点モードを、そのビルドの初回起動時だけ適用する。
     func applyPendingInitialPrototypePresetIfNeeded() async {
+        if let mock = PrototypePresetConfig.pendingInitialMockGrading() {
+            PrototypePresetConfig.markInitialMockGradingApplied(mock: mock)
+        }
         guard let preset = PrototypePresetConfig.pendingInitialPreset() else { return }
         PrototypePresetConfig.markInitialPresetApplied(preset: preset)
         do {
