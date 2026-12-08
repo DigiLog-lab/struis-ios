@@ -55,6 +55,12 @@ nonisolated struct OnboardingRecords: Sendable {
             return records
         }
         #endif
+        #if DEBUG || STRUIS_INTERNAL
+        // Ad Hoc プロトタイプは iCloud KVS を使わず、この端末の Keychain だけに閉じ込める(本番の記録を汚さないため)。
+        if InternalBuild.isPrototype(bundleIdentifier: Bundle.main.bundleIdentifier) {
+            return OnboardingRecords(values: MirroredValues(local: KeychainValueStore(), cloud: MemoryValueStore()))
+        }
+        #endif
         return OnboardingRecords(values: .device)
     }
 
@@ -165,8 +171,8 @@ nonisolated struct OnboardingRecords: Sendable {
         values.setNumber(Double(min(Self.trialLimit, trialUsed + 1)), Self.trialUsedKey)
     }
 
-    #if DEBUG
-    /// `-reset-onboarding`(UI テスト): 端末の記録も最初からにする。
+    #if DEBUG || STRUIS_INTERNAL
+    /// `-reset-onboarding`(UI テスト)および Ad Hoc の試作状態切替: 端末の記録を最初からにする。
     func resetForTesting() {
         values.set(nil, Self.ageKey)
         values.set(nil, Self.termsKey)
@@ -174,6 +180,12 @@ nonisolated struct OnboardingRecords: Sendable {
         values.set(nil, Self.trialUsedKey)
         values.set(nil, Self.guardianConsentKey)
         values.set(nil, Self.guardianConsentSentKey)
+    }
+
+    /// Ad Hoc の試作状態切替(オンボーディング済み): 規約同意と 18 歳以上の年齢確認を済ませた状態にする。
+    func seedAdultConsentForTesting(at date: Date = Date()) {
+        saveAge(AgeResult(band: .adult, declaration: "selfDeclared", checkedAt: date))
+        acceptTerms(at: date)
     }
     #endif
 }

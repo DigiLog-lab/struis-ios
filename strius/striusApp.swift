@@ -61,6 +61,22 @@ struct striusApp: App {
             await workbook.refreshHome()
             await timeline.start()
         }
+        #if DEBUG || STRUIS_INTERNAL
+        // Ad Hoc の試作状態切替: 台帳を書き換えた後に各ストアを即座に読み直す。
+        learnerData.onPrototypeStateChanged = { showOnboarding in
+            chat.reset()
+            workbook.reset()
+            timeline.reset()
+            client.clearResourceCache()
+            KaTeXLayoutCache.clear()
+            chat.start()
+            await bootstrap.refreshThreads()
+            await workbook.refreshHome()
+            if !showOnboarding {
+                await timeline.start()
+            }
+        }
+        #endif
         _apiClient = State(initialValue: client)
         _auth = State(initialValue: auth)
         _bootstrap = State(initialValue: bootstrap)

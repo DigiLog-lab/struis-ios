@@ -33,6 +33,9 @@ struct DeveloperSettingsView: View {
     var body: some View {
         SettingsScreen(title: "開発者向け") {
             #if DEBUG || STRUIS_INTERNAL
+            if PrototypePresetConfig.isPrototypeRuntime() {
+                PrototypeTestSection()
+            }
             providerSection
             #endif
             modelSection

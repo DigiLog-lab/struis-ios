@@ -919,7 +919,9 @@ def cmd_prototype_build(args):
         sys.exit(f'origin に {branch} がありません。先に commit して push してください。')
     started = utc_now() - datetime.timedelta(seconds=5)
     dispatch(gh, 'agent-prototype', {'operation': 'build', 'issue': number, 'variant': args.variant, 'ref': branch,
-                                     'title': args.title, 'summary': args.summary or ''})
+                                     'title': args.title, 'summary': args.summary or '',
+                                     'preset': getattr(args, 'preset', '') or '',
+                                     'mock_grading': getattr(args, 'mock_grading', '') or ''})
     run = None
     for _ in range(30):
         runs = gh.get(f'/repos/{gh.repository}/actions/workflows/agent-prototype.yml/runs?event=repository_dispatch&per_page=20')
@@ -1013,6 +1015,8 @@ def main():
     build.add_argument('--title', required=True)
     build.add_argument('--summary')
     build.add_argument('--ref', help='ビルドするブランチ(既定 prototype/{Issue}/{ID})。作業ブランチをそのまま渡せる')
+    build.add_argument('--preset', choices=('none', 'onboarding', 'empty', 'seeded'), default='none')
+    build.add_argument('--mock-grading', choices=('off', 'correct', 'wrongRedPen'), default='off')
     build.add_argument('--wait', action='store_true')
     build.add_argument('--wait-minutes', type=float, default=9)
     build.set_defaults(func=cmd_prototype_build)
