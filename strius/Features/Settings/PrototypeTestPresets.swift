@@ -81,9 +81,9 @@ nonisolated enum PrototypePresetConfig {
         return PrototypePreset(rawValue: raw)
     }
 
-    /// ビルド時に `Info.plist` へ埋め込まれた初期モック採点モード。
+    /// ビルド時に `Info.plist` へ埋め込まれた初期モック採点モード(`off` の明示も受け取り、前のビルドのモック設定を戻せるようにする)。
     static func configuredMockGrading(info: [String: Any]? = Bundle.main.infoDictionary) -> PrototypeMockGrading? {
-        guard let raw = info?[infoMockGradingKey] as? String, !raw.isEmpty, raw != "off" else { return nil }
+        guard let raw = info?[infoMockGradingKey] as? String, !raw.isEmpty else { return nil }
         return PrototypeMockGrading(rawValue: raw)
     }
 
@@ -196,23 +196,24 @@ nonisolated enum PrototypeFixtureSeeder {
                 id: "quad.complete_square", name: "平方完成", kind: "procedure", unitId: quadUnitID,
                 status: "mastered", correctDates: ["2026-12-01", "2026-12-03", "2026-12-05"],
                 masteryThreshold: 3, attempts: 4, lastCorrectAt: at, nextReviewAt: nil, reviewCount: 1,
-                replacedBy: [], source: "initial", createdAt: at
+                replacedBy: [], source: "initial", createdAt: at, updatedAt: at
             ))
             timeline.put("prototype", TimelineSkillRecord(
                 id: "quad.range_extrema", name: "定義域つき最大最小", kind: "procedure", unitId: quadUnitID,
                 status: "practicing", correctDates: ["2026-12-06"],
                 masteryThreshold: 3, attempts: 2, lastCorrectAt: at, nextReviewAt: nil, reviewCount: 0,
-                replacedBy: [], source: "initial", createdAt: at
+                replacedBy: [], source: "initial", createdAt: at, updatedAt: at
             ))
             timeline.put("prototype", TimelineSkillRecord(
                 id: "diff.power_rule", name: "導関数の基本", kind: "procedure", unitId: diffUnitID,
                 status: "practicing", correctDates: [],
                 masteryThreshold: 3, attempts: 0, lastCorrectAt: nil, nextReviewAt: nil, reviewCount: 0,
-                replacedBy: [], source: "initial", createdAt: at
+                replacedBy: [], source: "initial", createdAt: at, updatedAt: at
             ))
             timeline.put("prototype", TimelineSkillEdgeRecord(
                 id: "quad.complete_square->quad.range_extrema",
-                fromSkill: "quad.complete_square", toSkill: "quad.range_extrema", createdAt: at
+                skillId: "quad.range_extrema", requiresSkillId: "quad.complete_square",
+                relation: "prerequisite", source: "initial", note: "", createdAt: at
             ))
 
             timeline.put("prototype", TimelineCardRecord(

@@ -30,7 +30,7 @@ class PrototypePresetPatchTests(unittest.TestCase):
         self.assertEqual(info['StruisPrototypePreset'], 'seeded')
         self.assertEqual(info['StruisPrototypeMockGrading'], 'wrongRedPen')
 
-    def test_patch_workspace_omits_keys_for_none_and_off(self):
+    def test_patch_workspace_preserves_explicit_off_and_omits_empty(self):
         root = self.make_workspace()
         (root / 'Info.plist').write_bytes(plistlib.dumps({
             'CFBundleDisplayName': 'Struis',
@@ -41,6 +41,18 @@ class PrototypePresetPatchTests(unittest.TestCase):
         with mock.patch.object(prototype, 'run', return_value=b''):
             prototype.patch_workspace(meta, 2, root, preset='none', mock_grading='off')
         info = plistlib.loads((root / 'Info.plist').read_bytes())
+        self.assertNotIn('StruisPrototypePreset', info)
+        self.assertEqual(info['StruisPrototypeMockGrading'], 'off')
+
+        root2 = self.make_workspace()
+        (root2 / 'Info.plist').write_bytes(plistlib.dumps({
+            'CFBundleDisplayName': 'Struis',
+            'StruisPrototypePreset': 'onboarding',
+            'StruisPrototypeMockGrading': 'correct',
+        }))
+        with mock.patch.object(prototype, 'run', return_value=b''):
+            prototype.patch_workspace(meta, 3, root2, preset='', mock_grading='')
+        info = plistlib.loads((root2 / 'Info.plist').read_bytes())
         self.assertNotIn('StruisPrototypePreset', info)
         self.assertNotIn('StruisPrototypeMockGrading', info)
 

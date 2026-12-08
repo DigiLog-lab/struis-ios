@@ -375,7 +375,7 @@ def normalize_mock_grading(value: str | None) -> str:
     raw = (value or '').strip()
     if raw not in MOCK_GRADING_CHOICES:
         raise SystemExit(f'mock_grading must be one of {", ".join(c for c in MOCK_GRADING_CHOICES if c)} (got {raw!r})')
-    return '' if raw in ('', 'off') else raw
+    return raw
 
 
 def patch_workspace(meta, build_number, root, preset='', mock_grading=''):

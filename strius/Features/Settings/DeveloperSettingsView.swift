@@ -35,10 +35,6 @@ struct DeveloperSettingsView: View {
             #if DEBUG || STRUIS_INTERNAL
             if PrototypePresetConfig.isPrototypeRuntime() {
                 PrototypeTestSection()
-            } else {
-                #if DEBUG
-                PrototypeTestSection()
-                #endif
             }
             providerSection
             #endif

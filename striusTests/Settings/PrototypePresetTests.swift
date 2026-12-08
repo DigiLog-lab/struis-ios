@@ -54,6 +54,15 @@ final class PrototypePresetTests: XCTestCase {
         PrototypePresetConfig.markInitialMockGradingApplied(mock: .correct, info: info, defaults: defaults)
         XCTAssertNil(PrototypePresetConfig.pendingInitialMockGrading(info: info, defaults: defaults, bundleIdentifier: previewBundle))
         XCTAssertEqual(defaults.string(forKey: PrototypeMockGrading.defaultsKey), PrototypeMockGrading.correct.rawValue)
+
+        // 次のビルドで明示的に off が指定されたら実 AI に戻せる。
+        let nextInfo: [String: Any] = [
+            "CFBundleVersion": "51",
+            PrototypePresetConfig.infoMockGradingKey: "off",
+        ]
+        XCTAssertEqual(PrototypePresetConfig.pendingInitialMockGrading(info: nextInfo, defaults: defaults, bundleIdentifier: previewBundle), .off)
+        PrototypePresetConfig.markInitialMockGradingApplied(mock: .off, info: nextInfo, defaults: defaults)
+        XCTAssertEqual(defaults.string(forKey: PrototypeMockGrading.defaultsKey), PrototypeMockGrading.off.rawValue)
     }
 
     func testSampleSeederPopulatesUnitsTimelineAndChat() async throws {
