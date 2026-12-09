@@ -819,7 +819,11 @@ nonisolated enum TimelineTurns {
                 }
             }
         case .timelineGrading:
-            guard let attempt = timeline.attempts[targetID], attempt.verdict == "grading" else { return ([], followUp) }
+            guard let attempt = timeline.attempts[targetID], attempt.verdict == "grading" else {
+                // 学習者が止めた後は結果を捨てる。続くスレッドの予約(10分)だけは、ここで外す。
+                if TimelinePlanMode.isOn { TimelinePlanMode.touch(threadID: nil, turnID: outcome.planID) }
+                return ([], followUp)
+            }
             guard outcome.status == .completed else {
                 timelineTurnLog.error("timeline grading failed: \(outcome.error ?? "-", privacy: .public)")
                 // 新しい形: 組んだ時の計画の控えと、スレッドを使っている印を消す(失敗したスレッドは続けない)。

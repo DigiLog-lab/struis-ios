@@ -184,10 +184,11 @@ final class TimelineAnswerReadTests: XCTestCase {
         let (ledger, id) = try await capturedLedger()
         let followUp = try await apply(ledger, id, outcome("", status: .interrupted))
         XCTAssertNil(followUp.grading)
-        let stored = try XCTUnwrap(try await attempt(ledger, id))
-        XCTAssertEqual(stored.verdict, "failed")
-        XCTAssertEqual(stored.feedback, TimelineTurns.stoppedGrading)
-        XCTAssertFalse(stored.feedback.contains("撮ってください"))
+        let stored = try await attempt(ledger, id)
+        let row = try XCTUnwrap(stored)
+        XCTAssertEqual(row.verdict, "failed")
+        XCTAssertEqual(row.feedback, TimelineTurns.stoppedGrading)
+        XCTAssertFalse(row.feedback.contains("撮ってください"))
     }
 
     func testAnAnswerReadAfterTheAttemptWasGradedChangesNothing() async throws {

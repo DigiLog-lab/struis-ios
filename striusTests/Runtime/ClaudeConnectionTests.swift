@@ -59,4 +59,17 @@ final class ClaudeConnectionTests: XCTestCase {
     func testResponseStartIsShorterThanTheAnswerTurnLimit() {
         XCTAssertLessThanOrEqual(ClaudeTurnRunner.Timeouts().responseStart, .seconds(15))
     }
+
+    /// 見出しの 10 秒は、本文を送り終えてから数える。送っている間は打ち切らない。
+    func testHeaderDeadlineStartsAfterTheBodyIsUploaded() {
+        let watch = ClaudeStreamWatch()
+        watch.markSent()
+        XCTAssertNil(watch.waitingForResponse, "アップロード中は見出しの期限に入れない")
+        watch.markUploaded()
+        let waited = watch.waitingForResponse
+        XCTAssertNotNil(waited)
+        XCTAssertLessThan(waited ?? 999, 2)
+        watch.respond()
+        XCTAssertNil(watch.waitingForResponse)
+    }
 }

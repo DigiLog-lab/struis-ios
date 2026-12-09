@@ -81,6 +81,7 @@ final class TimelineGradingRecoveryTests: XCTestCase {
     }
 
     /// 1段目が時間切れで、2段目が正解にした。スキルが2つでも ○ が付き、区切りの結果の材料が出る。
+    @MainActor
     func testATimedOutReadStillReachesTheGoalWhenTheGradeIsCorrect() async throws {
         XCTAssertFalse(TimelinePlanMode.isOn, "この確かめは、計画モードがオフの時の ○ の付け方")
         let ledger = try Ledger.inMemory()
@@ -121,16 +122,71 @@ final class TimelineGradingRecoveryTests: XCTestCase {
             let applied = try TimelineTurns.apply(kind: .timelineGrading, targetID: id, outcome: graded, model: "m", db: db)
             return (applied.events, applied.followUp)
         }
-        let row = try XCTUnwrap(try await ledger.read { db in try TimelineAttemptRecord.fetchOne(db, key: id) })
+        let machine = try await ledger.read { db in try TimelineMachine(loading: db) }
+        let row = try XCTUnwrap(machine.attempts[id])
         XCTAssertEqual(row.verdict, "correct")
         XCTAssertEqual(row.skillMarks, ["s1": "correct", "s2": "correct"])
         XCTAssertEqual(row.skillsPending, false)
-        let goal = try await ledger.read { db -> TimelineGoalReached? in
-            let machine = try TimelineMachine(loading: db)
-            guard let card = machine.cards["c1"] else { return nil }
-            return machine.goalReached(by: id, card: card)
-        }
+        let card = try XCTUnwrap(machine.cards["c1"])
+        let goal = machine.goalReached(by: id, card: card)
         XCTAssertNotNil(goal, "スキルが2つでも、1段目が時間切れの正解は区切りの結果を出す")
+    }
+
+    /// iCloud で届いた別の端末の「採点中」は、こちらで失敗にしない。この端末の答案だけ採点画面に戻す。
+    @MainActor
+    func testRelaunchDoesNotFailAnotherDevicesGrading() async throws {
+        let remote = try Ledger.inMemory()
+        let remoteID: String = try await remote.commit { db in
+            var timeline = try TimelineMachine(loading: db)
+            timeline.put("test", F.card("c-remote", status: "shown"))
+            let id = timeline.recordCapture(cardID: "c-remote", capturePath: "timeline-ink-remote.jpg", seconds: 4, assisted: false)
+            return (timeline.events, id)
+        }
+        let local = try Ledger.inMemory()
+        let copied = try await remote.events().compactMap(SyncEventRecord.init)
+        _ = try await local.ingest(copied, build: "test")
+        let localID: String = try await local.commit { db in
+            var timeline = try TimelineMachine(loading: db)
+            timeline.put("test", F.card("c-local", status: "shown"))
+            let id = timeline.recordCapture(cardID: "c-local", capturePath: "timeline-ink-local.jpg", seconds: 4, assisted: false)
+            return (timeline.events, id)
+        }
+        try await queueTurn(local, attemptID: localID)
+        let turns = TurnCoordinator(ledger: local, assets: AssetCache(), runner: ImmediateRunner())
+        let store = TimelineStore(ledger: local, turns: turns)
+        await store.start()
+        XCTAssertEqual(store.phase, .grading(localID))
+        let remoteVerdict = try await local.read { db in try TimelineAttemptRecord.fetchOne(db, key: remoteID)?.verdict }
+        XCTAssertEqual(remoteVerdict, "grading", "別の端末の採点を、こちらで失敗にしない")
+    }
+
+    /// 答案を先に失敗にしても、続くスレッドの予約は外れる(10分待たない)。
+    @MainActor
+    func testStoppingGradingReleasesTheSessionReservation() async throws {
+        UserDefaults.standard.set(true, forKey: TimelinePlanMode.defaultsKey)
+        TimelinePlanMode.reset()
+        defer {
+            UserDefaults.standard.removeObject(forKey: TimelinePlanMode.defaultsKey)
+            TimelinePlanMode.reset()
+        }
+        XCTAssertTrue(TimelinePlanMode.isOn)
+        let (ledger, id) = try await gradingLedger()
+        TimelinePlanMode.remember(turnID: "turn-1", planID: "plan-a")
+        XCTAssertTrue(TimelinePlanMode.reserve(turnID: "turn-1"))
+        try await ledger.commit { db in
+            var timeline = try TimelineMachine(loading: db)
+            timeline.failGrading(attemptID: id, feedback: TimelineTurns.stoppedGrading)
+            return (timeline.events, ())
+        }
+        let outcome = TurnOutcome(planID: "turn-1", round: 1, status: .interrupted, codexThreadID: "thread-1", codexTurnID: nil, finalText: "",
+                                 executions: [], rateLimits: nil, files: [], error: nil, elapsedMs: 1)
+        _ = try await ledger.commit { db in
+            let applied = try TimelineTurns.apply(kind: .timelineGrading, targetID: id, outcome: outcome, model: "m", db: db)
+            return (applied.events, ())
+        }
+        XCTAssertTrue(TimelinePlanMode.reserve(turnID: "turn-2"), "止めた採点の予約が残っている")
+        let verdict = try await ledger.read { db in try TimelineAttemptRecord.fetchOne(db, key: id)?.verdict }
+        XCTAssertEqual(verdict, "failed")
     }
 }
 

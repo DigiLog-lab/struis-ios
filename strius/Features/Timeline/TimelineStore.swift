@@ -430,8 +430,10 @@ final class TimelineStore {
         // 離れていた時間は、カードを出す(出した時刻が書き換わる)前に測る。
         let lastActivity: Date? = machine.lastActivityAt.flatMap(LedgerClock.parse)
         let resume = TimelineRules.resumeCard(cards: Array(machine.cards.values), attempts: machine.orderedAttempts, today: today)
-        // 採点の途中でアプリが閉じても、その答案のカードは捨てない。
-        let pendingGrading = machine.attempts.values.filter { $0.verdict == "grading" }.max { $0.createdAt < $1.createdAt }
+        // 採点の途中でアプリが閉じても、この端末の答案のカードは捨てない。
+        // iCloud で届いた別の端末の「採点中」は戻さない(戻すと、働いているターンがこちらに無いので失敗にしてしまい、
+        // 向こうの採点結果が届かなくなる)。
+        let pendingGrading = await localGradingAttempt()
         let keep = Set([resume?.id, pendingGrading?.cardId].compactMap { $0 })
         let past = pastSolved()
         await commit { machine in
@@ -1400,12 +1402,29 @@ final class TimelineStore {
         actionError = TimelineTurns.inkExportFailure
     }
 
-    /// 採点のターンが終わったのに、答案が「採点中」のまま残っていたら失敗にする(解く画面へ戻る)。
+    /// この端末が書いた、いちばん新しい「採点中」の答案。別の端末から同期された答案は含めない。
+    private func localGradingAttempt() async -> TimelineAttemptRecord? {
+        let candidates = machine.attempts.values.filter { $0.verdict == "grading" }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        guard !candidates.isEmpty else { return nil }
+        let deviceID = ledger.deviceID
+        let ids = Set(candidates.map(\.id))
+        let own: Set<String>? = try? await ledger.read { db in
+            try Set(ids.filter { try Ledger.isLocal(.timelineAttempts, $0, deviceID: deviceID, db) })
+        }
+        guard let own else { return nil }
+        return candidates.last { own.contains($0.id) }
+    }
+
+    /// この端末の採点のターンが終わったのに、答案が「採点中」のまま残っていたら失敗にする(解く画面へ戻る)。
     /// 続きのターン(読み取りの次の採点、起動時に組み直す行)がある間は、そのまま待つ。
+    /// 別の端末の答案は失敗にしない(その端末で採点が続いている)。
     func settleGradingIfAbandoned(_ attemptID: String, finishing: String? = nil) async {
         await reload()
         guard case .grading(let shown) = phase, shown == attemptID else { return }
         guard machine.attempts[attemptID]?.verdict == "grading" else { return }
+        let deviceID = ledger.deviceID
+        let local = (try? await ledger.read { db in try Ledger.isLocal(.timelineAttempts, attemptID, deviceID: deviceID, db) }) ?? false
+        guard local else { return }
         guard !(await turns.isWorking(on: attemptID, excluding: finishing)) else { return }
         guard machine.attempts[attemptID]?.verdict == "grading" else { return }
         await commit { machine in
