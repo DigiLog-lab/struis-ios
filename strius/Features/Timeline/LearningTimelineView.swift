@@ -212,6 +212,15 @@ struct LearningTimelineView: View {
             guard !needsGuardianConsent else { return }
             await store.start()
         }
+        #if DEBUG || STRUIS_INTERNAL
+        // ChatGPT に送る時: 答案を書いている間も api.openai.com への接続を温めておき、送った時に切れた接続に載らないようにする
+        // (2026-12-08: 書いている 1〜2 分の間に接続が黙って切れ、採点が 76〜85 秒かかった。`ChatGPTConnection`)。
+        .task {
+            await ChatGPTConnection.shared.keepWarm(isActive: {
+                await MainActor.run { UIApplication.shared.applicationState == .active } && ChatGPTAccount.isActive
+            })
+        }
+        #endif
         .onAppear { ink.onColumnPan = scrollProblem }
         .onChange(of: scenePhase) { _, phase in
             guard !needsGuardianConsent else { return }

@@ -31,6 +31,10 @@ actor ClaudeTurnRunner: TurnRunning {
         var streamRetries: Int = 2
         /// 下調べの子ターンの期限(秒)。
         var childTurnS: Int = 300
+        /// ChatGPT: 送ってから応答の見出し(HTTP の状態)が届くまで待てる長さ。過ぎたら新しい接続で送り直す。
+        /// 見出しはモデルが考え始める前に返る(2026-12-08 の台帳で、最初のイベントまで 1.5〜2.6 秒)。届かないのは、
+        /// 黙って切れた接続に載った時(`ChatGPTConnection`)。
+        var responseStart: Duration = .seconds(10)
     }
 
     /// ターンが使うもの(子ターンにも同じものを渡す)。
@@ -938,13 +942,18 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
 
     /// 要求を送って応答を読み切る。読む処理と見張りを並べ、期限や停止が先に来たら読む処理を止める。
     /// `responses`: ChatGPT の時、Responses のイベントを Messages のイベントに戻してから読む。
+    /// `session`: 送る接続(nil は `dependencies.upstream.session`)。`responseStart`: 応答の見出しが届くまで待てる長さ。
+    /// 過ぎたら `responseStartDetail` の timeout で止める(nil は待ち続ける)。
     private func send(_ request: URLRequest, bearer: String?, translator: ClaudeStreamStatus, reader: ClaudeMessageReader,
-                      responses: ResponsesEventSource? = nil) async throws -> Exchange {
-        let watch: ClaudeStreamWatch = ClaudeStreamWatch()
+                      responses: ResponsesEventSource? = nil, session: URLSession? = nil, responseStart: Duration? = nil,
+                      watch: ClaudeStreamWatch = ClaudeStreamWatch()) async throws -> Exchange {
         return try await withThrowingTaskGroup(of: Exchange?.self) { group in
-            group.addTask { [self] in try await exchange(request, bearer: bearer, translator: translator, reader: reader, watch: watch, responses: responses) }
             group.addTask { [self] in
-                try await watchStream(watch)
+                try await exchange(request, bearer: bearer, translator: translator, reader: reader, watch: watch, responses: responses,
+                                   session: session ?? dependencies.upstream.session)
+            }
+            group.addTask { [self] in
+                try await watchStream(watch, responseStart: responseStart)
                 return nil
             }
             defer { group.cancelAll() }
@@ -956,8 +965,9 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
     }
 
     private func exchange(_ request: URLRequest, bearer: String?, translator: ClaudeStreamStatus, reader: ClaudeMessageReader, watch: ClaudeStreamWatch,
-                          responses: ResponsesEventSource?) async throws -> Exchange {
-        let (bytes, response) = try await dependencies.upstream.session.bytes(for: request)
+                          responses: ResponsesEventSource?, session: URLSession) async throws -> Exchange {
+        let (bytes, response) = try await session.bytes(for: request)
+        watch.respond()
         let status: Int = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             var collected: Data = Data()
@@ -984,12 +994,15 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
         return .ended(translator)
     }
 
-    private func watchStream(_ watch: ClaudeStreamWatch) async throws {
+    private func watchStream(_ watch: ClaudeStreamWatch, responseStart: Duration? = nil) async throws {
         let clock: ActiveClock = ActiveClock.shared
         var lastNotice: Int = 0
         while true {
             try await Task.sleep(for: .milliseconds(250))
             guard deadline.remaining > 0 else { throw TurnRuntimeError.timeout(ClaudeTurnRunner.deadlineDetail) }
+            if let responseStart, let waited = watch.waitingForResponse, waited >= responseStart.timeInterval {
+                throw TurnRuntimeError.timeout(ClaudeTurnRunner.responseStartDetail)
+            }
             let silent: TimeInterval = clock.now - watch.lastEventAt
             if watch.answering, silent >= dependencies.timeouts.messageStall.timeInterval { throw TurnRuntimeError.timeout(ClaudeTurnRunner.messageStallDetail) }
             if silent >= dependencies.timeouts.streamIdle.timeInterval { throw URLError(.timedOut) }
@@ -1101,11 +1114,21 @@ nonisolated private final class ClaudeStreamWatch: @unchecked Sendable {
     private let lock: NSLock = NSLock()
     private var last: TimeInterval = ActiveClock.shared.now
     private var started: Bool = false
+    private var sentAt: TimeInterval = ActiveClock.shared.now
+    private var respondedAt: TimeInterval?
 
     func touch() { lock.withLock { last = ActiveClock.shared.now } }
     func startAnswer() { lock.withLock { started = true } }
+    /// 要求を送り出した(見出しを待つ時間はここから数える。トークンの更新などの準備の時間は入れない)。
+    func markSent() { lock.withLock { sentAt = ActiveClock.shared.now; respondedAt = nil } }
+    /// 応答の見出し(HTTP の状態とヘッダー)が届いた。
+    func respond() { lock.withLock { respondedAt = ActiveClock.shared.now } }
     var lastEventAt: TimeInterval { lock.withLock { last } }
     var answering: Bool { lock.withLock { started } }
+    /// 送ってから応答の見出しが届くまで(ミリ秒)。まだなら nil。
+    var responseMs: Int? { lock.withLock { respondedAt.map { Int((($0 - sentAt) * 1000).rounded()) } } }
+    /// 送ってから応答の見出しがまだ届かずに経った秒数(届いていれば nil)。
+    var waitingForResponse: TimeInterval? { lock.withLock { respondedAt == nil ? ActiveClock.shared.now - sentAt : nil } }
 }
 
 /// ターンの出来事と記録の共通の部品(チャットの待ちの表示・失敗の理由・Struis の注記)。
@@ -1114,6 +1137,8 @@ extension ClaudeTurnRunner {
     nonisolated static let messageStallDetail = "agent message stalled"
     /// The `TurnRuntimeError.timeout` detail for the whole-turn limit (P4-3).
     nonisolated static let deadlineDetail = "turn deadline"
+    /// The `TurnRuntimeError.timeout` detail when no response headers arrived in time (see `Timeouts.responseStart`).
+    nonisolated static let responseStartDetail = "no response headers"
     /// The turn was stopped because it reached the time limit, not by the learner (P4-3, C2).
     nonisolated static func deadlineNotice(limitSeconds: Int) -> String {
         "Struis note (not from the learner): the previous turn on this thread was stopped by Struis because it reached the \(limitSeconds)-second time limit. The learner did not interrupt it. Do not say or imply that the learner stopped it. Prefer a shorter path to an answer (fewer and lighter tool calls) this time."
@@ -1233,6 +1258,9 @@ extension ClaudeTurn {
             let reader: ClaudeMessageReader = ClaudeMessageReader(keepsThinking: false)
             let events: ResponsesEventTranslator = ResponsesEventTranslator(tools: toolNames)
             let exchange: Exchange
+            let connection: (session: URLSession, fresh: Bool) = ChatGPTConnection.shared.session()
+            attempt.record["fresh_connection"] = connection.fresh
+            let watch: ClaudeStreamWatch = ClaudeStreamWatch()
             do {
                 let token: String = try await ChatGPTAccount.shared.accessToken()
                 var request: URLRequest = URLRequest(url: ChatGPTConfig.apiBaseURL.appendingPathComponent("responses"))
@@ -1241,11 +1269,29 @@ extension ClaudeTurn {
                 request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                 request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
                 request.httpBody = data
-                exchange = try await send(request, bearer: token, translator: translator, reader: reader, responses: events)
+                watch.markSent()
+                exchange = try await send(request, bearer: token, translator: translator, reader: reader, responses: events,
+                                          session: connection.session, responseStart: dependencies.timeouts.responseStart, watch: watch)
+                ChatGPTConnection.shared.touch()
+                if let ms = watch.responseMs { attempt.record["response_ms"] = ms }
             } catch {
+                if let ms = watch.responseMs { attempt.record["response_ms"] = ms }
                 if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
                     settleChatGPT(attempt.finish(status: "cancelled", translator: translator, httpStatus: nil, error: nil))
                     throw TurnRuntimeError.interrupted
+                }
+                // 通信が失敗した接続は使い回さない(次は新しい接続で送る)。
+                ChatGPTConnection.shared.discard()
+                if case TurnRuntimeError.timeout(let detail) = error, detail == ClaudeTurnRunner.responseStartDetail {
+                    settleChatGPT(attempt.finish(status: "no_response", translator: translator, httpStatus: nil,
+                                                 error: (nil, "no response headers in \(Int(dependencies.timeouts.responseStart.timeInterval))s")))
+                    guard requestRetries < dependencies.timeouts.requestRetries else {
+                        ChatGPTFailureLog.record(summary: "接続できませんでした", detail: "task: \(taskType)\nno response headers")
+                        throw TurnRuntimeError.turnFailed("ChatGPT に接続できませんでした")
+                    }
+                    requestRetries += 1
+                    reason = .retry
+                    continue
                 }
                 settleChatGPT(attempt.finish(status: "failed", translator: translator, httpStatus: nil, error: (nil, String(describing: error))))
                 if let failure = error as? ChatGPTAccount.Failure {

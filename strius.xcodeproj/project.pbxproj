@@ -309,6 +309,7 @@
 		E8E4FA74C615CE902D0B313A /* TimelineGoalReachedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */; };
 		E8D67718F165FD4CBD532CDB /* StruisButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8BAE14D6DFABB3DD7F33BB5 /* StruisButtonStyle.swift */; };
 		E80D53B19732364B03AB42CD /* PrototypeTestPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8956A8884332C0FDEDF12A4 /* PrototypeTestPresets.swift */; };
+		E8214DC3F544B035E98795F2 /* ChatGPTConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8E238FA9517CFFB62D827BB /* ChatGPTConnection.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -647,6 +648,7 @@
 		E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineGoalReachedView.swift; sourceTree = "<group>"; };
 		E8BAE14D6DFABB3DD7F33BB5 /* StruisButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StruisButtonStyle.swift; sourceTree = "<group>"; };
 		E8956A8884332C0FDEDF12A4 /* PrototypeTestPresets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrototypeTestPresets.swift; sourceTree = "<group>"; };
+		E8E238FA9517CFFB62D827BB /* ChatGPTConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTConnection.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -1407,6 +1409,7 @@
 				E812BBF9B4A870DF6114AEAA /* ChatGPTAccount.swift */,
 				E817F33FEAFDA44594850C68 /* ChatGPTSignIn.swift */,
 				E8D08A4B4FFE1144DF084558 /* ResponsesTranslation.swift */,
+				E8E238FA9517CFFB62D827BB /* ChatGPTConnection.swift */,
 			);
 			path = ChatGPT;
 			sourceTree = "<group>";
@@ -1929,6 +1932,7 @@
 				E8E4FA74C615CE902D0B313A /* TimelineGoalReachedView.swift in Sources */,
 				E8D67718F165FD4CBD532CDB /* StruisButtonStyle.swift in Sources */,
 				E80D53B19732364B03AB42CD /* PrototypeTestPresets.swift in Sources */,
+				E8214DC3F544B035E98795F2 /* ChatGPTConnection.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
