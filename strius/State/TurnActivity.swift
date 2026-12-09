@@ -45,6 +45,8 @@ nonisolated struct TurnActivity: Sendable, Equatable {
     /// 届いた推論の要約の段(item と要約の番号)。
     var reasoningParts: Set<String> = []
     var finished = false
+    /// この活動を終えた時刻。同じ対象の続き(読み取りの次の採点)がすぐ始まる時は、待ちの始まりを引き継ぐ。
+    var endedAt: Date?
     /// 見える返事を書き終え、その後ろの非公開のブロック(進み具合・記憶などの記録)だけを書いている。
     /// この間は学習者の送信を妨げない(送った質問は、記録が終わってから答える)。
     var writingPrivateTail = false
@@ -323,11 +325,25 @@ final class TurnActivityBoard {
         keys.compactMap { activities[$0] }.filter { !$0.finished }.max { $0.startedAt < $1.startedAt }
     }
 
+    /// 同じ対象の前の活動から待ちの始まりを引き継ぐ長さ。読み取りが終わって採点が始まる隙間はこれより短い。
+    /// 終わってからしばらく経った次の依頼(5枚のやり直しなど)は、新しく数え直す。
+    static let handoffWindow: TimeInterval = 2
+
     func begin(_ key: String, at date: Date = Date(), queuedBehindReply: Bool = false) -> Int {
         let next = (generation[key] ?? 0) + 1
         generation[key] = next
-        var activity = TurnActivity(startedAt: date)
+        let previous = activities[key]
+        // 読み取り(1段目)から採点(2段目)へ移ると、同じ答案の key で活動が始まる。待ちを 0 に戻すと、
+        // 60 秒の「止める」に届く前に文言が最初から繰り返される(2026-12-08)。続きなら始まりを引き継ぐ。
+        let carried: Date? = {
+            guard let previous, !queuedBehindReply, !previous.queuedBehindReply else { return nil }
+            if !previous.finished { return previous.startedAt }
+            if let ended = previous.endedAt, date.timeIntervalSince(ended) < Self.handoffWindow { return previous.startedAt }
+            return nil
+        }()
+        var activity = TurnActivity(startedAt: carried ?? date)
         activity.queuedBehindReply = queuedBehindReply
+        if carried != nil { activity.keepWaitingAt = previous?.keepWaitingAt }
         activities[key] = activity
         replyText[key] = nil
         return next
@@ -337,6 +353,7 @@ final class TurnActivityBoard {
         guard generation[key] == expected else { return }
         publishReply(key)
         activities[key]?.finished = true
+        activities[key]?.endedAt = Date()
     }
 
     /// 前の返事の記録が終わり、この返事が始まった(待っていた間は沈黙に数えない)。

@@ -175,8 +175,8 @@ extension TimelineRules {
 }
 
 extension TimelineMachine {
-    /// そのカードの「区切りまでの問題数」。区切りは、カードのスキルが「先へ進んでよい」(直近5問中4問 ○)になる所。
-    /// 点は 5 つ(判定の窓の大きさ)で、区切りの時に窓に残る答案(○ か ×)と、最短であと解く分(空)を左から並べる。
+    /// そのカードのスキルの、直近 5 問の ○×。区切りの判定は「先へ進んでよい」(直近5問中4問 ○)のまま。
+    /// 点は 5 つで、古い順に左から出す。5 問に足りない分は右を空にする。どのスキルの点を出すかは、下の順。
     /// カードのスキルが 2 つ以上ある時に、どのスキルで数えるか:
     ///   - 答えた直後(`attemptID` がその答案): その答案で ○× が付いたスキル(解いた直後に点が動くのはそのスキル。区切りに
     ///     届いた時は、点が全部埋まる)。
@@ -211,11 +211,15 @@ extension TimelineMachine {
         let ahead: [TimelineSkillRecord] = focus.filter { remaining($0) > 0 }
         guard let chosen: TimelineSkillRecord = marked ?? latest(ahead) ?? ahead.max(by: { remaining($0) < remaining($1) }) ?? focus.first else { return nil }
         let left: Int = remaining(chosen)
-        let done: Int = TimelineRules.clearWindow - left
-        let kept: [Bool] = Array((counted[chosen.id] ?? []).map(\.correct).suffix(done))
-        let padding: [TimelineGoalDot] = Array(repeating: TimelineGoalDot.correct, count: max(0, done - kept.count))
-        let solved: [TimelineGoalDot] = kept.map { $0 ? TimelineGoalDot.correct : TimelineGoalDot.wrong }
-        return padding + solved + Array(repeating: TimelineGoalDot.empty, count: left)
+        // 点は、選んだスキルの直近 5 問の ○× を古い順に左から出す(2026-12-09)。「あと何問」で埋め直すと、
+        // × が 1 つ付いただけで点が減って、区切りが戻ったように見える。判定(remainingToClear・isCleared)は変えない。
+        let recent: [Bool] = Array((counted[chosen.id] ?? []).map(\.correct).suffix(TimelineRules.clearWindow))
+        // 定着した点と、答案の無い「できると推定」は、直近の ○× が無い。空の 5 つにはせず、全部 ○ に見せる。
+        if recent.isEmpty, left == 0 {
+            return Array(repeating: TimelineGoalDot.correct, count: TimelineRules.clearWindow)
+        }
+        let solved: [TimelineGoalDot] = recent.map { $0 ? TimelineGoalDot.correct : TimelineGoalDot.wrong }
+        return solved + Array(repeating: TimelineGoalDot.empty, count: TimelineRules.clearWindow - solved.count)
     }
 }
 
@@ -356,7 +360,10 @@ extension TimelineMachine {
         let cleared: [String] = skillsCleared(by: attemptID)
         guard let skillID: String = cleared.first(where: { card.skills.contains($0) }), let skill: TimelineSkillRecord = skills[skillID],
               let wide: TimelineSkillDropGraph = skillDropGraph(for: card, wide: true),
-              let dots: [TimelineGoalDot] = goalDots(for: card, answeredBy: attemptID) else { return nil }
+              let raw: [TimelineGoalDot] = goalDots(for: card, answeredBy: attemptID) else { return nil }
+        // 右の空は、まだ 5 問に足りない分。結果の画面が落とす玉は今の答案(最後の ○×)なので、空は含めない。
+        let dots: [TimelineGoalDot] = Array(raw.reversed().drop(while: { $0 == .empty }).reversed())
+        guard !dots.isEmpty else { return nil }
         let marks: [CountedMark] = countedMarks[skillID] ?? []
         let seconds: Double = marks.reduce(0) { $0 + (attempts[$1.attemptID]?.seconds ?? 0) }
         // 今の答案の前の、このスキルの粒の状態。

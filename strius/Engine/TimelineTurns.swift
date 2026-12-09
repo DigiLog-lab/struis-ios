@@ -49,7 +49,33 @@ nonisolated enum TimelineScope {
 
 nonisolated enum TimelineTurns {
     static let batchFailure = "次の問題を作れませんでした。"
+    /// 紙の答案を採点できなかった時。手書きの答案には使わない(「撮ってください」とは言わない)。
     static let gradingFailure = "採点できませんでした。もう一度撮ってください。"
+    /// 書く面の答案を採点できなかった時。
+    static let inkGradingFailure = "採点できませんでした。もう一度送ってください。"
+    /// 採点中に「止める」を押した時。
+    static let stoppedGrading = "採点を止めました。もう一度送れます。"
+    /// 書く面の画像を作れなかった時。
+    static let inkExportFailure = "答案の画像を作れませんでした。もう一度送ってください。"
+    /// 1段目(答えの読み取り)が時間切れや通信失敗で終わらなかった印。2段目で正解なら、スキルが2つ以上でも ○ を付ける。
+    static let answerUnreadCause = "answer_unread"
+
+    /// 採点できなかった時に学習者へ出す一言。書く面の答案には「撮ってください」と言わない。
+    static func gradingFailureMessage(capturePath: String?) -> String {
+        isInkCapture(capturePath) ? inkGradingFailure : gradingFailure
+    }
+
+    /// モデルの講評を、書く面の答案ではカメラの言葉(「撮ってください」「明るい場所で」)に置き換えない。
+    static func learnerFacingFeedback(capturePath: String?, comment: String, fallback: String) -> String {
+        let trimmed = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isInkCapture(capturePath), trimmed.isEmpty || asksForAPhoto(trimmed) { return fallback }
+        return trimmed.isEmpty ? fallback : trimmed
+    }
+
+    /// 手書きの答案に出してはいけない、写真を撮り直す言葉。
+    static func asksForAPhoto(_ text: String) -> Bool {
+        text.contains("撮ってください") || text.contains("撮り直して") || text.contains("もう一度撮って") || text.contains("明るい場所")
+    }
     /// 行は `requested` のまま、働いているターンが無くなった5枚の依頼を閉じる時の理由(台帳に残す)。
     static let abandonedBatch = "abandoned: no turn was working on this batch"
 
@@ -798,7 +824,7 @@ nonisolated enum TimelineTurns {
                 timelineTurnLog.error("timeline grading failed: \(outcome.error ?? "-", privacy: .public)")
                 // 新しい形: 組んだ時の計画の控えと、スレッドを使っている印を消す(失敗したスレッドは続けない)。
                 if TimelinePlanMode.isOn { TimelinePlanMode.touch(threadID: nil, turnID: outcome.planID) }
-                timeline.failGrading(attemptID: targetID)
+                timeline.failGrading(attemptID: targetID, feedback: outcome.status == .interrupted ? stoppedGrading : nil)
                 break
             }
             // 新しい形: 返事を読めるかに関わらず、次の採点(頼み直しを含む)が同じスレッドを続けられるように控える。
@@ -817,7 +843,10 @@ nonisolated enum TimelineTurns {
                 }
                 break
             }
-            let result = timeline.applyGrading(attemptID: targetID, grading: grading)
+            // 1段目が時間切れ・通信失敗で、2段目が正解にした答案。スキルが2つ以上でも、読み取りで ○ にした時と同じく
+            // カードのスキルへ ○ を付ける(付けないと区切りの結果画面が出ない。2026-12-08)。
+            let unread = timeline.attempts[targetID]?.cause == answerUnreadCause
+            let result = timeline.applyGrading(attemptID: targetID, grading: grading, markAllSkills: unread && !TimelinePlanMode.isOn)
             if TimelinePlanMode.isOn {
                 // 新しい形: 答案ごとの見直しは走らせない。スキルが 2 つ以上の答案の ○× は、採点の返事の `skill_results` で決める。
                 let extras = try? TimelineReply.decode(TimelinePlanMode.Escalation.self, from: outcome.finalText)
@@ -849,16 +878,28 @@ nonisolated enum TimelineTurns {
             // (字が読めない・答えが違う・式として比べられないの判断は、いつもの採点に任せる)。見直しは頼まない: 途中を疑うのは、
             // 同じスキルで × が出て、その採点の後の見直しが手順の誤りを見つけた時だけ(timeline_shared.md「起こり得ること」)。
             guard let attempt = timeline.attempts[targetID], attempt.verdict == "grading", let card = timeline.cards[attempt.cardId] else { return ([], followUp) }
+            // 学習者が「止める」を押した: 2段目へ進めず、解く画面へ戻す。
+            if outcome.status == .interrupted {
+                timeline.failGrading(attemptID: targetID, feedback: stoppedGrading)
+                break
+            }
             let read: AnswerRead? = outcome.status == .completed ? try? AnswerRead.parse(outcome.finalText) : nil
             guard let read, answerCanMatch(card), answerMatches(read, card: card) else {
                 if outcome.status != .completed { timelineTurnLog.error("timeline answer failed: \(outcome.error ?? "-", privacy: .public)") }
                 // 読めた書き写しは答案に残し、採点は画像の代わりにそれを読む(Haiku の手書きの読み違いを避ける)。
+                var stored = attempt
+                var changed = false
                 if let read, read.readable, !read.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    var stored = attempt
                     stored.transcript = read.transcript
                     stored.learnerAnswer = read.learnerAnswer
-                    timeline.put("timeline.attempt_read", stored)
+                    changed = true
                 }
+                // 時間切れ・通信失敗(止めた時は上で戻している)。2段目が正解ならスキルへ ○ を付ける印。
+                if outcome.status != .completed {
+                    stored.cause = answerUnreadCause
+                    changed = true
+                }
+                if changed { timeline.put("timeline.attempt_read", stored) }
                 followUp.grading = targetID
                 break
             }

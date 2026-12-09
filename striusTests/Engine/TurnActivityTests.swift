@@ -167,6 +167,30 @@ struct TurnActivityTests {
         #expect(SkillWaiting.skillName(fromWorkspacePath: "AGENTS.md") == nil)
     }
 
+    @Test @MainActor func aFollowUpTurnKeepsTheWaitStart() {
+        let board = TurnActivityBoard()
+        let start = Date().addingTimeInterval(-50)
+        let open = "target-open"
+        _ = board.begin(open, at: start)
+        _ = board.begin(open, at: Date())
+        #expect(board.activity(open)?.startedAt == start)
+        let finished = "target-finished"
+        let generation = board.begin(finished, at: start)
+        board.finish(finished, generation: generation)
+        _ = board.begin(finished, at: Date())
+        #expect(board.activity(finished)?.startedAt == start)
+    }
+
+    @Test @MainActor func aLaterTurnStartsItsOwnWait() {
+        let board = TurnActivityBoard()
+        let key = "target-later"
+        _ = board.begin(key, at: Date().addingTimeInterval(-20))
+        board.finish(key, generation: 1)
+        let fresh = Date().addingTimeInterval(TurnActivityBoard.handoffWindow + 1)
+        _ = board.begin(key, at: fresh)
+        #expect(board.activity(key)?.startedAt == fresh)
+    }
+
     @Test func runnerShowsSkillWordsForStartedAndCompletedCommands() {
         var skills = SkillWaiting()
         skills.labels["struis-document"] = ["default": .init(started: "資料の読み方を確かめています", finished: "資料の読み方を確かめました")]

@@ -31,9 +31,10 @@ actor ClaudeTurnRunner: TurnRunning {
         var streamRetries: Int = 2
         /// 下調べの子ターンの期限(秒)。
         var childTurnS: Int = 300
-        /// ChatGPT: 送ってから応答の見出し(HTTP の状態)が届くまで待てる長さ。過ぎたら新しい接続で送り直す。
+        /// 送ってから応答の見出し(HTTP の状態)が届くまで待てる長さ。過ぎたら新しい接続で送り直す。
         /// 見出しはモデルが考え始める前に返る(2026-12-08 の台帳で、最初のイベントまで 1.5〜2.6 秒)。届かないのは、
-        /// 黙って切れた接続に載った時(`ChatGPTConnection`)。
+        /// 黙って切れた接続に載った時(`ClaudeConnection`・`ChatGPTConnection`)。読み取りのターン(45 秒)の中で
+        /// 1 回張り直して送り直せる長さにする。
         var responseStart: Duration = .seconds(10)
     }
 
@@ -832,13 +833,38 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
             let translator: ClaudeStreamStatus = ClaudeStreamStatus()
             let reader: ClaudeMessageReader = ClaudeMessageReader()
             let exchange: Exchange
+            let transport = upstream.openTransport()
+            attempt.record["fresh_connection"] = transport.fresh
+            let watch: ClaudeStreamWatch = ClaudeStreamWatch()
             do {
                 let (request, bearer) = try await upstream.request(data: data, route: route)
-                exchange = try await send(request, bearer: bearer, translator: translator, reader: reader)
+                watch.markSent()
+                exchange = try await send(request, bearer: bearer, translator: translator, reader: reader,
+                                          session: transport.session, responseStart: dependencies.timeouts.responseStart, watch: watch)
+                if transport.managed { upstream.touchConnection() }
+                if let ms = watch.responseMs { attempt.record["response_ms"] = ms }
             } catch {
-                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                if let ms = watch.responseMs { attempt.record["response_ms"] = ms }
+                let cancelled = Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
+                let attestFailed = error is AppAttestClient.Failure || (error as NSError).domain == "com.apple.devicecheck.error"
+                // 時間切れ・キャンセル・通信の失敗で中断した接続は、次に使い回さない。
+                if transport.managed, cancelled || !attestFailed { upstream.discardConnection() }
+                if cancelled {
                     settle(bytes: data.count, attempt.finish(status: "cancelled", translator: translator, httpStatus: nil, error: nil))
                     throw TurnRuntimeError.interrupted
+                }
+                if attestFailed {
+                    settle(bytes: data.count, attempt.finish(status: "failed", translator: translator, httpStatus: nil, error: (nil, String(describing: error))))
+                    throw error
+                }
+                if case TurnRuntimeError.timeout(let detail) = error, detail == ClaudeTurnRunner.responseStartDetail {
+                    // 応答の見出しが届かないのは、黙って切れた接続に載った時。新しい接続で送り直す。
+                    settle(bytes: data.count, attempt.finish(status: "no_response", translator: translator, httpStatus: nil,
+                                                            error: (nil, "no response headers in \(Int(dependencies.timeouts.responseStart.timeInterval))s")))
+                    guard requestRetries < dependencies.timeouts.requestRetries else { throw TurnRuntimeError.turnFailed("Claude に接続できませんでした") }
+                    requestRetries += 1
+                    reason = .retry
+                    continue
                 }
                 settle(bytes: data.count, attempt.finish(status: "failed", translator: translator, httpStatus: nil, error: (nil, String(describing: error))))
                 if case TurnRuntimeError.timeout(let detail) = error {
@@ -848,8 +874,7 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
                     reason = .retry
                     continue
                 }
-                if error is AppAttestClient.Failure || (error as NSError).domain == "com.apple.devicecheck.error" { throw error }
-                // 通信の失敗は同じ要求を送り直す。
+                // 通信の失敗は同じ要求を送り直す(接続は上で捨ててある)。
                 guard requestRetries < dependencies.timeouts.requestRetries else { throw TurnRuntimeError.turnFailed("Claude に接続できませんでした") }
                 requestRetries += 1
                 reason = .retry
@@ -1276,12 +1301,12 @@ extension ClaudeTurn {
                 if let ms = watch.responseMs { attempt.record["response_ms"] = ms }
             } catch {
                 if let ms = watch.responseMs { attempt.record["response_ms"] = ms }
+                // 時間切れ・キャンセル・通信の失敗で中断した接続は、次に使い回さない。
+                ChatGPTConnection.shared.discard()
                 if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
                     settleChatGPT(attempt.finish(status: "cancelled", translator: translator, httpStatus: nil, error: nil))
                     throw TurnRuntimeError.interrupted
                 }
-                // 通信が失敗した接続は使い回さない(次は新しい接続で送る)。
-                ChatGPTConnection.shared.discard()
                 if case TurnRuntimeError.timeout(let detail) = error, detail == ClaudeTurnRunner.responseStartDetail {
                     settleChatGPT(attempt.finish(status: "no_response", translator: translator, httpStatus: nil,
                                                  error: (nil, "no response headers in \(Int(dependencies.timeouts.responseStart.timeInterval))s")))

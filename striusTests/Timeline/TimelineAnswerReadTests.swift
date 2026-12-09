@@ -170,9 +170,24 @@ final class TimelineAnswerReadTests: XCTestCase {
             let followUp = try await apply(ledger, id, result)
             XCTAssertEqual(followUp.grading, id, label)
             XCTAssertFalse(followUp.retry, label)
-            let verdict = try await attempt(ledger, id)?.verdict
-            XCTAssertEqual(verdict, "grading", label)
+            let stored = try await attempt(ledger, id)
+            XCTAssertEqual(stored?.verdict, "grading", label)
+            if result.status == .completed {
+                XCTAssertNotEqual(stored?.cause, TimelineTurns.answerUnreadCause, label)
+            } else {
+                XCTAssertEqual(stored?.cause, TimelineTurns.answerUnreadCause, "時間切れ・通信失敗は、2段目が正解ならスキルへ ○ を付ける印を残す")
+            }
         }
+    }
+
+    func testStoppingTheReadDoesNotStartGrading() async throws {
+        let (ledger, id) = try await capturedLedger()
+        let followUp = try await apply(ledger, id, outcome("", status: .interrupted))
+        XCTAssertNil(followUp.grading)
+        let stored = try XCTUnwrap(try await attempt(ledger, id))
+        XCTAssertEqual(stored.verdict, "failed")
+        XCTAssertEqual(stored.feedback, TimelineTurns.stoppedGrading)
+        XCTAssertFalse(stored.feedback.contains("撮ってください"))
     }
 
     func testAnAnswerReadAfterTheAttemptWasGradedChangesNothing() async throws {

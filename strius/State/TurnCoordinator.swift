@@ -696,6 +696,15 @@ actor TurnCoordinator {
             }
         } catch {
             turnLog.error("apply \(plan.kind.rawValue, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            // 採点の反映が書けなかった: 答案を「採点中」のまま残さず、失敗にして解く画面へ戻せるようにする。
+            if (plan.kind == .timelineAnswer || plan.kind == .timelineGrading), let targetID {
+                try? await ledger.commit { db in
+                    var machine = try TimelineMachine(loading: db)
+                    guard machine.attempts[targetID]?.verdict == "grading" else { return ([], ()) }
+                    machine.failGrading(attemptID: targetID)
+                    return (machine.events, ())
+                }
+            }
         }
         WorkspaceStager.cleanup(plan: plan)
         if TimelineTurns.isTimeline(plan.kind) {

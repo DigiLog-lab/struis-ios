@@ -22,10 +22,38 @@ nonisolated struct ClaudeUpstream: Sendable {
 
     var route: @Sendable () -> Route?
     var attest: AppAttestClient
-    var session: URLSession
+    /// テストが差し込んだ URLSession。nil の時は `connection` が接続を張り直す。
+    private let injectedSession: URLSession?
+    /// 本番の接続。しばらく使っていない時と、失敗・時間切れ・キャンセルの後は張り直す。
+    private let connection: ClaudeConnection
     /// 利用枠の判定(#62)。送る前に確かめ、料金が分かったら記録する。
     var gate: any UsageGate
     static let anthropicBaseURL = URL(string: "https://api.anthropic.com")!
+
+    /// 今送る接続。差し込んだ URLSession はそのまま(`managed` が false)。本番は張り直しの対象。
+    func openTransport() -> (session: URLSession, fresh: Bool, managed: Bool) {
+        if let injectedSession { return (injectedSession, false, false) }
+        let opened = connection.session()
+        return (opened.session, opened.fresh, true)
+    }
+
+    /// バイトが届いた: 接続はまだ生きている。
+    func touchConnection() {
+        guard injectedSession == nil else { return }
+        connection.touch()
+    }
+
+    /// 失敗・時間切れ・キャンセル: 次の要求は新しい接続で送る。
+    func discardConnection() {
+        guard injectedSession == nil else { return }
+        connection.discard()
+    }
+
+    /// 採点以外(短い要求)が使う接続。本番は送るたびに張り直しの判定をする。
+    var session: URLSession {
+        if let injectedSession { return injectedSession }
+        return connection.session().session
+    }
 
     /// 既定: DEBUG の Simulator で API キーがあればそれ、それ以外は App Attest。どちらも使えなければ nil。
     init(session: URLSession? = nil) {
@@ -48,20 +76,13 @@ nonisolated struct ClaudeUpstream: Sendable {
         self.init(route: { apiKey().map { .apiKey(baseURL: baseURL, key: $0) } }, session: session, gate: gate)
     }
 
-    init(route: @escaping @Sendable () -> Route?, attest: AppAttestClient = .shared, session: URLSession?, gate: any UsageGate = DeviceUsageGate()) {
+    init(route: @escaping @Sendable () -> Route?, attest: AppAttestClient = .shared, session: URLSession?,
+         connection: ClaudeConnection? = nil, gate: any UsageGate = DeviceUsageGate()) {
         self.route = route
         self.attest = attest
         self.gate = gate
-        if let session {
-            self.session = session
-        } else {
-            let configuration = URLSessionConfiguration.ephemeral
-            // 長い thinking の間も ping が来る。止まったストリームはランナーの見張り(`streamIdle`)で切る。
-            configuration.timeoutIntervalForRequest = 600
-            configuration.timeoutIntervalForResource = 3_600
-            configuration.waitsForConnectivity = false
-            self.session = URLSession(configuration: configuration)
-        }
+        self.injectedSession = session
+        self.connection = connection ?? ClaudeConnection()
     }
 
     /// 送る要求と、App Attest の時はその token(401 の時に捨てるため)。
@@ -211,5 +232,69 @@ nonisolated enum ClaudeCacheDiagnosis {
         if tokens.cacheRead > 0 { return tokens.input + tokens.cacheWrite5m + tokens.cacheWrite1h > 0 ? "partial_hit" : "hit" }
         if diagnosis == "no_divergence" { return "expired" }
         return diagnosis == nil ? "cold" : "miss_" + diagnosis!
+    }
+}
+
+/// Claude(api.anthropic.com)へ送る時の接続(URLSession 1 つ)。しばらく使っていない接続は使い回さず、新しく張り直す。
+///
+/// なぜ(2026-12-08、iPad): 手書きの答案を書いている間に、前の採点で開いた接続が途中の経路で黙って切れる。
+/// URLSession はそれを知らずに次の要求を同じ接続に載せるので、応答の見出しが返らないまま読み取りの期限まで待つ。
+/// ChatGPT の経路(`ChatGPTConnection`)と同じく、`idleLimit` 秒より長く使っていない時と、要求が失敗した時・
+/// 時間切れやキャンセルで中断した時は、古い接続を捨てて新しい URLSession を使う。
+nonisolated final class ClaudeConnection: @unchecked Sendable {
+    /// これより長く使っていない接続は張り直す(秒)。家庭の回線や VPN が UDP・TCP の対応を忘れる早い方(約 30 秒)に合わせる。
+    static let idleLimit: TimeInterval = 30
+
+    private let lock: NSLock = NSLock()
+    private let now: @Sendable () -> TimeInterval
+    private let make: @Sendable () -> URLSession
+    private var current: URLSession?
+    private var lastUsed: TimeInterval = 0
+    /// 張り直した回数(テストと記録用)。
+    private(set) var generation: Int = 0
+
+    init(now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSince1970 },
+         make: @escaping @Sendable () -> URLSession = ClaudeConnection.makeSession) {
+        self.now = now
+        self.make = make
+    }
+
+    /// 送る時に使う URLSession。`fresh` は今回張り直したか(要求の記録に残す)。
+    func session() -> (session: URLSession, fresh: Bool) {
+        lock.withLock {
+            let time = now()
+            if let current, time - lastUsed <= Self.idleLimit {
+                lastUsed = time
+                return (current, false)
+            }
+            current?.finishTasksAndInvalidate()
+            let session = make()
+            current = session
+            lastUsed = time
+            generation += 1
+            return (session, true)
+        }
+    }
+
+    /// 応答のバイトが届いた: 接続はまだ生きている。
+    func touch() {
+        lock.withLock { lastUsed = now() }
+    }
+
+    /// 要求が失敗した・時間切れやキャンセルで中断した: 次の要求は新しい接続で送る。
+    func discard() {
+        lock.withLock {
+            current?.finishTasksAndInvalidate()
+            current = nil
+        }
+    }
+
+    /// 止まったストリームはランナーの見張り(`streamIdle`)で切る。
+    static func makeSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 600
+        configuration.timeoutIntervalForResource = 3_600
+        configuration.waitsForConnectivity = false
+        return URLSession(configuration: configuration)
     }
 }

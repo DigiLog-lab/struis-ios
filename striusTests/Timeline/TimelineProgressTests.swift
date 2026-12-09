@@ -427,6 +427,52 @@ final class TimelineProgressTests: XCTestCase {
         XCTAssertEqual(goal.dots, dots)
     }
 
+    /// 点は直近 5 問の ○× を古い順に左から出す。× が付いても、埋まった点が減って戻ったようには見せない。
+    func testGoalDotsShowTheLastFiveMarksAsTheyAre() throws {
+        var machine = F.machine(now: "2026-11-15T13:00:00.000000Z")
+        machine.put("test", F.skill("vertex"))
+        let marks = [true, true, false, true]
+        for (index, correct) in marks.enumerated() {
+            answer(&machine, "m\(index)", skill: "vertex", correct: correct, at: time("2026-11-15", index))
+        }
+        let card = F.card("c-show", skills: ["vertex"], createdAt: time("2026-11-15", 4))
+        machine.put("test", card)
+        let dots = try XCTUnwrap(machine.goalDots(for: card))
+        XCTAssertEqual(dots, [.correct, .correct, .wrong, .correct, .empty])
+        answer(&machine, "m4", skill: "vertex", correct: false, at: time("2026-11-15", 5))
+        let after = try XCTUnwrap(machine.goalDots(for: card))
+        XCTAssertEqual(after, [.correct, .correct, .wrong, .correct, .wrong])
+        XCTAssertEqual(TimelineGoalDotsButton.marksLabel(after), "直近の正誤: 正解、正解、不正解、正解、不正解")
+    }
+
+    /// 定着していて答案が無い点は、空の 5 つにはしない。
+    func testAMasteredSkillWithNoMarksShowsFiveCorrects() throws {
+        var machine = F.machine()
+        machine.put("test", F.skill("done", status: "mastered"))
+        let card = F.card("c-done", skills: ["done"])
+        machine.put("test", card)
+        XCTAssertEqual(machine.goalDots(for: card), Array(repeating: .correct, count: 5))
+    }
+
+    /// 「今日 N問」は、採点が終わった答案だけ。採点中・失敗・読み取れなかったものは数えない。
+    func testAnsweredTodayCountsOnlyFinishedAnswers() {
+        var machine = F.machine()
+        machine.put("test", F.card("c1"))
+        let grading = machine.recordCapture(cardID: "c1", capturePath: "timeline-ink-a.jpg", seconds: 4, assisted: false)
+        XCTAssertEqual(machine.answeredToday, 0)
+        machine.failGrading(attemptID: grading)
+        XCTAssertEqual(machine.answeredToday, 0)
+        let unread = machine.recordCapture(cardID: "c1", capturePath: "timeline-ink-b.jpg", seconds: 4, assisted: false)
+        _ = machine.applyGrading(attemptID: unread, grading: TimelineMachine.Grading(readable: false, grade: "wrong"))
+        XCTAssertEqual(machine.answeredToday, 0)
+        let done = machine.recordCapture(cardID: "c1", capturePath: "timeline-ink-c.jpg", seconds: 4, assisted: false)
+        _ = machine.applyGrading(attemptID: done, grading: TimelineMachine.Grading(grade: "wrong", learnerAnswer: "1"))
+        XCTAssertEqual(machine.answeredToday, 1)
+        let correct = machine.recordCapture(cardID: "c1", capturePath: "timeline-ink-d.jpg", seconds: 4, assisted: false)
+        _ = machine.applyGrading(attemptID: correct, grading: TimelineMachine.Grading(grade: "correct", learnerAnswer: "0"))
+        XCTAssertEqual(machine.answeredToday, 2)
+    }
+
     /// 傾きの小ネタ: 端末の座標の重力を、画面の向きの座標に直す。どの向きでも、画面の下が真下の時は (0, -1) になる。
     func testGravityIsTurnedIntoTheInterfaceOrientation() {
         let cases: [(orientation: UIInterfaceOrientation, x: Double, y: Double)] = [

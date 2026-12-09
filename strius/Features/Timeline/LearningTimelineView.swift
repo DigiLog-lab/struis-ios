@@ -585,7 +585,7 @@ struct LearningTimelineView: View {
         }
     }
 
-    /// 区切りまでの問題数(2026-12-02)。区切りは、今のカードのスキルが「先へ進んでよい」になる所。
+    /// 直近 5 問の ○×(2026-12-09)。区切りの判定(直近5問中4問 ○)は変えない。
     /// 押すと、知識グラフの画面が開く。カードのスキルが知識グラフに無い時は出さない。
     @ViewBuilder
     private var goalDots: some View {
@@ -1059,11 +1059,12 @@ struct LearningTimelineView: View {
                 }
             case .grading:
                 VStack(alignment: .trailing, spacing: 14) {
-                    // AI が今考えていることの見出し(チャットと同じ仕組み)。高さを決めておき、見出しの長さでカプセルが動かないようにする。
+                    // AI が今考えていることの見出し(チャットと同じ仕組み)。1 分を超えたら「止める」を出す。
+                    // 高さを固定すると、止めるボタンが 44pt の中に入らず押せない(2026-12-08)。
                     if let attemptID = store.lastAttemptID {
-                        TurnLiveLine(keys: [TurnActivityKey.target(attemptID)], font: Typography.micro)
+                        TurnLiveLine(keys: [TurnActivityKey.target(attemptID)], onStop: { Task { await store.stopGrading() } }, font: Typography.micro)
                             .multilineTextAlignment(.trailing)
-                            .frame(width: 168, height: 44, alignment: .bottomTrailing)
+                            .frame(minWidth: 168, minHeight: 44, alignment: .bottomTrailing)
                     }
                     // 送るボタンが横に伸びた「採点中」のカプセル(形は液体の層が描く)。場所は送るボタンと同じにする
                     // (下に「送る」の文字の分を空ける)。押すとぷるんと揺れる。
@@ -1080,7 +1081,7 @@ struct LearningTimelineView: View {
                         Text("送る").font(Typography.sans(size: 12, weight: .bold)).hidden()
                     }
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("timeline-grading")
             case .result:
                 if let card = store.current {
@@ -1278,7 +1279,12 @@ struct LearningTimelineView: View {
 
     @discardableResult
     private func sendInk() -> Bool {
-        guard let answer = ink.answer() else { return false }
+        let wrote = ink.hasMeaningfulInk
+        guard let answer = ink.answer() else {
+            // 線はあるのに画像を作れなかった: 黙って終わらせず、画面で知らせる。
+            if wrote { Task { await store.noteInkExportFailed() } }
+            return false
+        }
         Task { await store.submit(image: answer.data, ink: answer) }
         return true
     }

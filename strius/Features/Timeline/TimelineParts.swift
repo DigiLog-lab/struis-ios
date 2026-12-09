@@ -958,10 +958,16 @@ final class TimelineInkController {
     /// 白地に書いた線(JPEG)。何も書いていなければ nil。
     func image() -> Data? { answer()?.data }
 
+    /// 線が載っているか(点や短い線は除く)。画像を作れなかった時に、線が無かった時と分ける。
+    var hasMeaningfulInk: Bool {
+        guard let canvas else { return false }
+        return TimelineInkCanvas.hasMeaningfulInk(canvas.drawing)
+    }
+
     /// 送る答案: 白地に書いた線(JPEG)と、その画像を作った紙の範囲・画像の大きさ・線(赤ペンを書く面に戻すため)。
     /// ダークモードでは PencilKit が線を明るい色に反転して描くため、白地に重ねる画像はライトモードの色で描く。
     func answer() -> TimelineInkAnswer? {
-        guard let canvas, TimelineInkCanvas.hasMeaningfulInk(canvas.drawing) else { return nil }
+        guard hasMeaningfulInk, let canvas else { return nil }
         return Self.answer(for: canvas.drawing)
     }
 
@@ -974,8 +980,8 @@ final class TimelineInkController {
         var composed: UIImage?
         for _ in 0..<3 {
             composed = compose(drawing, bounds: bounds, scale: scale)
-            if let pixels = composed?.cgImage, !TimelineInkExport.isAllDark(pixels) { break }
-            inkLog.error("timeline ink export came out dark at scale \(Double(scale), privacy: .public); retrying smaller")
+            if let pixels = composed?.cgImage, TimelineInkExport.isUsable(pixels) { break }
+            inkLog.error("timeline ink export came out blank or dark at scale \(Double(scale), privacy: .public); retrying smaller")
             composed = nil
             scale /= 2
         }
@@ -1021,8 +1027,32 @@ nonisolated enum TimelineInkExport {
         return min(preferredScale, maxSide / max(width, height), (maxPixels / (width * height)).squareRoot())
     }
 
-    /// 描いた画像が全面ほぼ黒か(白地に描くので、正しく描けていれば明るい画素が必ずある)。
+    /// 送ってよいか。真っ黒でも、インクの無い真っ白でもない。
+    static func isUsable(_ image: CGImage) -> Bool {
+        !isAllDark(image) && hasVisibleInk(image)
+    }
+
+    /// 描いた画像が全面ほぼ黒か(白地に描くので、正しく描けていれば明るい画素が必ずある)。見られない時は黒とは扱わない。
     static func isAllDark(_ image: CGImage) -> Bool {
+        guard let pixels = sample(image) else { return false }
+        var brightest: UInt8 = 0
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            brightest = max(brightest, pixels[index], pixels[index + 1], pixels[index + 2])
+        }
+        return brightest < 16
+    }
+
+    /// インクが載っているか。真っ白(線が描かれず、下地だけ)なら false。見られない時は true(送れない方に倒さない)。
+    static func hasVisibleInk(_ image: CGImage) -> Bool {
+        guard let pixels = sample(image) else { return true }
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            if pixels[index] < 240 || pixels[index + 1] < 240 || pixels[index + 2] < 240 { return true }
+        }
+        return false
+    }
+
+    /// 32×32 に縮めた画素。失敗したら nil。
+    private static func sample(_ image: CGImage) -> [UInt8]? {
         let side: Int = 32
         var pixels: [UInt8] = [UInt8](repeating: 0, count: side * side * 4)
         let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
@@ -1032,12 +1062,7 @@ nonisolated enum TimelineInkExport {
             context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
             return true
         }
-        guard drawn else { return false }
-        var brightest: UInt8 = 0
-        for index in stride(from: 0, to: pixels.count, by: 4) {
-            brightest = max(brightest, pixels[index], pixels[index + 1], pixels[index + 2])
-        }
-        return brightest < 16
+        return drawn ? pixels : nil
     }
 }
 
