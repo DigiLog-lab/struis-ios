@@ -84,10 +84,12 @@ nonisolated struct TimelineMachine {
         batches.values.filter { $0.purpose == purpose && $0.status == "requested" }.max { $0.createdAt < $1.createdAt }
     }
 
-    /// 今日の解答(飛ばした問題は除く)の数。上端の「今日 N問」。
+    /// 今日、採点が終わった答案の数。上端の「今日 N問」。
+    /// 採点中・失敗・読み取れなかった・飛ばした問題は数えない(送った瞬間に増やすと、採点が止まっても数が進む。2026-12-08)。
     var answeredToday: Int {
         let today = today
-        return attempts.values.filter { TimelineRules.day($0.createdAt, calendar: calendar) == today && $0.verdict != "skipped" }.count
+        let counted: Set<String> = ["correct", "wrong", "answered"]
+        return attempts.values.filter { TimelineRules.day($0.createdAt, calendar: calendar) == today && counted.contains($0.verdict) }.count
     }
 
     /// 今日の最初の解答の時刻(「時計 14分」)。
@@ -695,7 +697,7 @@ nonisolated struct TimelineMachine {
             row.countsForAccuracy = false
             // 画面に書いた答案に「撮り直して」とは言わない(2026-12-07)。
             let retry: String = TimelineTurns.isInkCapture(row.capturePath) ? "字が読めませんでした。もう一度書いて送ってください。" : "字が読めませんでした。撮り直してください。"
-            row.feedback = grading.comment.isEmpty ? retry : grading.comment
+            row.feedback = TimelineTurns.learnerFacingFeedback(capturePath: row.capturePath, comment: grading.comment, fallback: retry)
             row.transcript = grading.transcript
             row.notes = grading.notes
             put("timeline.attempt_unreadable", row)
@@ -767,12 +769,13 @@ nonisolated struct TimelineMachine {
                               countsForUnitHome: !broken && TimelineRules.countsForUnitHome(card: card, firstTry: row.firstTry, assisted: row.assisted))
     }
 
-    mutating func failGrading(attemptID: String) {
+    /// 採点を失敗にする。`feedback` が無ければ、書く面の答案には「送ってください」、紙の答案には「撮ってください」。
+    mutating func failGrading(attemptID: String, feedback: String? = nil) {
         guard var row = attempts[attemptID] else { return }
         row.verdict = "failed"
         row.countsForAccuracy = false
         row.gradedAt = now()
-        row.feedback = "採点できませんでした。もう一度撮ってください。"
+        row.feedback = feedback ?? TimelineTurns.gradingFailureMessage(capturePath: row.capturePath)
         put("timeline.attempt_failed", row)
         reopen(row.cardId)
         logAttempt(attemptID)

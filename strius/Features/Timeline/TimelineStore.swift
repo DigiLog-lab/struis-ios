@@ -136,6 +136,10 @@ final class TimelineStore {
                     // 5枚のターンが 1 つ終わった: 待っている依頼なら、持ち主のいないまま残っていないか確かめる。
                     let finishing: String = notice.turnID
                     Task { @MainActor [weak self] in await self?.batchTurnSettled(target, finishing: finishing) }
+                case .timelineAnswer, .timelineGrading:
+                    // 読み取り・採点が 1 つ終わった: 答案が「採点中」のまま、続きのターンが無ければ失敗にして解く画面へ戻す。
+                    let finishing: String = notice.turnID
+                    Task { @MainActor [weak self] in await self?.settleGradingIfAbandoned(target, finishing: finishing) }
                 default:
                     break
                 }
@@ -426,7 +430,11 @@ final class TimelineStore {
         // 離れていた時間は、カードを出す(出した時刻が書き換わる)前に測る。
         let lastActivity: Date? = machine.lastActivityAt.flatMap(LedgerClock.parse)
         let resume = TimelineRules.resumeCard(cards: Array(machine.cards.values), attempts: machine.orderedAttempts, today: today)
-        let keep = Set([resume?.id].compactMap { $0 })
+        // 採点の途中でアプリが閉じても、この端末の答案のカードは捨てない。
+        // iCloud で届いた別の端末の「採点中」は戻さない(戻すと、働いているターンがこちらに無いので失敗にしてしまい、
+        // 向こうの採点結果が届かなくなる)。
+        let pendingGrading = await localGradingAttempt()
+        let keep = Set([resume?.id, pendingGrading?.cardId].compactMap { $0 })
         let past = pastSolved()
         await commit { machine in
             machine.markLegacyExpansion()
@@ -434,6 +442,25 @@ final class TimelineStore {
             if resume == nil, machine.rapidCards.isEmpty, machine.historyCards.isEmpty {
                 for item in past { machine.insertHistory(prompt: item.prompt, answerKey: item.answerKey, subunitID: item.subunitID, unitTitle: item.unit, solvedAt: item.at) }
             }
+        }
+        // 採点の途中で閉じた: その答案の採点画面に戻す。結果がもう届いていれば、結果の画面へ進む。
+        if let pending = pendingGrading, machine.cards[pending.cardId] != nil {
+            currentID = pending.cardId
+            lastAttemptID = pending.id
+            assisted = assistedIDs.contains(pending.cardId)
+            phase = .grading(pending.id)
+            if machine.attempts[pending.id]?.verdict != "grading" {
+                await reload()
+                return
+            }
+            if let last = lastActivity {
+                await warmupOnReturn(awaySeconds: Date().timeIntervalSince(last), midCard: false, launch: true)
+            }
+            await ensureGraphWork()
+            await ensurePlanWork()
+            await requestBatch()
+            await settleGradingIfAbandoned(pending.id)
+            return
         }
         // 解く範囲を固定していれば、1枚目もその範囲から選ぶ(固定した時に捨てた昨日の続きを、起動で戻さない)。
         let pinnedID: String? = pinnedUnit?.id
@@ -1358,6 +1385,55 @@ final class TimelineStore {
     }
 
     /// 待ちの画面の「止める」: 待っている5枚の依頼を止める(止まった依頼は失敗になり、「もう一度」を出す)。
+    /// 採点中の「止める」。答案を失敗にして解く画面へ戻し、走っている読み取り・採点を切る。
+    /// 先に失敗にするので、切れたターンが 2 段目を始めたり、後から正解で上書きしたりしない。
+    func stopGrading() async {
+        guard case .grading(let attemptID) = phase else { return }
+        await commit { machine in
+            if machine.attempts[attemptID]?.verdict == "grading" {
+                machine.failGrading(attemptID: attemptID, feedback: TimelineTurns.stoppedGrading)
+            }
+        }
+        await turns.interrupt(targetID: attemptID)
+    }
+
+    /// 書く面の答案の画像を作れなかった。解く画面のまま、理由を出す。
+    func noteInkExportFailed() {
+        actionError = TimelineTurns.inkExportFailure
+    }
+
+    /// この端末が書いた、いちばん新しい「採点中」の答案。別の端末から同期された答案は含めない。
+    private func localGradingAttempt() async -> TimelineAttemptRecord? {
+        let candidates = machine.attempts.values.filter { $0.verdict == "grading" }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        guard !candidates.isEmpty else { return nil }
+        let deviceID = ledger.deviceID
+        let ids = Set(candidates.map(\.id))
+        let own: Set<String>? = try? await ledger.read { db in
+            try Set(ids.filter { try Ledger.isLocal(.timelineAttempts, $0, deviceID: deviceID, db) })
+        }
+        guard let own else { return nil }
+        return candidates.last { own.contains($0.id) }
+    }
+
+    /// この端末の採点のターンが終わったのに、答案が「採点中」のまま残っていたら失敗にする(解く画面へ戻る)。
+    /// 続きのターン(読み取りの次の採点、起動時に組み直す行)がある間は、そのまま待つ。
+    /// 別の端末の答案は失敗にしない(その端末で採点が続いている)。
+    func settleGradingIfAbandoned(_ attemptID: String, finishing: String? = nil) async {
+        await reload()
+        guard case .grading(let shown) = phase, shown == attemptID else { return }
+        guard machine.attempts[attemptID]?.verdict == "grading" else { return }
+        let deviceID = ledger.deviceID
+        let local = (try? await ledger.read { db in try Ledger.isLocal(.timelineAttempts, attemptID, deviceID: deviceID, db) }) ?? false
+        guard local else { return }
+        guard !(await turns.isWorking(on: attemptID, excluding: finishing)) else { return }
+        guard machine.attempts[attemptID]?.verdict == "grading" else { return }
+        await commit { machine in
+            if machine.attempts[attemptID]?.verdict == "grading" {
+                machine.failGrading(attemptID: attemptID)
+            }
+        }
+    }
+
     func stopBatch() async {
         guard phase == .waiting, let id = awaitedBatchID else { return }
         await turns.interrupt(targetID: id)
@@ -1437,8 +1513,9 @@ final class TimelineStore {
                 // 開いたまま日をまたいだ時も、その日の計画を頼む。
                 await ensurePlanWork()
             } else {
-                // 読めなかった・採点できなかった: 撮り直してもらう。
-                actionError = attempt.feedback.isEmpty ? TimelineTurns.gradingFailure : attempt.feedback
+                // 読めなかった・採点できなかった: 書き直してもらう。書く面の答案には「撮ってください」と言わない。
+                let fallback = TimelineTurns.gradingFailureMessage(capturePath: attempt.capturePath)
+                actionError = TimelineTurns.learnerFacingFeedback(capturePath: attempt.capturePath, comment: attempt.feedback, fallback: fallback)
                 lastAttemptID = nil
                 phase = .solving
             }

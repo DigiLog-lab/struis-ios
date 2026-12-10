@@ -1,7 +1,7 @@
 import SwiftUI
 
 // 「区切りまでの問題数」の点と、知識グラフの画面(検討中の見せ方。2026-12-02)。
-// - タイムラインの上の帯に、小さい点が並ぶ。区切り(今解いている問題のスキルが「先へ進んでよい」になる所)までの問題数を表す。
+// - タイムラインの上の帯に、小さい点が並ぶ。今のスキルの直近 5 問の ○×(足りない分は空)。区切りの判定そのものは変えない。
 //   解いた後のカードには何も足さない(粒のカードは目立ちすぎた)。
 // - 点の列を押すと、知識グラフの画面(`TimelineSkillTreeScreen`)が、点の列から広がる形で開く。上が前提、下がそれを使う先。
 //   今解いている問題のスキルの粒は、輪で囲む。
@@ -20,6 +20,18 @@ struct TimelineGoalDotsButton: View {
     @State private var tree: TimelineSkillDropGraph?
     @Namespace private var zoom: Namespace.ID
     private static let zoomID: String = "timeline-goal-dots"
+
+    /// 見えている点をそのまま読む(「あと何問」とは言わない。空の点は、まだ 5 問に足りない分)。
+    static func marksLabel(_ dots: [TimelineGoalDot]) -> String {
+        let words: [String] = dots.map { dot in
+            switch dot {
+            case .correct: return "正解"
+            case .wrong: return "不正解"
+            case .empty: return "まだ"
+            }
+        }
+        return "直近の正誤: " + words.joined(separator: "、")
+    }
 
     var body: some View {
         HStack(spacing: 5) {
@@ -40,7 +52,7 @@ struct TimelineGoalDotsButton: View {
         .onTapGesture { tree = makeTree() }
         .timelineInkPassThrough()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("区切りまで あと \(dots.filter { $0 == .empty }.count) 問")
+        .accessibilityLabel(Self.marksLabel(dots))
         .accessibilityHint("スキルのつながりを開く")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("timeline-goal-dots")

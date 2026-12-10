@@ -415,6 +415,83 @@ final class ClaudeTurnRunnerTests: XCTestCase {
         let openai: String = old.replacingOccurrences(of: #""config":{}"#, with: #""config":{},"provider":"openai""#)
         XCTAssertEqual(try JSONDecoder().decode(TurnPlan.ThreadSpec.self, from: Data(openai.utf8)).provider, .anthropic)
     }
+
+    // MARK: - 黙って切れた接続
+
+    /// 応答の見出しが届かない接続は捨て、次の要求は新しい接続で送る(2026-12-08、採点が読み取りの期限まで止まった)。
+    func testMissingResponseHeadersRetryOnAFreshConnection() async throws {
+        HeaderGate.hits = 0
+        HeaderGate.holdUntil = 1
+        HeaderGate.body = Self.answer("届いた")
+        let connection = ClaudeConnection(make: { HeaderGate.session() })
+        var timeouts = ClaudeTurnRunner.Timeouts()
+        timeouts.responseStart = .milliseconds(400)
+        let runner = try managedRunner(connection: connection, timeouts: timeouts)
+        let plan = try await chatPlan(thread: nil, mode: .start, text: "こんにちは")
+        let outcome = try await runner.run(plan, progress: { _ in })
+        XCTAssertEqual(outcome.status, .completed, outcome.error ?? "")
+        XCTAssertGreaterThanOrEqual(HeaderGate.hits, 2, "1 回目は見出しが届かず、送り直している")
+        XCTAssertGreaterThanOrEqual(connection.generation, 2, "送り直しは新しい接続")
+    }
+
+    /// 時間切れやキャンセルで中断した接続は、次に使い回さない。
+    func testCancellingATurnDiscardsTheClaudeConnection() async throws {
+        HeaderGate.hits = 0
+        HeaderGate.holdUntil = .max
+        HeaderGate.body = ""
+        let connection = ClaudeConnection(make: { HeaderGate.session() })
+        var timeouts = ClaudeTurnRunner.Timeouts()
+        timeouts.responseStart = .seconds(30)
+        let runner = try managedRunner(connection: connection, timeouts: timeouts)
+        let plan = try await chatPlan(thread: nil, mode: .start, text: "こんにちは")
+        let task = Task { try await runner.run(plan, progress: { _ in }) }
+        for _ in 0..<100 where HeaderGate.hits < 1 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertGreaterThanOrEqual(HeaderGate.hits, 1, "要求を送り始めている")
+        await runner.interrupt(planID: plan.id)
+        let outcome = try await task.value
+        XCTAssertEqual(outcome.status, .interrupted)
+        XCTAssertTrue(connection.session().fresh, "中断した接続を次の要求に使い回さない")
+    }
+
+    private func managedRunner(connection: ClaudeConnection, timeouts: ClaudeTurnRunner.Timeouts) throws -> ClaudeTurnRunner {
+        let upstream = ClaudeUpstream(
+            route: { .apiKey(baseURL: URL(string: "https://stub.invalid")!, key: "sk-test") },
+            session: nil, connection: connection, gate: OpenUsageGate()
+        )
+        return ClaudeTurnRunner(assets: assets, conversations: conversations, upstream: upstream, timeouts: timeouts,
+                                contextStore: context, prepareCommands: {})
+    }
+}
+
+/// 最初の `holdUntil` 回は応答の見出しを返さず、その後は SSE を返す。
+private final class HeaderGate: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var hits: Int = 0
+    nonisolated(unsafe) static var holdUntil: Int = 1
+    nonisolated(unsafe) static var body: String = ""
+
+    static func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [HeaderGate.self]
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 60
+        return URLSession(configuration: configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let hit = Self.hits
+        Self.hits += 1
+        guard hit >= Self.holdUntil else { return }
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": "text/event-stream"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(Self.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }
 
 /// 届いた要求の本文を順に残す。
