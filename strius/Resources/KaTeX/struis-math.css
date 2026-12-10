@@ -14,8 +14,11 @@ html, body {
   overflow: hidden;
   -webkit-text-size-adjust: 100%;
 }
+/* 本文の箱は独立した組み方の文脈(flow-root)にする。block のままだと、先頭と末尾の数式(.math-scroll--display)の上下の
+   余白が #root の外へ出て(余白の相殺)、測る高さ(struis-math.js の notifyHeight)に入らない。中身は上の余白の分だけ
+   下へずれて描かれるので、その分だけ数式の下が WebView の外に出て切れていた(空欄の枠 \boxed{} の下の辺が消えた。2026-12-10 の実機の iPad)。 */
 #root {
-  display: block;
+  display: flow-root;
   box-sizing: border-box;
   max-width: 100%;
   min-width: 0;
@@ -45,7 +48,7 @@ html, body {
   max-width: 100%;
   box-sizing: border-box;
   margin: 0.42em 0 0.18em;
-  padding-bottom: 0.36em;
+  padding-bottom: 0.12em;
   overflow-x: auto;
   overflow-y: hidden;
   white-space: nowrap;

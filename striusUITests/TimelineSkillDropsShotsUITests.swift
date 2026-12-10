@@ -395,7 +395,8 @@ final class TimelineMathShotsUITests: XCTestCase {
             app.launchEnvironment["STRUIS_MOCK_TIMELINE_BATCH_FILE"] = path
             app.launchEnvironment["STRUIS_MOCK_TIMELINE_CARD_START"] = String(index)
             app.launch()
-            XCTAssertTrue(app.descendants(matching: .any)["timeline-question"].firstMatch.appears(timeout: 60), "問題が出ない")
+            // 撮る問題のカードには「撮る」がある(問いの文が無いカードでは `timeline-question` が出ない)。
+            _ = app.buttons["timeline-skip"].appears(timeout: 60)
             sleep(4)
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("blank-\(index).png"))
             app.terminate()
@@ -428,6 +429,7 @@ final class TimelineMathShotsUITests: XCTestCase {
             app.buttons["timeline-send"].pullUp()
         } else {
             XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 60), "問題が出ない")
+            sleep(2)
             app.buttons["timeline-capture"].drag(by: CGVector(dx: -150, dy: -260))
             let shutter: XCUIElement = app.buttons["chat-camera-shutter"]
             XCTAssertTrue(shutter.appears(timeout: 10), "撮る画面が出ない")

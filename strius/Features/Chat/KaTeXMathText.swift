@@ -577,7 +577,7 @@ struct KaTeXSnapshot {
 final class KaTeXSnapshotStore {
     static let shared = KaTeXSnapshotStore()
     /// 描画のスクリプト・CSS を変えたら上げる(古い画像を使わない)。
-    static let rendererVersion = "2026-10-03.3"
+    static let rendererVersion = "2026-12-10.1"
     private static let fileLimit = 3_000
 
     private final class Box {
