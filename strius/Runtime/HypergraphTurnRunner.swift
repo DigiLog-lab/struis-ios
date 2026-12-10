@@ -478,16 +478,17 @@ actor HypergraphTurnRunner: TurnRunning {
             referenceSteps: (target?["checkpoints"] as? [String]) ?? [], cardSkills: [], lines: ext.lines
         )
         let verdict = diag.grade == "correct" ? "correct" : "wrong"
+        let item: [String: Any] = [
+            "label": "(1)",
+            "prompt_text": String(promptText.prefix(120)),
+            "matched_problem_id": (probID as Any?) ?? NSNull(),
+            "verdict": verdict,
+            "error_tag": verdict == "correct" ? "" : Self.diagnosisTag(diag.errorKind),
+            "note": diag.explanationJP,
+        ]
         return [
             "readable": true,
-            "items": [[
-                "label": "(1)",
-                "prompt_text": String(promptText.prefix(120)),
-                "matched_problem_id": probID ?? NSNull(),
-                "verdict": verdict,
-                "error_tag": verdict == "correct" ? "" : diagnosisTag(diag.errorKind),
-                "note": diag.explanationJP,
-            ]],
+            "items": [item],
             "candidates": [[String: Any]](),
             "new_subunit": NSNull(),
             "note": "オンデバイス構造採点完了",
