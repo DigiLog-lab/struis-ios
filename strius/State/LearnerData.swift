@@ -47,9 +47,10 @@ final class LearnerData {
             stateURL: StruisPaths.root.appendingPathComponent("sync/engine-state.json"),
             temporary: FileManager.default.temporaryDirectory.appendingPathComponent("struis-sync", isDirectory: true)
         ) : nil)
+        let useHypergraph = HypergraphTurnRunner.isEnabled
         var useMock = false
         #if DEBUG
-        useMock = MockTurnRunner.isEnabled || runtime == nil || (SimulatorFixtures.isEnabled && !DeviceRuntime.isForcedInFixtures)
+        useMock = !useHypergraph && (MockTurnRunner.isEnabled || runtime == nil || (SimulatorFixtures.isEnabled && !DeviceRuntime.isForcedInFixtures))
         #endif
         let cache: AssetCache = AssetCache()
         assets = cache
@@ -57,26 +58,30 @@ final class LearnerData {
         let claude: (DeviceRuntime) -> ClaudeTurnRunner = { runtime in
             ClaudeTurnRunner(assets: cache, conversations: conversations) { await runtime.start() }
         }
-        #if DEBUG
-        // Simulator の実 AI の検証では `STRUIS_DEVICE_RUNTIME=1` も要る(無いとモック)。
-        if useMock {
-            runner = MockTurnRunner()
-        } else if prototype {
-            runner = PrototypeTurnRunnerProxy(live: claude(runtime!))
+        if useHypergraph {
+            runner = HypergraphTurnRunner()
         } else {
+            #if DEBUG
+            // Simulator の実 AI の検証では `STRUIS_DEVICE_RUNTIME=1` も要る(無いとモック)。
+            if useMock {
+                runner = MockTurnRunner()
+            } else if prototype {
+                runner = PrototypeTurnRunnerProxy(live: claude(runtime!))
+            } else {
+                runner = claude(runtime!)
+            }
+            #elseif STRUIS_INTERNAL
+            let liveRunner = claude(runtime!)
+            if prototype {
+                runner = PrototypeTurnRunnerProxy(live: liveRunner)
+            } else {
+                runner = liveRunner
+            }
+            #else
             runner = claude(runtime!)
+            #endif
         }
-        #elseif STRUIS_INTERNAL
-        let liveRunner = claude(runtime!)
-        if prototype {
-            runner = PrototypeTurnRunnerProxy(live: liveRunner)
-        } else {
-            runner = liveRunner
-        }
-        #else
-        runner = claude(runtime!)
-        #endif
-        usesMockTurns = useMock
+        usesMockTurns = useMock || useHypergraph
         turns = TurnCoordinator(ledger: ledger, assets: assets, runner: runner)
         TimelineQueryHost.install(ledger)
     }

@@ -107,6 +107,7 @@ final class TimelineStore {
     var limitPrompt: UsageLimitPrompt?
     /// 新しい作業(新しいカード・5枚の依頼)を利用枠が止める理由(nil なら出せる)。テストで差し替える。
     var newWorkDenial: @MainActor () -> UsageDenial? = {
+        if HypergraphTurnRunner.isEnabled { return nil }
         #if DEBUG || STRUIS_INTERNAL
         // 送り先が ChatGPT の時は利用者の ChatGPT のプランで動くので、Struis の利用枠では止めない。
         if ChatGPTAccount.isActive { return nil }
@@ -1093,6 +1094,7 @@ final class TimelineStore {
     /// 既定の送り口。単体テストとモックのターンでは頼まない(テストは `drillTransport` を差し替える)。
     nonisolated static var defaultDrillTransport: (any DrillAuthoringTransport)? {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return nil }
+        if HypergraphTurnRunner.isEnabled { return nil }
         #if DEBUG
         if MockTurnRunner.isEnabled { return nil }
         #endif
