@@ -397,7 +397,8 @@ final class TimelineMathShotsUITests: XCTestCase {
             app.launch()
             // 撮る問題のカードには「撮る」がある(問いの文が無いカードでは `timeline-question` が出ない)。
             _ = app.buttons["timeline-skip"].appears(timeout: 60)
-            sleep(4)
+            // WebView で描く数式(\boxed など)は、起動直後の初回は描き終わるまで時間がかかる。
+            sleep(20)
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("blank-\(index).png"))
             app.terminate()
         }

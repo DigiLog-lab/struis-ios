@@ -285,6 +285,7 @@ actor MockTurnRunner: TurnRunning {
         "quad.expand": "$\\sin kx$・$\\cos kx$ の不定積分", "quad.vertex_form": "$\\frac{1}{i}=-i$ を使った整理",
         "quad.axis_vs_range": "$e^{inx}$ の直交関係", "quad.case_split": "$(-1)^n$ の偶奇による値",
         "quad.min_moving_range": "周期 $2\\pi$ のフーリエ係数を求める",
+        "quad.graph_axis": "$\\cos x$・$\\sin x$ を指数関数で表す",
     ]
 
     /// 名前に LaTeX が入った知識グラフ(`STRUIS_MOCK_TIMELINE_LATEX_NAMES=1`。実際の出題で `$\sin kx$` などの名前が来る時の画面を確かめる)。
@@ -342,7 +343,7 @@ actor MockTurnRunner: TurnRunning {
             } else {
                 uses = [["id": "quad.graph_axis", "name": "グラフの軸と頂点", "kind": "concept", "in_unit": false]]
             }
-            return ["node_id": id, "problem": "y = 2x^2 - 8x + 3(0 ≤ x ≤ 3)の最小値", "steps": [["text": "平方完成して軸を出す", "uses": uses]]]
+            return ["node_id": id, "problem": "y = 2x^2 - 8x + 3(0 ≤ x ≤ 3)の最小値", "steps": [["text": "平方完成して軸を出す", "uses": uses.map(latexNamed)]]]
         }
         return ["items": items, "notes": ""]
     }
