@@ -1061,10 +1061,14 @@ struct LearningTimelineView: View {
                 VStack(alignment: .trailing, spacing: 14) {
                     // AI が今考えていることの見出し(チャットと同じ仕組み)。1 分を超えたら「止める」を出す。
                     // 高さを固定すると、止めるボタンが 44pt の中に入らず押せない(2026-12-08)。
+                    // TurnLiveLine は横いっぱいに広がるので、幅に上限を付けて右に寄せる。上限が無いと、この列が画面の
+                    // 幅いっぱいに広がり、文が画面の左端(iPad では問題のカードの下)に出ていた(2026-12-11)。
                     if let attemptID = store.lastAttemptID {
-                        TurnLiveLine(keys: [TurnActivityKey.target(attemptID)], onStop: { Task { await store.stopGrading() } }, font: Typography.micro)
+                        TurnLiveLine(keys: [TurnActivityKey.target(attemptID)], onStop: { Task { await store.stopGrading() } },
+                                     font: Typography.micro, alignment: .trailing)
                             .multilineTextAlignment(.trailing)
-                            .frame(minWidth: 168, minHeight: 44, alignment: .bottomTrailing)
+                            .frame(width: layout.isPad ? 280 : 220)
+                            .frame(minHeight: 44, alignment: .bottomTrailing)
                     }
                     // 送るボタンが横に伸びた「採点中」のカプセル(形は液体の層が描く)。場所は送るボタンと同じにする
                     // (下に「送る」の文字の分を空ける)。押すとぷるんと揺れる。
