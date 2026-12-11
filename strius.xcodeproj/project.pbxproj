@@ -310,6 +310,7 @@
 		E8D67718F165FD4CBD532CDB /* StruisButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8BAE14D6DFABB3DD7F33BB5 /* StruisButtonStyle.swift */; };
 		E80D53B19732364B03AB42CD /* PrototypeTestPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8956A8884332C0FDEDF12A4 /* PrototypeTestPresets.swift */; };
 		E8214DC3F544B035E98795F2 /* ChatGPTConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8E238FA9517CFFB62D827BB /* ChatGPTConnection.swift */; };
+		E81F46E70D70001F457CDEC0 /* TimelineOrbSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8C6C73B22102CA46F46CFBC /* TimelineOrbSample.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -649,6 +650,7 @@
 		E8BAE14D6DFABB3DD7F33BB5 /* StruisButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StruisButtonStyle.swift; sourceTree = "<group>"; };
 		E8956A8884332C0FDEDF12A4 /* PrototypeTestPresets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrototypeTestPresets.swift; sourceTree = "<group>"; };
 		E8E238FA9517CFFB62D827BB /* ChatGPTConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTConnection.swift; sourceTree = "<group>"; };
+		E8C6C73B22102CA46F46CFBC /* TimelineOrbSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineOrbSample.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -1213,6 +1215,7 @@
 				E80D8B2DB6EBBC00722D149D /* ProgressLabView.swift */,
 				E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */,
 				E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */,
+				E8C6C73B22102CA46F46CFBC /* TimelineOrbSample.swift */,
 			);
 			path = Timeline;
 			sourceTree = "<group>";
@@ -1933,6 +1936,7 @@
 				E8D67718F165FD4CBD532CDB /* StruisButtonStyle.swift in Sources */,
 				E80D53B19732364B03AB42CD /* PrototypeTestPresets.swift in Sources */,
 				E8214DC3F544B035E98795F2 /* ChatGPTConnection.swift in Sources */,
+				E81F46E70D70001F457CDEC0 /* TimelineOrbSample.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

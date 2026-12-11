@@ -94,6 +94,19 @@ struct striusApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if TimelineOrbSample.isEnabled {
+                TimelineOrbSampleScreen().preferredColorScheme(themePreference.colorScheme)
+            } else {
+                root
+            }
+            #else
+            root
+            #endif
+        }
+    }
+
+    private var root: some View {
             AppRootView()
                 .environment(apiClient)
                 .environment(auth)
@@ -121,6 +134,5 @@ struct striusApp: App {
                     guard let deviceRuntime, !SimulatorFixtures.isEnabled || DeviceRuntime.isForcedInFixtures else { return }
                     await deviceRuntime.start()
                 }
-        }
     }
 }
