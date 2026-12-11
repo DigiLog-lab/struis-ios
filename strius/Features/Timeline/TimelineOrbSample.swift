@@ -105,7 +105,7 @@ struct TimelineOrbSampleScreen: View {
                         Text("空から溜まり、満杯の後は濃さで進む")
                             .font(Typography.sans(size: 22, weight: .bold)).foregroundStyle(Theme.primaryText)
                     }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 14) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 10) {
                         ForEach(TimelineOrbStage.all) { stage in cell(stage) }
                     }
                     mapRow
@@ -118,17 +118,17 @@ struct TimelineOrbSampleScreen: View {
     }
 
     private func cell(_ stage: TimelineOrbStage) -> some View {
-        VStack(spacing: 10) {
-            TimelineOrbSampleBall(level: stage.level, depth: stage.depth, size: 96)
-            TimelineOrbSampleBead(level: stage.level, depth: stage.depth, size: 40)
-            VStack(spacing: 2) {
-                Text(stage.title).font(Typography.sans(size: 15, weight: .bold)).foregroundStyle(Theme.primaryText)
-                Text(stage.detail).font(Typography.caption).foregroundStyle(Theme.secondaryText)
+        HStack(spacing: 12) {
+            TimelineOrbSampleBall(level: stage.level, depth: stage.depth, size: 76)
+            VStack(alignment: .leading, spacing: 6) {
+                TimelineOrbSampleBead(level: stage.level, depth: stage.depth, size: 30)
+                Text(stage.title).font(Typography.sans(size: 14, weight: .bold)).foregroundStyle(Theme.primaryText).lineLimit(1).minimumScaleFactor(0.7)
+                Text(stage.detail).font(Typography.micro).foregroundStyle(Theme.secondaryText).lineLimit(1).minimumScaleFactor(0.7)
             }
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .background(Theme.card.opacity(0.5), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(10)
+        .background(Theme.card.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     /// スキルマップの粒を、知識グラフと同じ大きさ(50pt)で 1 列に並べたもの。
@@ -162,9 +162,10 @@ struct TimelineOrbSamplePlay: View {
             TimelineOrbSampleBall(level: stage.level, depth: stage.depth, size: 160)
             VStack(spacing: 4) {
                 Text(stage.title).font(Typography.sans(size: 24, weight: .bold)).foregroundStyle(Theme.primaryText)
-                    .contentTransition(.opacity)
                 Text(stage.detail).font(Typography.caption).foregroundStyle(Theme.secondaryText)
             }
+            .id(index)
+            .transition(.opacity)
             HStack(spacing: 10) {
                 ForEach(TimelineOrbStage.all) { item in
                     TimelineOrbSampleBead(level: item.id <= index ? item.level : 0, depth: item.id <= index ? item.depth : 0, size: 28)
