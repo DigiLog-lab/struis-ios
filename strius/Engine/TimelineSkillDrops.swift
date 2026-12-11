@@ -145,7 +145,8 @@ extension TimelineMachine {
         }
         let drops: [TimelineSkillDrop] = chosen.compactMap { id in
             guard let skill: TimelineSkillRecord = active[id] else { return nil }
-            return TimelineSkillDrop(id: id, name: skill.name, state: state(skill), isFocus: focus.contains(id), layer: layers[id] ?? 0, row: rows[id] ?? 0)
+            // 名前の LaTeX(`$\sin kx$` など)は記法が見えないよう、読める文字にして持つ(ノード名と見出しの両方で使う)。
+            return TimelineSkillDrop(id: id, name: MathPlainText.preview(skill.name), state: state(skill), isFocus: focus.contains(id), layer: layers[id] ?? 0, row: rows[id] ?? 0)
         }
         return TimelineSkillDropGraph(drops: drops, links: links, caption: TimelineSkillDropGraph.caption(for: drops))
     }

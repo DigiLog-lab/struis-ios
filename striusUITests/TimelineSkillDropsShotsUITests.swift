@@ -358,3 +358,91 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         app.terminate()
     }
 }
+
+/// 数式の出る所の見切れ・記法の露出を撮る(持ち主に見せる確かめ用。CI では流さない)。
+/// `STRUIS_MATH_SHOTS`(撮った画面を置く場所。`TEST_RUNNER_` を付けて渡す)が無ければ飛ばす。
+final class TimelineMathShotsUITests: XCTestCase {
+    @MainActor
+    private func outputDirectory() throws -> URL {
+        guard let out: String = ProcessInfo.processInfo.environment["STRUIS_MATH_SHOTS"], !out.isEmpty else {
+            throw XCTSkip("STRUIS_MATH_SHOTS が無い")
+        }
+        try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+        return URL(fileURLWithPath: out)
+    }
+
+    /// 空欄の枠(`\boxed{…}` など)の入った問題を 1 枚ずつ出して撮る。枠の書き方は実際の出題で見かけるものを並べる。
+    static let blanks: [String] = [
+        "\\int \\cos 8x\\,dx = \\boxed{\\phantom{0}}\\sin 8x + C",
+        "\\int \\cos 8x\\,dx = \\boxed{\\phantom{\\dfrac{1}{8}}}\\sin 8x + C",
+        "\\int \\cos 8x\\,dx = \\boxed{\\quad}\\,\\sin 8x + C",
+        "\\int \\cos 8x\\,dx = \\square\\,\\sin 8x + C",
+        "\\int \\cos 8x\\,dx = \\fbox{\\phantom{00}}\\sin 8x + C",
+    ]
+
+    @MainActor
+    func testBlankBoxInTheProblem() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        let path: String = NSTemporaryDirectory() + "struis-blank-batch.json"
+        let cards: [[String: Any]] = Self.blanks.map { ["prompt": "等式が成り立つように、空欄に入る数を答えなさい。", "math": $0, "answer_key": "1/8"] }
+        try JSONSerialization.data(withJSONObject: ["cards": cards]).write(to: URL(fileURLWithPath: path))
+        for index in Self.blanks.indices {
+            let app: XCUIApplication = XCUIApplication()
+            app.launchArguments = ["-skip-onboarding"]
+            app.launchEnvironment["STRUIS_DEVICE_TURNS"] = "mock"
+            app.launchEnvironment["STRUIS_DEVICE_RUNTIME"] = "0"
+            app.launchEnvironment["STRUIS_MOCK_TIMELINE_BATCH_FILE"] = path
+            app.launchEnvironment["STRUIS_MOCK_TIMELINE_CARD_START"] = String(index)
+            app.launch()
+            // 撮る問題のカードには「撮る」がある(問いの文が無いカードでは `timeline-question` が出ない)。
+            _ = app.buttons["timeline-skip"].appears(timeout: 60)
+            // WebView で描く数式(\boxed など)は、起動直後の初回は描き終わるまで時間がかかる。
+            sleep(20)
+            try XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("blank-\(index).png"))
+            app.terminate()
+        }
+    }
+
+    /// 名前に LaTeX が入った知識グラフを、問題を 2 問解いてから開いて撮る。
+    @MainActor
+    func testLatexSkillNamesInTheTree() throws {
+        let directory: URL = try outputDirectory()
+        continueAfterFailure = true
+        let app: XCUIApplication = XCUIApplication()
+        app.launchArguments = ["-skip-onboarding"]
+        app.launchEnvironment["STRUIS_DEVICE_TURNS"] = "mock"
+        app.launchEnvironment["STRUIS_DEVICE_RUNTIME"] = "0"
+        app.launchEnvironment["STRUIS_MOCK_TIMELINE_LATEX_NAMES"] = "1"
+        app.launchEnvironment["STRUIS_MOCK_TIMELINE_GRADED_SKILL"] = "quad.vertex_form"
+        app.launchEnvironment["STRUIS_TEST_CAMERA_IMAGE"] = UITestSupport.paperImagePath
+        app.launchEnvironment["STRUIS_TEST_CAPTURE_FINISH_SECONDS"] = UITestSupport.captureFinishSecondsWithoutRace
+        app.launch()
+        let result: XCUIElement = app.descendants(matching: .any)["timeline-result-correct"].firstMatch
+        let ink: XCUIElement = app.descendants(matching: .any)["timeline-ink"].firstMatch
+        XCTAssertTrue(app.descendants(matching: .any)["timeline-question"].firstMatch.appears(timeout: 60), "問題が出ない")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertTrue(ink.appears(timeout: 10), "書く面が出ない")
+            sleep(2)
+            ink.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.45))
+                .press(forDuration: 0.05, thenDragTo: ink.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+            XCTAssertTrue(app.buttons["timeline-send"].appears(timeout: 5), "書いたのに「送る」にならない")
+            app.buttons["timeline-send"].pullUp()
+        } else {
+            XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 60), "問題が出ない")
+            sleep(2)
+            app.buttons["timeline-capture"].drag(by: CGVector(dx: -150, dy: -260))
+            let shutter: XCUIElement = app.buttons["chat-camera-shutter"]
+            XCTAssertTrue(shutter.appears(timeout: 10), "撮る画面が出ない")
+            shutter.tap()
+        }
+        XCTAssertTrue(result.appears(timeout: 40), "採点の結果が出ない")
+        sleep(3)
+        try XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("names-result.png"))
+        app.descendants(matching: .any)["timeline-goal-dots"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["timeline-skill-tree-close"].appears(timeout: 10), "知識グラフの画面が開かない")
+        sleep(2)
+        try XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("names-tree.png"))
+        app.terminate()
+    }
+}

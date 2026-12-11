@@ -382,7 +382,9 @@
     "TimelineSkillDropsShotsUITests/testSkillDropsOnTheResult": "画面を撮って目で見る道具(Dev Box で手動)。撮る先(STRUIS_SKILL_DROPS_SHOTS)が無ければ飛ばす",
     "TimelineSkillDropsShotsUITests/testStepUpAfterTheGoal": "画面を撮って目で見る道具(Dev Box で手動)。撮る先(STRUIS_SKILL_DROPS_SHOTS)が無ければ飛ばす",
     "TimelineSkillDropsShotsUITests/testTimelineScreens": "画面を撮って目で見る道具(Dev Box で手動)。撮る先(STRUIS_SKILL_DROPS_SHOTS)が無ければ飛ばす",
-    "TimelineSkillDropsShotsUITests/testTimelineScreensOnPad": "画面を撮って目で見る道具(Dev Box で手動)。撮る先(STRUIS_SKILL_DROPS_SHOTS)が無ければ飛ばす"
+    "TimelineSkillDropsShotsUITests/testTimelineScreensOnPad": "画面を撮って目で見る道具(Dev Box で手動)。撮る先(STRUIS_SKILL_DROPS_SHOTS)が無ければ飛ばす",
+    "TimelineMathShotsUITests/testBlankBoxInTheProblem": "画面を撮って目で見る道具(Dev Box で手動)。撮る先(STRUIS_MATH_SHOTS)が無ければ飛ばす",
+    "TimelineMathShotsUITests/testLatexSkillNamesInTheTree": "画面を撮って目で見る道具(Dev Box で手動)。撮る先(STRUIS_MATH_SHOTS)が無ければ飛ばす"
   },
   "excluded": {
     "striusUITests/testExample": "起動するだけのテンプレート。起動の失敗は選ばれたどのUIテストでも分かる",

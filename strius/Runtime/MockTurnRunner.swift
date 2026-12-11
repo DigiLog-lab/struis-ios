@@ -281,6 +281,22 @@ actor MockTurnRunner: TurnRunning {
     /// 固定の知識グラフ(数学I・二次関数の最大と最小)。
     nonisolated static let timelineSkillIDs = ["quad.expand", "quad.vertex_form", "quad.axis_vs_range", "quad.case_split", "quad.min_moving_range"]
 
+    nonisolated private static let latexNames: [String: String] = [
+        "quad.expand": "$\\sin kx$・$\\cos kx$ の不定積分", "quad.vertex_form": "$\\frac{1}{i}=-i$ を使った整理",
+        "quad.axis_vs_range": "$e^{inx}$ の直交関係", "quad.case_split": "$(-1)^n$ の偶奇による値",
+        "quad.min_moving_range": "周期 $2\\pi$ のフーリエ係数を求める",
+        "quad.graph_axis": "$\\cos x$・$\\sin x$ を指数関数で表す",
+    ]
+
+    /// 名前に LaTeX が入った知識グラフ(`STRUIS_MOCK_TIMELINE_LATEX_NAMES=1`。実際の出題で `$\sin kx$` などの名前が来る時の画面を確かめる)。
+    nonisolated private static func latexNamed(_ node: JSONObject) -> JSONObject {
+        guard ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_LATEX_NAMES"] == "1", let id: String = node["id"] as? String,
+              let name: String = latexNames[id] else { return node }
+        var renamed: JSONObject = node
+        renamed["name"] = name
+        return renamed
+    }
+
     nonisolated static func timelineGraph(_ request: JSONObject) -> JSONObject {
         let task = request["task"] as? String ?? "build"
         if task == "decompose" { return timelineDecomposition(request) }
@@ -293,13 +309,14 @@ actor MockTurnRunner: TurnRunning {
         }
         let existing = Set((request["existing_nodes"] as? [JSONObject] ?? []).compactMap { $0["id"] as? String })
         let unitID = (request["unit"] as? JSONObject)?["id"] as? String
-        let nodes: [JSONObject] = [
+        let fixedNodes: [JSONObject] = [
             ["id": "quad.expand", "name": "展開", "kind": "procedure", "unit_id": unitID ?? NSNull()],
             ["id": "quad.vertex_form", "name": "平方完成", "kind": "procedure", "unit_id": unitID ?? NSNull()],
             ["id": "quad.axis_vs_range", "name": "軸と範囲の位置", "kind": "concept", "unit_id": unitID ?? NSNull()],
             ["id": "quad.case_split", "name": "場合分け", "kind": "procedure", "unit_id": unitID ?? NSNull()],
             ["id": "quad.min_moving_range", "name": "範囲が動くときの最小値", "kind": "combination", "unit_id": unitID ?? NSNull()],
-        ].filter { !existing.contains($0["id"] as! String) }
+        ]
+        let nodes: [JSONObject] = fixedNodes.map(latexNamed).filter { !existing.contains($0["id"] as! String) }
         let edges: [JSONObject] = [
             ["from": "quad.expand", "to": "quad.vertex_form", "relation": "prerequisite", "note": ""],
             ["from": "quad.vertex_form", "to": "quad.min_moving_range", "relation": "prerequisite", "note": ""],
@@ -326,7 +343,7 @@ actor MockTurnRunner: TurnRunning {
             } else {
                 uses = [["id": "quad.graph_axis", "name": "グラフの軸と頂点", "kind": "concept", "in_unit": false]]
             }
-            return ["node_id": id, "problem": "y = 2x^2 - 8x + 3(0 ≤ x ≤ 3)の最小値", "steps": [["text": "平方完成して軸を出す", "uses": uses]]]
+            return ["node_id": id, "problem": "y = 2x^2 - 8x + 3(0 ≤ x ≤ 3)の最小値", "steps": [["text": "平方完成して軸を出す", "uses": uses.map(latexNamed)]]]
         }
         return ["items": items, "notes": ""]
     }
