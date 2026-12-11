@@ -522,6 +522,9 @@ struct TimelineInkCanvas: UIViewRepresentable {
         canvas.showsVerticalScrollIndicator = false
         canvas.showsHorizontalScrollIndicator = false
         canvas.contentInsetAdjustmentBehavior = .never
+        // iPad は書く面が状態バーの下まで乗る。スクロールの上端のぼかし(iOS 26)が状態バーの所に書いた線を
+        // 消して見せていたので出さない(2026-12-11)。
+        canvas.topEdgeEffect.isHidden = true
         canvas.delegate = context.coordinator
         if let restore { canvas.drawing = restore }
         canvas.accessibilityIdentifier = "timeline-ink"

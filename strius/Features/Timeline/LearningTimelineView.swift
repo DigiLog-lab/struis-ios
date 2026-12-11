@@ -177,6 +177,12 @@ struct LearningTimelineView: View {
                 }
             }
         }
+        // iPad で書ける間は、画面の上端から下へ引く操作(通知センターなど)をシステムより先にアプリへ渡す。
+        // 実機で、上の帯(状態バーと「1つ戻す」「全部消す」の横)で書き始めた線が、帯の下から始まって見えた
+        // (2026-12-11)。システムが上端の操作かを見極める間、書く面に触れが届かないためと見ている。Simulator では
+        // 状態バーの高さで書き始めた線がまるごと消え、これを付けると書けた。
+        // 通知センターは、上端から2回引けば出る(iPad の標準のお絵かきアプリと同じ)。
+        .defersSystemGestures(on: layout.isPad && showsInkTools ? .top : [])
         // 指を通す区画は、画面全体(この ZStack)の座標で集め、書く面の位置を引いて書く面の座標に直す。
         .coordinateSpace(name: TimelineInkSpace.name)
         .onPreferenceChange(TimelineInkPassThroughKey.self) { inkPassThrough = $0 }
