@@ -1,0 +1,21 @@
+[+0s] pad=B438ED93-B4E7-46C9-9F88-6162B884E22E
+[+233s] built after
+[+235s] booted
+/Users/runner/work/struis-ios/struis-ios/striusUITests/TimelineDeviceLeftoverShotsUITests.swift:50: error: -[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading] : XCTAssertTrue failed - 1問目が出ない
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading]' failed (137.200 seconds).
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testWideSkillTree]' passed (26.607 seconds).
+[+440s] shot after
+2
+[+674s] built before
+/Users/runner/work/struis-ios/struis-ios/striusUITests/TimelineDeviceLeftoverShotsUITests.swift:50: error: -[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading] : XCTAssertTrue failed - 1問目が出ない
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading]' failed (138.466 seconds).
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testWideSkillTree]' passed (27.584 seconds).
+[+902s] shot before
+after-1-write.png
+after-2-grading.png
+after-3-tree.png
+after-4-tree-bottom.png
+before-1-write.png
+before-2-grading.png
+before-3-tree.png
+before-4-tree-bottom.png
