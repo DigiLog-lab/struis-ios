@@ -409,9 +409,19 @@ enum MathDisplayFit {
     static func lines(_ latex: String, glyphWidth: CGFloat, availableWidth: CGFloat, style: NativeMathStyle,
                       measure: (String, NativeMathStyle) -> CGFloat?) -> [Line]? {
         guard availableWidth > 0, glyphWidth > availableWidth else { return nil }
+        // 画像の左右の余白(1pt ずつ)は縮めても変わらないので、少し余らせて縮め、測り直して入らなければもう一度縮める
+        // (ぎりぎりだと右端が数 pt はみ出し、薄く消えて見えた)。
+        func fitted(_ text: String, room: CGFloat) -> NativeMathStyle {
+            var factor = max(0.3, (room - 4) / max(1, measure(text, style) ?? glyphWidth))
+            for _ in 0..<3 {
+                guard let width = measure(text, style.scaled(factor)), width > room else { break }
+                factor = max(0.3, factor * (room - 2) / width)
+            }
+            return style.scaled(floor(factor * 1000) / 1000)
+        }
         let scale = availableWidth / glyphWidth
         if scale >= minimumScale {
-            return [Line(latex: latex, style: style.scaled(floor(scale * 1000) / 1000))]
+            return [Line(latex: latex, style: fitted(latex, room: availableWidth))]
         }
         let pieces = breakPieces(latex)
         let indent = style.fontSize * 1.2
@@ -421,7 +431,7 @@ enum MathDisplayFit {
             let room = lines.isEmpty ? availableWidth : availableWidth - indent
             let width = measure(text, style) ?? 0
             if width > room, width > 0 {
-                lines.append(Line(latex: text, style: style.scaled(max(0.3, floor(room / width * 1000) / 1000))))
+                lines.append(Line(latex: text, style: fitted(text, room: room)))
             } else {
                 lines.append(Line(latex: text, style: style))
             }
@@ -438,7 +448,7 @@ enum MathDisplayFit {
         }
         if !current.isEmpty { push(current) }
         // 切れ目が無かった(1 行のまま): 縮めて収める。
-        guard lines.count > 1 else { return [Line(latex: latex, style: style.scaled(max(0.3, floor(scale * 1000) / 1000)))] }
+        guard lines.count > 1 else { return [Line(latex: latex, style: fitted(latex, room: availableWidth))] }
         return lines
     }
 

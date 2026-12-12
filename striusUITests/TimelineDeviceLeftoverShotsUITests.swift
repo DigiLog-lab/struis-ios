@@ -58,6 +58,12 @@ final class TimelineDeviceLeftoverShotsUITests: XCTestCase {
         }
         sleep(2)
         try shot("1-write", out)
+        // 縦向き(問題のカードが狭くなり、長い式は折り返す)。
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+        try shot("1b-portrait", out)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
         let send: XCUIElement = app.buttons["timeline-send"]
         XCTAssertTrue(send.appears(timeout: 5), "書いたのに「送る」にならない")
         send.pullUp()
