@@ -488,10 +488,13 @@ struct LearningTimelineView: View {
         .frame(minHeight: layout.isPad ? 44 : nil)
         .padding(.top, layout.isPad ? 8 : 0)
         // 下に引いたら、やめようとしたとみなしてシートを出す。
+        // iPad で書く面を出している間は付けない。書く面は上の帯の上にも乗っていて、この引く操作が帯の中の触れを
+        // 先に取ると、帯で書き始めた Apple Pencil の線が帯の下端から始まって見えた(2026-12-11、iPad mini 実機。
+        // 線は上の帯の下端でそろって切れていた)。やめるシートは「今日 n問」から開ける。
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 30).onEnded { value in
             if value.translation.height > 80 { store.isStopSheetPresented = true }
-        })
+        }, isEnabled: !(layout.isPad && showsInk))
     }
 
     #if STRUIS_TIME_ATTACK
