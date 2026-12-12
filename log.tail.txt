@@ -1,0 +1,4 @@
+200
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FEF6C12-778C-48C8-AF5A-6372D154F390 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261212T131156-125692-64d901/files/safari.png
