@@ -447,8 +447,8 @@ enum MathDisplayFit {
             }
         }
         if !current.isEmpty { push(current) }
-        // 切れ目が無かった(1 行のまま): 縮めて収める。
-        guard lines.count > 1 else { return [Line(latex: latex, style: fitted(latex, room: availableWidth))] }
+        // 切れ目が無かった(1 行のまま)か、切った片が 1 つでも組めない時: 1 行のまま縮めて収める。
+        guard lines.count > 1, lines.allSatisfy({ measure($0.latex, $0.style) != nil }) else { return [Line(latex: latex, style: fitted(latex, room: availableWidth))] }
         return lines
     }
 
@@ -470,9 +470,9 @@ enum MathDisplayFit {
         while i < chars.count {
             let c = chars[i]
             if c == "\\" {
-                // 命令: \left \right で深さを変える。\{ \} などの 1 文字の命令はそのまま。
-                if startsWith("\\left", at: i) { depth += 1 }
-                if startsWith("\\right", at: i) { depth -= 1 }
+                // 命令: \left \right と \begin \end(行列・場合分けなどの環境)で深さを変える。\{ \} などの 1 文字の命令はそのまま。
+                if startsWith("\\left", at: i) || startsWith("\\begin", at: i) { depth += 1 }
+                if startsWith("\\right", at: i) || startsWith("\\end", at: i) { depth -= 1 }
                 let isBreak = depth == 0 && !current.trimmingCharacters(in: .whitespaces).isEmpty && relations.contains { startsWith($0, at: i) }
                 if isBreak { pieces.append(current); current = "" }
                 var j = i + 1
@@ -487,7 +487,9 @@ enum MathDisplayFit {
             }
             if c == "{" || c == "(" || c == "[" { depth += 1 }
             if c == "}" || c == ")" || c == "]" { depth = max(0, depth - 1) }
-            if depth == 0, "=<>+-".contains(c), !current.trimmingCharacters(in: .whitespaces).isEmpty {
+            // 「<=」「>=」「!=」「->」「=>」「<-」は 1 つの記号(MathSourceNormalizer が ≤ ≥ ≠ → ⇒ ← に直す)なので、間で切らない。
+            let joinsPrevious = current.last.map { previous in ("<>!=-".contains(previous) && c == "=") || ("-=".contains(previous) && c == ">") || (previous == "<" && c == "-") } ?? false
+            if depth == 0, "=<>+-".contains(c), !joinsPrevious, !current.trimmingCharacters(in: .whitespaces).isEmpty {
                 let last = current.trimmingCharacters(in: .whitespaces).last
                 // 「=」「(」などの直後の「−」は符号なので切らない。
                 if !(c == "-" || c == "+") || (last.map { !"=<>+-,(".contains($0) } ?? false) {

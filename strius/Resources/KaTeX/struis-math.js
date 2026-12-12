@@ -249,13 +249,25 @@
         }
         const src = el.dataset.struisSrc;
         if (src == null) return;
+        // align などの表示用だけの環境は文中の組み方では描けない(KaTeX がエラーにする)。その時は横スクロールのまま。
+        const inline = safeKatex(src, false);
+        if (!/class="katex"/.test(inline)) return;
         el.dataset.struisHtml = el.innerHTML;
-        el.innerHTML = safeKatex(src, false);
+        el.innerHTML = inline;
         el.dataset.struisFit = "wrap";
       } else {
         el.dataset.struisFit = "wrap-inline";
       }
       el.classList.add("struis-wrap");
+      // 折り返しても入らない塊(大きな分数・行列)は、元の横スクロールに戻す(折り返しの枠では右が切れて読めない)。
+      const stillWide = el.classList.contains("math-scroll--display")
+        ? el.scrollWidth > el.clientWidth + 1
+        : el.getBoundingClientRect().width > width + 1;
+      if (stillWide) {
+        if (el.dataset.struisFit === "wrap" && el.dataset.struisHtml) el.innerHTML = el.dataset.struisHtml;
+        el.classList.remove("struis-wrap");
+        el.dataset.struisFit = "scroll";
+      }
     });
   }
 
