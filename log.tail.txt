@@ -1,0 +1,12 @@
+[+0s] pad=B438ED93-B4E7-46C9-9F88-6162B884E22E
+[+222s] built after
+[+225s] booted
+/Users/runner/work/struis-ios/struis-ios/striusUITests/TimelineDeviceLeftoverShotsUITests.swift:50: error: -[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading] : XCTAssertTrue failed - 1問目が出ない
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading]' failed (145.287 seconds).
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testWideSkillTree]' passed (25.347 seconds).
+[+457s] shot after
+after-1-write.png
+after-1b-portrait.png
+after-2-grading.png
+after-3-tree.png
+after-4-tree-bottom.png
