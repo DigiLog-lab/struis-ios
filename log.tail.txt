@@ -1,0 +1,103 @@
+[+3s] pad=B438ED93-B4E7-46C9-9F88-6162B884E22E
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+[+109s] built before
+[+428s] booted
+2026-12-12 13:00:36.230 xcodebuild[32592:99038] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:01:34.341 xcodebuild[32592:99038] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-12 13:01:34.564 xcodebuild[32592:99038] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+/Users/runner/work/struis-ios/struis-ios/striusUITests/TimelineDeviceLeftoverShotsUITests.swift:48: error: -[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading] : XCTAssertTrue failed - 1問目が出ない
+2026-12-12 13:03:38.662 xcodebuild[32592:99038] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:03:39.179 xcodebuild[32592:99038] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:03:39.685 xcodebuild[32592:99038] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading]' failed (128.949 seconds).
+2026-12-12 13:03:41.215 xcodebuild[32592:99038] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-12 13:03:41.378 xcodebuild[32592:99038] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:04:04.542 xcodebuild[32592:99038] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:04:04.543 xcodebuild[32592:99038] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:04:04.546 xcodebuild[32592:99038] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testWideSkillTree]' passed (25.889 seconds).
+Test Suite 'TimelineDeviceLeftoverShotsUITests' failed at 2026-12-12 13:04:06.342.
+	 Executed 2 tests, with 1 failure (0 unexpected) in 154.839 (154.862) seconds
+Test Suite 'striusUITests.xctest' failed at 2026-12-12 13:04:06.343.
+	 Executed 2 tests, with 1 failure (0 unexpected) in 154.839 (154.864) seconds
+Test Suite 'Selected tests' failed at 2026-12-12 13:04:06.343.
+	 Executed 2 tests, with 1 failure (0 unexpected) in 154.839 (154.866) seconds
+[+725s] shot before
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+error: the following command failed with exit code 0 but produced no further output
+[+807s] built after
+2026-12-12 13:06:12.921 xcodebuild[43018:127051] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:06:27.255 xcodebuild[43018:127051] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-12 13:06:27.590 xcodebuild[43018:127051] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+/Users/runner/work/struis-ios/struis-ios/striusUITests/TimelineDeviceLeftoverShotsUITests.swift:48: error: -[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading] : XCTAssertTrue failed - 1問目が出ない
+/Users/runner/work/struis-ios/struis-ios/striusUITests/TimelineDeviceLeftoverShotsUITests.swift:63: error: -[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading] : XCTAssertTrue failed - 採点中にならない
+2026-12-12 13:08:46.198 xcodebuild[43018:127051] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:08:46.213 xcodebuild[43018:127051] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:08:46.244 xcodebuild[43018:127051] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading]' failed (143.644 seconds).
+2026-12-12 13:08:48.356 xcodebuild[43018:127051] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-12 13:08:49.107 xcodebuild[43018:127051] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:09:21.416 xcodebuild[43018:127051] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:09:21.418 xcodebuild[43018:127051] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-12 13:09:21.426 xcodebuild[43018:127051] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testWideSkillTree]' passed (35.143 seconds).
+Test Suite 'TimelineDeviceLeftoverShotsUITests' failed at 2026-12-12 13:09:23.024.
+	 Executed 2 tests, with 2 failures (0 unexpected) in 178.787 (178.819) seconds
+Test Suite 'striusUITests.xctest' failed at 2026-12-12 13:09:23.032.
+	 Executed 2 tests, with 2 failures (0 unexpected) in 178.787 (178.828) seconds
+Test Suite 'Selected tests' failed at 2026-12-12 13:09:23.034.
+[+1034s] shot after
+after-1-write.png
+after-2-grading.png
+after-3-tree.png
+after-4-tree-bottom.png
+before-1-write.png
+before-2-grading.png
+before-3-tree.png
+before-4-tree-bottom.png
