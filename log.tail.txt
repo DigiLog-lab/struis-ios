@@ -1,0 +1,27 @@
+[+1s] pad=B438ED93-B4E7-46C9-9F88-6162B884E22E
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Timeline/TimelineSkillDropsView.swift:517:46: error: cannot find 'TimelineSkillDropsWideDemo' in scope
+** TEST BUILD FAILED **
+[+26s] built after
+[+27s] booted
+/Users/runner/work/struis-ios/struis-ios/striusUITests/TimelineDeviceLeftoverShotsUITests.swift:48: error: -[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading] : XCTAssertTrue failed - 1問目が出ない
+/Users/runner/work/struis-ios/struis-ios/striusUITests/TimelineDeviceLeftoverShotsUITests.swift:63: error: -[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading] : XCTAssertTrue failed - 採点中にならない
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading]' failed (136.238 seconds).
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testWideSkillTree]' passed (20.058 seconds).
+[+216s] shot after
+1
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Timeline/TimelineSkillDropsView.swift:495:46: error: cannot find 'TimelineSkillDropsWideDemo' in scope
+** TEST BUILD FAILED **
+[+249s] built before
+/Users/runner/work/struis-ios/struis-ios/striusUITests/TimelineDeviceLeftoverShotsUITests.swift:48: error: -[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading] : XCTAssertTrue failed - 1問目が出ない
+/Users/runner/work/struis-ios/struis-ios/striusUITests/TimelineDeviceLeftoverShotsUITests.swift:63: error: -[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading] : XCTAssertTrue failed - 採点中にならない
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testProblemCardInkAndGrading]' failed (136.979 seconds).
+Test Case '-[striusUITests.TimelineDeviceLeftoverShotsUITests testWideSkillTree]' passed (24.033 seconds).
+[+448s] shot before
+after-1-write.png
+after-2-grading.png
+after-3-tree.png
+after-4-tree-bottom.png
+before-1-write.png
+before-2-grading.png
+before-3-tree.png
+before-4-tree-bottom.png
