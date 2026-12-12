@@ -1,0 +1,4 @@
+2159285 実機の表示崩れを撮る UI テストと、横に広い知識グラフのモックを足す
+/Users/runner/work/_temp/DerivedData/Build/Products/Debug-iphonesimulator/strius.app/KaTeX/struis-math.js
+2
+2
