@@ -1,0 +1,8 @@
+[+26s] built
+2
+[+37s] installed
+com.digiloglab.strius: 79415
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FEF6C12-778C-48C8-AF5A-6372D154F390 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261212T131600-528722-75f384/files/dbg.png
+[+81s] shot
