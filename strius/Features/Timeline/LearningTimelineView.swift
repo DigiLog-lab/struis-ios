@@ -22,7 +22,6 @@ struct LearningTimelineView: View {
     /// 送る → 採点中 → 結果の ○ を1つの液体の形の変化でつなぐ。
     @State private var liquid = TimelineLiquid()
     /// 採点中のカプセルをつまんで引っぱっている。
-    @State private var isTugging = false
     @State private var isScopeDragging = false
     @State private var ink = TimelineInkController()
     @State private var inkGeneration = 0
@@ -31,6 +30,8 @@ struct LearningTimelineView: View {
     /// 次に作る書く面に書き戻す線(見直しから戻った時)。
     @State private var inkRestore: PKDrawing?
     @State private var isDrawing = false
+    /// iPad の書く面で消しゴムを持っている(右上の「ペン/消しゴム」と Apple Pencil の持ち替え)。
+    @State private var isErasing = false
     @State private var isInkZoomed = false
     @State private var inkPassThrough: [CGRect] = []
     /// 指だけを通す区画(スクロールしている問題の列。Apple Pencil は書ける)。
@@ -221,7 +222,10 @@ struct LearningTimelineView: View {
             })
         }
         #endif
-        .onAppear { ink.onColumnPan = scrollProblem }
+        .onAppear {
+            ink.onColumnPan = scrollProblem
+            ink.onErasingChange = { isErasing = $0 }
+        }
         .onChange(of: scenePhase) { _, phase in
             guard !needsGuardianConsent else { return }
             let draft = hasInk
@@ -488,10 +492,13 @@ struct LearningTimelineView: View {
         .frame(minHeight: layout.isPad ? 44 : nil)
         .padding(.top, layout.isPad ? 8 : 0)
         // 下に引いたら、やめようとしたとみなしてシートを出す。
+        // iPad で書く面を出している間は付けない。書く面は上の帯の上にも乗っていて、この引く操作が帯の中の触れを
+        // 先に取ると、帯で書き始めた Apple Pencil の線が帯の下端から始まって見えた(2026-12-11、iPad mini 実機。
+        // 線は上の帯の下端でそろって切れていた)。やめるシートは「今日 n問」から開ける。
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 30).onEnded { value in
             if value.translation.height > 80 { store.isStopSheetPresented = true }
-        })
+        }, isEnabled: !(layout.isPad && showsInk))
     }
 
     #if STRUIS_TIME_ATTACK
@@ -637,9 +644,23 @@ struct LearningTimelineView: View {
     }
 
     /// iPad の右上の書く道具: 「1つ戻す」・「全部消す」(書くまでは薄く押せない)。縮めた時は「元の大きさ」。
-    /// ペンの太さと消しゴムは、標準の道具パレット(`TimelineInkCanvas` の `showsToolPicker`)で選ぶ。
+    /// 左端の「ペン/消しゴム」で持ち替える(標準の道具パレットは答案に重なるので出さない。`TimelineInkController`)。
     private var inkTools: some View {
         HStack(spacing: 10) {
+            if layout.isPad {
+                Button { ink.setErasing(!isErasing) } label: {
+                    Image(systemName: isErasing ? TimelineSymbol.eraser : TimelineSymbol.pen)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(isErasing ? Theme.onAccent : Theme.primaryText)
+                        .frame(width: 44, height: 44)
+                        .background(isErasing ? Theme.accentColor : Theme.card, in: Circle())
+                        .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .accessibilityLabel(isErasing ? "消しゴム" : "ペン")
+                .accessibilityHint("押すとペンと消しゴムを持ち替える")
+                .accessibilityIdentifier("timeline-ink-eraser")
+            }
             if isInkZoomed {
                 Button("元の大きさ") { ink.resetZoom() }
                     .font(Typography.sans(size: 13, weight: .bold))
@@ -1061,10 +1082,14 @@ struct LearningTimelineView: View {
                 VStack(alignment: .trailing, spacing: 14) {
                     // AI が今考えていることの見出し(チャットと同じ仕組み)。1 分を超えたら「止める」を出す。
                     // 高さを固定すると、止めるボタンが 44pt の中に入らず押せない(2026-12-08)。
+                    // TurnLiveLine は横いっぱいに広がるので、幅に上限を付けて右に寄せる。上限が無いと、この列が画面の
+                    // 幅いっぱいに広がり、文が画面の左端(iPad では問題のカードの下)に出ていた(2026-12-11)。
                     if let attemptID = store.lastAttemptID {
-                        TurnLiveLine(keys: [TurnActivityKey.target(attemptID)], onStop: { Task { await store.stopGrading() } }, font: Typography.micro)
+                        TurnLiveLine(keys: [TurnActivityKey.target(attemptID)], onStop: { Task { await store.stopGrading() } },
+                                     font: Typography.micro, alignment: .trailing)
                             .multilineTextAlignment(.trailing)
-                            .frame(minWidth: 168, minHeight: 44, alignment: .bottomTrailing)
+                            .frame(width: layout.isPad ? 280 : 220)
+                            .frame(minHeight: 44, alignment: .bottomTrailing)
                     }
                     // 送るボタンが横に伸びた「採点中」のカプセル(形は液体の層が描く)。場所は送るボタンと同じにする
                     // (下に「送る」の文字の分を空ける)。押すとぷるんと揺れる。
@@ -1074,10 +1099,10 @@ struct LearningTimelineView: View {
                             .foregroundStyle(Theme.onAccent)
                             .frame(width: slotDiameter, height: slotDiameter)
                             .timelineLiquidSlot()
-                            // カプセルは円より横に広いので、押せる範囲を広げる。
-                            .contentShape(Rectangle().inset(by: -18))
-                            .gesture(tearGesture)
-                            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: liquid.tearFeedback)
+                            // 押すとぷるんと揺れるだけにする。前は、つまんで引っぱるとかけらがちぎれて画面に残った。iPad では
+                            // 採点中も書き続けるので、ペンの線がこのボタンの周り(押せる範囲を 18pt 広げていた)を通るだけで
+                            // かけらがちぎれ、カプセルの左上が膨らみ、上に銅色の丸が浮いたままになった(2026-12-12 の実機)。
+                            .onTapGesture { liquid.poke() }
                         Text("送る").font(Typography.sans(size: 12, weight: .bold)).hidden()
                     }
                 }
@@ -1257,21 +1282,6 @@ struct LearningTimelineView: View {
     private func cameraPullButton(prominent: Bool) -> some View {
         TimelinePullButton(pullOut: pullOut, kind: .camera, symbol: TimelineSymbol.camera, label: "撮る", prominent: prominent,
                            identifier: "timeline-capture")
-    }
-
-    /// 採点中のカプセルの遊び: つまんで引っぱると、しずくが伸びてちぎれる(何度でも)。ちぎったかけらは投げられ、
-    /// 結果が出たら消える。押すだけならぷるんと揺れる。
-    private var tearGesture: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .named(TimelineLiquidSpace.name))
-            .onChanged { value in
-                guard isTugging || hypot(value.translation.width, value.translation.height) > 6 else { return }
-                isTugging = true
-                liquid.tug(at: value.location)
-            }
-            .onEnded { value in
-                if isTugging { liquid.letGo(velocity: value.velocity) } else { liquid.poke() }
-                isTugging = false
-            }
     }
 
     /// 送るボタン・採点中・次へ の円の直径(iPad の「送る」は 64pt)。

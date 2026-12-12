@@ -61,7 +61,15 @@ actor MockTurnRunner: TurnRunning {
         case .lunaLookup: text = Self.json(["findings": [], "missing_information": [], "uncertainties": [], "failure_reasons": []])
         case .threadFork: text = ""
         case .timelineBatch: text = Self.json(Self.timelineBatch(request, round: counter))
-        case .timelineGrading: text = Self.json(Self.timelineGrading(request, redPen: (plan.turn?.text ?? "").contains("# 赤ペン")))
+        case .timelineGrading:
+            // 採点中の画面を確かめる時: 途中経過の文を 1 つ出し、しばらく返さない(`STRUIS_MOCK_GRADING_PROGRESS`、
+            // `STRUIS_MOCK_GRADING_HOLD_MS`。採点中の進捗の文が「採点中」のボタンの上に出るかを撮る、2026-12-11)。
+            let environment = ProcessInfo.processInfo.environment
+            if let label = environment["STRUIS_MOCK_GRADING_PROGRESS"], !label.isEmpty {
+                progress(TurnProgressEvent(label: label, progressID: nil, allowDuplicate: true))
+                try? await Task.sleep(for: .milliseconds(Int(environment["STRUIS_MOCK_GRADING_HOLD_MS"] ?? "") ?? 20_000))
+            }
+            text = Self.json(Self.timelineGrading(request, redPen: (plan.turn?.text ?? "").contains("# 赤ペン")))
         // 答えの読み取り(#101): 依頼に正しい答えが無いので読めなかったことにし、いつもの採点(上のモック)に回す。
         case .timelineAnswer: text = Self.json(["readable": false, "learner_answer": ""])
         case .timelineGraph: text = Self.json(Self.timelineGraph(request))
