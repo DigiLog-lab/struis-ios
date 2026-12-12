@@ -324,8 +324,8 @@ actor MockTurnRunner: TurnRunning {
             ["id": "quad.case_split", "name": "場合分け", "kind": "procedure", "unit_id": unitID ?? NSNull()],
             ["id": "quad.min_moving_range", "name": "範囲が動くときの最小値", "kind": "combination", "unit_id": unitID ?? NSNull()],
         ]
-        let nodes: [JSONObject] = (fixedNodes + wideNodes(unitID: unitID)).map(latexNamed).filter { !existing.contains($0["id"] as! String) }
-        let edges: [JSONObject] = wideEdges + [
+        let nodes: [JSONObject] = fixedNodes.map(latexNamed).filter { !existing.contains($0["id"] as! String) }
+        let edges: [JSONObject] = [
             ["from": "quad.expand", "to": "quad.vertex_form", "relation": "prerequisite", "note": ""],
             ["from": "quad.vertex_form", "to": "quad.min_moving_range", "relation": "prerequisite", "note": ""],
             ["from": "quad.axis_vs_range", "to": "quad.min_moving_range", "relation": "prerequisite", "note": ""],
@@ -333,30 +333,6 @@ actor MockTurnRunner: TurnRunning {
             ["from": "quad.axis_vs_range", "to": "quad.axis_vs_range", "relation": "misconception", "note": "範囲の端だけを比べて頂点を見落とす"],
         ].filter { edge in nodes.contains { node in node["id"] as? String == (edge["to"] as? String) } }
         return ["nodes": nodes, "edges": edges, "ops": [], "start_node_id": nodes.isEmpty ? NSNull() : "quad.vertex_form", "notes": "固定のグラフ"]
-    }
-
-    /// 横に広い知識グラフ(`STRUIS_MOCK_TIMELINE_WIDE_GRAPH=1`)。「平方完成」の前提を 14 個、「範囲が動くときの最小値」の先を 6 個足す。
-    /// 1 つの段に iPad の幅より多い粒が並ぶ時の画面を確かめる(2026-12-12 の実機で、左端の粒が切れ、凡例が下の段に重なった)。
-    nonisolated private static var isWideGraph: Bool { ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_WIDE_GRAPH"] == "1" }
-    nonisolated private static let wideNames: [String] = [
-        "積和の公式", "一次式の置換積分", "半角の公式(2乗の次数下げ)", "sin nπ・cos nπ の値", "変数の拡大縮小と関数の周期",
-        "cos x・sin x を指数関数で表す", "1/i = −i を使った整理", "対称な区間での偶関数・奇関数の積分", "偶関数・奇関数の判定",
-        "偶関数・奇関数の積の偶奇", "多項式の定積分", "xcos nx などの部分積分", "複素指数関数の微分", "三角関数の積分と直交性",
-    ]
-    nonisolated private static let wideNextNames: [String] = [
-        "フーリエ級数の形", "複素フーリエ級数の形", "周期 2L のフーリエ級数", "パーセバルの等式", "係数からフーリエ級数を書く", "フーリエ変換の計算",
-    ]
-    nonisolated private static func wideNodes(unitID: String?) -> [JSONObject] {
-        guard isWideGraph else { return [] }
-        let before = wideNames.enumerated().map { ["id": "wide.pre\($0.offset)", "name": $0.element, "kind": "procedure", "unit_id": unitID ?? NSNull()] as JSONObject }
-        let after = wideNextNames.enumerated().map { ["id": "wide.next\($0.offset)", "name": $0.element, "kind": "combination", "unit_id": unitID ?? NSNull()] as JSONObject }
-        return before + after
-    }
-    nonisolated private static var wideEdges: [JSONObject] {
-        guard isWideGraph else { return [] }
-        let before = wideNames.indices.map { ["from": "wide.pre\($0)", "to": "quad.vertex_form", "relation": "prerequisite", "note": ""] as JSONObject }
-        let after = wideNextNames.indices.map { ["from": "quad.min_moving_range", "to": "wide.next\($0)", "relation": "prerequisite", "note": ""] as JSONObject }
-        return before + after
     }
 
     /// 1段ずつ分解する(固定の答え)。一番上の点は二次関数の最大最小に、その下は前に習う内容として置くだけにする。

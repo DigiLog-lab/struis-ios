@@ -514,7 +514,7 @@ enum TimelineSkillDropsDemo {
     static let goalDots: [TimelineGoalDot] = [.correct, .correct, .wrong, .empty, .empty]
 
     static func apply(_ graph: TimelineSkillDropGraph) -> TimelineSkillDropGraph {
-        var result: TimelineSkillDropGraph = graph
+        var result: TimelineSkillDropGraph = TimelineSkillDropsWideDemo.widened(graph)
         for index in result.drops.indices { result.drops[index].state = state(for: result.drops[index].id) }
         result.caption = TimelineSkillDropGraph.caption(for: result.drops)
         return result

@@ -40,6 +40,8 @@ final class TimelineDeviceLeftoverShotsUITests: XCTestCase {
         let out = try output()
         let app: XCUIApplication = UITestSupport.deviceApp(arguments: ["-skip-onboarding"])
         app.launchEnvironment["STRUIS_START_SCREEN"] = nil
+        // 前の起動の知識グラフ・答案を持ち越さない。
+        app.launchEnvironment["STRUIS_LEDGER"] = "memory"
         app.launchEnvironment["STRUIS_MOCK_TIMELINE_BATCH_FILE"] = environment["STRUIS_DEVICE_LEFTOVER_BATCH"]
         app.launchEnvironment["STRUIS_MOCK_GRADING_PROGRESS"] = "AI の最初の応答を待っています"
         app.launchEnvironment["STRUIS_MOCK_GRADING_HOLD_MS"] = "60000"
@@ -80,9 +82,10 @@ final class TimelineDeviceLeftoverShotsUITests: XCTestCase {
     @MainActor
     func testWideSkillTree() throws {
         let out = try output()
-        let app: XCUIApplication = UITestSupport.deviceApp(arguments: ["-skip-onboarding", "-skill-drops-demo"])
+        let app: XCUIApplication = UITestSupport.deviceApp(arguments: ["-skip-onboarding", "-skill-drops-demo", "-skill-drops-wide"])
         app.launchEnvironment["STRUIS_START_SCREEN"] = nil
-        app.launchEnvironment["STRUIS_MOCK_TIMELINE_WIDE_GRAPH"] = "1"
+        // 前の起動の知識グラフ・答案を持ち越さない。
+        app.launchEnvironment["STRUIS_LEDGER"] = "memory"
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertTrue(app.descendants(matching: .any)["timeline-question"].firstMatch.appears(timeout: 60), "1問目が出ない")
