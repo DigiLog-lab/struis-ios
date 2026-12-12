@@ -42,9 +42,11 @@ enum TimelineSymbol {
     static let back = "arrow.turn.left.down"
     /// 数値だけ変えた同じ形の問題
     static let variant = "arrow.left.arrow.right"
-    /// 書いた線を1つ戻す・全部消す(iPad の右上の書く道具。ペンと消しゴムは標準の道具パレット)
+    /// 書いた線を1つ戻す・全部消す(iPad の右上の書く道具。ペンと消しゴムの持ち替えも)
     static let undo = "arrow.uturn.backward"
     static let clear = "trash"
+    static let eraser = "eraser"
+    static let pen = "pencil.tip"
 }
 
 /// iPad の並び(紙は画面全体、問題は紙の上に浮かぶパネル。書く道具は右上、質問は右に開く)。iPad で横幅が広い時だけ使う。
@@ -483,7 +485,7 @@ struct TimelineActionButton: View {
 /// 余白に指で書く(枠を置かない: 答えの形が分かってしまうため)。上の帯と下の帯の間を、画面の端から端まで覆う。
 /// 問題文の上にも書ける。下に置いたボタン(使う手順の「見る」など)の上だけは、指をボタンへ通す。
 /// 2本指でつまむと、指の間を中心に縮小・拡大できる。紙は最初に見せる1画面の上と左にも続いているので、どこでつまんでもその場で縮む。
-/// 右と下へは、書いた分だけ紙が伸びる。iPad では標準の道具パレット(ペン1本と消しゴムだけ)を出し、太さを選べる。
+/// 右と下へは、書いた分だけ紙が伸びる。iPad は右上の「ペン/消しゴム」と Apple Pencil のダブルタップ・スクイーズで持ち替える。
 struct TimelineInkCanvas: UIViewRepresentable {
     @Binding var hasInk: Bool
     @Binding var isDrawing: Bool
@@ -501,7 +503,7 @@ struct TimelineInkCanvas: UIViewRepresentable {
     /// 作る時に書き戻す線(見直しから戻った時の書きかけの答え)。
     var restore: PKDrawing? = nil
 
-    /// 書いた線の色と太さ(iPad は道具パレットで太さを変えられる。最初はこの太さ)。
+    /// 書いた線の色と太さ。
     static let inkColor: UIColor = UIColor(red: 0.08, green: 0.07, blue: 0.06, alpha: 1)
     static let inkWidth: CGFloat = 3
     /// 指が触れただけの点は、書いたものに数えない(pt)。
@@ -531,6 +533,8 @@ struct TimelineInkCanvas: UIViewRepresentable {
         controller.canvas = canvas
         controller.viewport.update(canvas)
         canvas.installColumnPan { [weak controller] pan in controller?.onColumnPan?(pan) }
+        // 道具パレットを出さないので、Apple Pencil のダブルタップ・スクイーズはアプリが受けて、ペンと消しゴムを持ち替える。
+        canvas.addInteraction(UIPencilInteraction(delegate: context.coordinator))
         return canvas
     }
 
@@ -580,7 +584,7 @@ struct TimelineInkCanvas: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, PKCanvasViewDelegate {
+    final class Coordinator: NSObject, PKCanvasViewDelegate, UIPencilInteractionDelegate {
         let hasInk: Binding<Bool>
         let isDrawing: Binding<Bool>
         let isZoomed: Binding<Bool>
@@ -596,6 +600,18 @@ struct TimelineInkCanvas: UIViewRepresentable {
             self.isZoomed = isZoomed
             self.controller = controller
         }
+        /// Apple Pencil のダブルタップ(設定で「何もしない」なら何もしない)。
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+            guard !isReadOnly, UIPencilInteraction.preferredTapAction != .ignore else { return }
+            controller.setErasing(!controller.isErasing)
+        }
+
+        /// Apple Pencil Pro のスクイーズ(離した時に1回)。
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+            guard !isReadOnly, squeeze.phase == .ended, UIPencilInteraction.preferredSqueezeAction != .ignore else { return }
+            controller.setErasing(!controller.isErasing)
+        }
+
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             let value: Bool = TimelineInkCanvas.hasMeaningfulInk(canvasView.drawing)
             if hasInk.wrappedValue != value { hasInk.wrappedValue = value }
@@ -894,41 +910,37 @@ final class TimelineInkController {
     /// 道具パレットにつないでいる書く面(問題ごとに作り直すので、つなぎ替える)。
     private weak var observedCanvas: TimelinePassThroughCanvas?
 
-    /// iPad の標準の道具パレット。ペン1本(色は選ばせない)と消しゴムだけ。
-    /// 問題ごとに書く面を作り直しても選んだ太さと道具を引き継ぐよう、ここで1つだけ持ち、アプリを閉じても覚えておく。
-    private lazy var toolPicker: PKToolPicker = {
-        let pen: PKToolPickerInkingItem = PKToolPickerInkingItem(type: .monoline, color: TimelineInkCanvas.inkColor,
-                                                                 width: TimelineInkCanvas.inkWidth, identifier: "timeline-pen")
-        pen.allowsColorSelection = false
-        let eraser: PKToolPickerEraserItem = PKToolPickerEraserItem(type: .vector)
-        let picker: PKToolPicker = PKToolPicker(toolItems: [pen, eraser])
-        // 「指で描画」の切り替えを出す(iPad の標準の操作。書く面は `.default` でこれに従う)。
-        picker.showsDrawingPolicyControls = true
-        picker.stateAutosaveName = "timeline-ink-tools"
-        return picker
-    }()
+    /// 消しゴムを持っているか(iPad の右上の「ペン/消しゴム」と、Apple Pencil のダブルタップ・スクイーズで切り替える)。
+    private(set) var isErasing: Bool = false
+    /// 消しゴムに持ち替えた・ペンに戻した(`LearningTimelineView` がボタンの見た目に使う)。
+    var onErasingChange: ((Bool) -> Void)?
 
+    /// ペンと消しゴムを持ち替える。
+    func setErasing(_ erasing: Bool) {
+        isErasing = erasing
+        if let canvas = observedCanvas ?? (canvas as? TimelinePassThroughCanvas) { canvas.tool = Self.tool(erasing: erasing) }
+        onErasingChange?(erasing)
+    }
+
+    static func tool(erasing: Bool) -> PKTool {
+        erasing ? PKEraserTool(.vector) : PKInkingTool(.monoline, color: TimelineInkCanvas.inkColor, width: TimelineInkCanvas.inkWidth)
+    }
+
+    /// iPad で書ける間。前は標準の道具パレット(PKToolPicker)を出していたが、iPadOS 26 ではペンの近くに円弧の形で開き、
+    /// 書いた答案の上に重なった(2026-12-12 の実機)。場所をアプリから決められないので出さず、右上の書く道具に
+    /// 「ペン/消しゴム」を置く。書く面は1つ戻すのために first responder にしておく。
     func setToolPickerVisible(_ visible: Bool, for canvas: TimelinePassThroughCanvas) {
         if observedCanvas !== canvas {
-            if let old = observedCanvas { detachToolPicker(from: old) }
-            toolPicker.addObserver(canvas)
             observedCanvas = canvas
-            // 前の問題で選んだ道具(太さ・消しゴム)を、新しい書く面にも渡す。
-            if let pen = toolPicker.selectedToolItem as? PKToolPickerInkingItem {
-                canvas.tool = pen.inkingTool
-            } else if let eraser = toolPicker.selectedToolItem as? PKToolPickerEraserItem {
-                canvas.tool = eraser.eraserTool
-            }
+            // 前の問題で選んだ道具(消しゴム)を、新しい書く面にも渡す。
+            canvas.tool = Self.tool(erasing: isErasing)
         }
-        toolPicker.setVisible(visible, forFirstResponder: canvas)
         canvas.wantsToolPicker = visible
         if !visible, canvas.isFirstResponder { canvas.resignFirstResponder() }
     }
 
     func detachToolPicker(from canvas: TimelinePassThroughCanvas) {
         guard observedCanvas === canvas else { return }
-        toolPicker.setVisible(false, forFirstResponder: canvas)
-        toolPicker.removeObserver(canvas)
         canvas.wantsToolPicker = false
         if canvas.isFirstResponder { canvas.resignFirstResponder() }
         observedCanvas = nil

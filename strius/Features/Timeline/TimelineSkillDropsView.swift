@@ -71,49 +71,42 @@ struct TimelineSkillTreeScreen: View {
     let unitTitle: String?
     @Environment(\.dismiss) private var dismiss: DismissAction
 
-    /// 開いた時に、今解いた問題のスキルの段が見える所から始める(段が多い時)。
-    private var startAnchor: UnitPoint {
-        let layers: Int = graph.layerCount
-        let focus: [Int] = graph.drops.filter(\.isFocus).map(\.layer)
-        guard layers > 1, !focus.isEmpty else { return UnitPoint.top }
-        return UnitPoint(x: 0.5, y: Double(focus.reduce(0, +)) / Double(focus.count) / Double(layers - 1))
-    }
-
     var body: some View {
-        ZStack {
-            Theme.ground.ignoresSafeArea()
+        // 見出し・知識グラフ・凡例を縦に積む。前は凡例を知識グラフの上に重ねていたので、いちばん下の段の粒と名前に
+        // 凡例が重なった(2026-12-12 の実機の iPad)。
+        VStack(spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("スキルのつながり").font(Typography.eyebrow).foregroundStyle(Theme.tertiaryText)
+                    Text(unitTitle ?? "知識グラフ").font(Typography.title).foregroundStyle(Theme.primaryText)
+                }
+                Spacer(minLength: 12)
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.primaryText)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .glassSurface(.regular, in: Circle(), interactive: true)
+                .accessibilityLabel("閉じる")
+                .accessibilityIdentifier("timeline-skill-tree-close")
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
             GeometryReader { proxy in
-                ScrollView([.vertical, .horizontal]) {
-                    TimelineSkillDropsView(graph: graph, style: .tree(width: max(0, proxy.size.width - 32)))
+                let tree = TimelineSkillDropsView(graph: graph, style: .tree(width: max(0, proxy.size.width - 32)))
+                // 段が幅に収まるように折り返すので、スクロールは縦だけ。
+                ScrollView(.vertical) {
+                    tree
                         .padding(.horizontal, 16)
-                        .padding(.top, 96)
-                        .padding(.bottom, 110)
+                        .padding(.vertical, 20)
                 }
                 .scrollIndicators(.hidden)
-                .defaultScrollAnchor(startAnchor)
+                .defaultScrollAnchor(UnitPoint(x: 0.5, y: tree.focusFraction ?? 0))
             }
-            VStack(spacing: 0) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("スキルのつながり").font(Typography.eyebrow).foregroundStyle(Theme.tertiaryText)
-                        Text(unitTitle ?? "知識グラフ").font(Typography.title).foregroundStyle(Theme.primaryText)
-                    }
-                    Spacer(minLength: 12)
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.primaryText)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .glassSurface(.regular, in: Circle(), interactive: true)
-                    .accessibilityLabel("閉じる")
-                    .accessibilityIdentifier("timeline-skill-tree-close")
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                Spacer(minLength: 0)
-                legend.padding(.bottom, 12)
-            }
+            legend.padding(.top, 8).padding(.bottom, 12)
         }
+        .background(Theme.ground.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-skill-tree")
     }
@@ -206,13 +199,42 @@ struct TimelineSkillDropsView: View {
     private let ringGap: CGFloat = 4
 
     private var layerPitch: CGFloat { treeSize + labelGap + labelHeight + layerGap }
-    private var widest: Int { Dictionary(grouping: graph.drops, by: \.layer).values.map(\.count).max() ?? 1 }
     private var contentWidth: CGFloat {
         guard case .tree(let width) = style else { return rowWidth }
-        return max(width, CGFloat(widest) * columnPitch)
+        return max(width, columnPitch)
     }
     private var contentHeight: CGFloat {
-        isTree ? CGFloat(graph.layerCount) * layerPitch - layerGap + ringGap * 2 : rowFocusSize + ringGap * 2
+        isTree ? CGFloat(treeLayout.lines) * layerPitch - layerGap + ringGap * 2 : rowFocusSize + ringGap * 2
+    }
+
+    /// 知識グラフの並び。1つの段に幅より多く粒がある時は、段を何行かに折り返す。前は幅を超えた分を横スクロールにして
+    /// 真ん中から見せていたので、iPad の実機で左端の粒が画面の外に切れていた(2026-12-12)。
+    private struct TreeLayout {
+        /// 粒ごとの、行の番号(上から)・その行の中の位置・その行の粒の数。
+        var slots: [String: (line: Int, column: Int, count: Int)] = [:]
+        var lines: Int = 0
+    }
+
+    private var treeLayout: TreeLayout {
+        var layout = TreeLayout()
+        let perLine: Int = max(1, Int(contentWidth / columnPitch))
+        let layers: [Int: [TimelineSkillDrop]] = Dictionary(grouping: graph.drops, by: \.layer)
+        for layer in layers.keys.sorted() {
+            let members: [TimelineSkillDrop] = (layers[layer] ?? []).sorted { $0.row < $1.row }
+            for (index, member) in members.enumerated() {
+                let line: Int = index / perLine
+                layout.slots[member.id] = (layout.lines + line, index % perLine, min(perLine, members.count - line * perLine))
+            }
+            layout.lines += max(1, (members.count + perLine - 1) / perLine)
+        }
+        return layout
+    }
+
+    /// 今解いた問題のスキルの粒の高さ(0 = 上端、1 = 下端)。知識グラフの画面を開いた時に、そこから見せる。
+    var focusFraction: Double? {
+        let focus: [CGFloat] = graph.drops.filter(\.isFocus).map { home($0).y }
+        guard isTree, !focus.isEmpty, contentHeight > 0 else { return nil }
+        return Double(focus.reduce(0, +) / CGFloat(focus.count) / contentHeight)
     }
     /// 列での並び(段の順、同じ段の中は並びの順)。
     private var rowOrder: [TimelineSkillDrop] { graph.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) } }
@@ -259,10 +281,10 @@ struct TimelineSkillDropsView: View {
             }
             return CGPoint(x: x + slot(drop) / 2, y: contentHeight / 2)
         }
-        // 段は上から下へ。同じ段の粒は、横の真ん中に寄せて並べる。
-        let members: Int = graph.drops.filter { $0.layer == drop.layer }.count
-        let x: CGFloat = contentWidth / 2 + (CGFloat(drop.row) - CGFloat(members - 1) / 2) * columnPitch
-        return CGPoint(x: x, y: ringGap + treeSize / 2 + CGFloat(drop.layer) * layerPitch)
+        // 段は上から下へ。同じ行の粒は、横の真ん中に寄せて並べる。
+        guard let slot = treeLayout.slots[drop.id] else { return CGPoint(x: contentWidth / 2, y: ringGap + treeSize / 2) }
+        let x: CGFloat = contentWidth / 2 + (CGFloat(slot.column) - CGFloat(slot.count - 1) / 2) * columnPitch
+        return CGPoint(x: x, y: ringGap + treeSize / 2 + CGFloat(slot.line) * layerPitch)
     }
 
     private func center(_ drop: TimelineSkillDrop) -> CGPoint {
