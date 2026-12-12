@@ -562,9 +562,13 @@ struct TimelineInkCanvas: UIViewRepresentable {
     ///   前は常に指でも書ける(`.anyInput`)うえに「指で描画」の切り替えを隠していたので、手のひらを画面に置いて書くと
     ///   手のひらが先に線として受け付けられ、その間 Pencil の線が無視された(2026-11-10、実機)。
     /// - 道具パレットが無い時(iPhone): 指で書く(`.default` だと iPhone の Simulator で指の線が書けなかった)。
+    /// - 道具パレットを出さなくなった後(2026-12-12)の iPad: `.default` は道具パレットが見えていないと Pencil だけになり、
+    ///   Pencil の無い iPad(と Simulator)で指で書けなくなった。設定の「Apple Pencil でのみ描画」(`prefersPencilOnlyDrawing`)に
+    ///   自分で従う。Pencil を使う人はこれが入っているので、手のひらは線にならない。
     static func drawingPolicy(readOnly: Bool, toolPicker: Bool) -> PKCanvasViewDrawingPolicy {
         if readOnly { return .pencilOnly }
-        return toolPicker ? .default : .anyInput
+        guard toolPicker else { return .anyInput }
+        return UIPencilInteraction.prefersPencilOnlyDrawing ? .pencilOnly : .anyInput
     }
 
     static func dismantleUIView(_ canvas: TimelinePassThroughCanvas, coordinator: Coordinator) {

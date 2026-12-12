@@ -30,7 +30,7 @@ struct NativeMathText: View {
                     MathParagraph(runs: runs, style: style, highlightCount: highlightCount, readable: document.readable)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 case .display(let latex, let mark):
-                    MathDisplayRow(latex: latex, style: style, highlighted: mark < highlightCount)
+                    MathDisplayRow(latex: latex, style: style, highlighted: mark < highlightCount, availableWidth: width)
                         .padding(.top, fontSize * 0.42)
                         .padding(.bottom, fontSize * 0.54)
                 }
@@ -355,17 +355,148 @@ private struct MathDisplayRow: View {
     let latex: String
     let style: NativeMathStyle
     let highlighted: Bool
+    /// 使える幅(0 はまだ分からない)。
+    var availableWidth: CGFloat = 0
 
     var body: some View {
-        if let glyph = NativeMathRenderer.shared.glyph(latex: latex, display: true, style: style, highlighted: highlighted) {
-            MathDisplayView(glyph: glyph, readable: MathPlainText.convert(latex))
+        let renderer = NativeMathRenderer.shared
+        if let glyph = renderer.glyph(latex: latex, display: true, style: style, highlighted: highlighted) {
+            let lines = MathDisplayFit.lines(latex, glyphWidth: glyph.size.width, availableWidth: availableWidth, style: style) { piece, pieceStyle in
+                renderer.glyph(latex: piece, display: true, style: pieceStyle, highlighted: false)?.size.width
+            }
+            if let lines {
+                // 幅に収まらない式: 縮めるか、「=」「+」などの前で折り返す(続きの行は少し下げる)。
+                VStack(alignment: .leading, spacing: style.fontSize * 0.3) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                        if let piece = renderer.glyph(latex: line.latex, display: true, style: line.style, highlighted: highlighted) {
+                            MathDisplayView(glyph: piece, readable: MathPlainText.convert(line.latex))
+                                .padding(.leading, index == 0 ? 0 : style.fontSize * 1.2)
+                        }
+                    }
+                }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(MathPlainText.convert(latex))
                 .accessibilityIdentifier("math-display")
+            } else {
+                MathDisplayView(glyph: glyph, readable: MathPlainText.convert(latex))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("math-display")
+            }
         } else {
             Text(MathPlainText.convert(latex))
                 .font(Typography.sans(size: style.fontSize, weight: .medium))
                 .foregroundStyle(Color(style.color))
         }
+    }
+}
+
+/// 幅に収まらない表示用の数式の組み方。前は横スクロールにしていたが、続きがあることに気づかれず、iPad の問題のカードで
+/// 積和の公式の右が「sin(A −」で切れて見えた(2026-12-12 の実機)。
+/// 1. 0.8 倍まで縮めて収まるなら縮める。
+/// 2. 収まらなければ、括弧の外の「=」「≤」「+」「−」などの前で折り返し、1 行に入るだけ詰める。
+/// 3. それでも 1 行に入らない切れ目の無い塊は、その行だけ幅に合わせて縮める。
+enum MathDisplayFit {
+    struct Line: Equatable {
+        let latex: String
+        let style: NativeMathStyle
+    }
+
+    static let minimumScale: CGFloat = 0.8
+
+    /// 収まるなら nil(そのまま描く)。幅がまだ分からない時も nil。
+    @MainActor
+    static func lines(_ latex: String, glyphWidth: CGFloat, availableWidth: CGFloat, style: NativeMathStyle,
+                      measure: (String, NativeMathStyle) -> CGFloat?) -> [Line]? {
+        guard availableWidth > 0, glyphWidth > availableWidth else { return nil }
+        let scale = availableWidth / glyphWidth
+        if scale >= minimumScale {
+            return [Line(latex: latex, style: style.scaled(floor(scale * 1000) / 1000))]
+        }
+        let pieces = breakPieces(latex)
+        let indent = style.fontSize * 1.2
+        var lines: [Line] = []
+        var current = ""
+        func push(_ text: String) {
+            let room = lines.isEmpty ? availableWidth : availableWidth - indent
+            let width = measure(text, style) ?? 0
+            if width > room, width > 0 {
+                lines.append(Line(latex: text, style: style.scaled(max(0.3, floor(room / width * 1000) / 1000))))
+            } else {
+                lines.append(Line(latex: text, style: style))
+            }
+        }
+        for piece in pieces {
+            let candidate = current + piece
+            let room = lines.isEmpty ? availableWidth : availableWidth - indent
+            if current.isEmpty || (measure(candidate, style) ?? .infinity) <= room {
+                current = candidate
+            } else {
+                push(current)
+                current = piece
+            }
+        }
+        if !current.isEmpty { push(current) }
+        // 切れ目が無かった(1 行のまま): 縮めて収める。
+        guard lines.count > 1 else { return [Line(latex: latex, style: style.scaled(max(0.3, floor(scale * 1000) / 1000)))] }
+        return lines
+    }
+
+    /// 括弧(`{}` `()` `[]` `\left…\right`)の外にある関係の記号と「+」「−」の前で切った片。片をつなぐと元の式に戻る。
+    /// `\{` `\}` は文字としての括弧なので、深さに数えない(その中の「+」でも折れる)。
+    static func breakPieces(_ latex: String) -> [String] {
+        let chars = Array(latex)
+        var pieces: [String] = []
+        var current = ""
+        var depth = 0
+        var i = 0
+        let relations = ["\\le", "\\ge", "\\leq", "\\geq", "\\ne", "\\neq", "\\approx", "\\equiv", "\\to", "\\Rightarrow", "\\Leftrightarrow"]
+        func startsWith(_ word: String, at index: Int) -> Bool {
+            let w = Array(word)
+            guard index + w.count <= chars.count, Array(chars[index..<index + w.count]) == w else { return false }
+            let next = index + w.count
+            return next >= chars.count || !chars[next].isLetter
+        }
+        while i < chars.count {
+            let c = chars[i]
+            if c == "\\" {
+                // 命令: \left \right で深さを変える。\{ \} などの 1 文字の命令はそのまま。
+                if startsWith("\\left", at: i) { depth += 1 }
+                if startsWith("\\right", at: i) { depth -= 1 }
+                let isBreak = depth == 0 && !current.trimmingCharacters(in: .whitespaces).isEmpty && relations.contains { startsWith($0, at: i) }
+                if isBreak { pieces.append(current); current = "" }
+                var j = i + 1
+                if j < chars.count, chars[j].isLetter {
+                    while j < chars.count, chars[j].isLetter { j += 1 }
+                } else {
+                    j = min(chars.count, j + 1)
+                }
+                current += String(chars[i..<j])
+                i = j
+                continue
+            }
+            if c == "{" || c == "(" || c == "[" { depth += 1 }
+            if c == "}" || c == ")" || c == "]" { depth = max(0, depth - 1) }
+            if depth == 0, "=<>+-".contains(c), !current.trimmingCharacters(in: .whitespaces).isEmpty {
+                let last = current.trimmingCharacters(in: .whitespaces).last
+                // 「=」「(」などの直後の「−」は符号なので切らない。
+                if !(c == "-" || c == "+") || (last.map { !"=<>+-,(".contains($0) } ?? false) {
+                    pieces.append(current)
+                    current = ""
+                }
+            }
+            current.append(c)
+            i += 1
+        }
+        if !current.isEmpty { pieces.append(current) }
+        return pieces
+    }
+}
+
+extension NativeMathStyle {
+    /// 数式だけを `factor` 倍にした描き方。
+    func scaled(_ factor: CGFloat) -> NativeMathStyle {
+        NativeMathStyle(color: color, fontSize: fontSize * factor, fontWeight: fontWeight, scale: scale, category: category)
     }
 }
 
