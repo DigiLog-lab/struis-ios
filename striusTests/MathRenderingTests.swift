@@ -23,6 +23,21 @@ struct MathRenderingTests {
         return try JSONDecoder().decode(MathFixtureFile.self, from: Data(contentsOf: url)).items
     }
 
+    @Test func skillTreeNormalizesBareAndDelimitedExponents() {
+        let source = MathPlainText.skillLabelSource("複素指数関数 e^(ax)・$e^{inx}$ の直交関係")
+        #expect(MathTextLayout.tokenize(source) == [
+            .text("複素指数関数 "), .inline("e^{ax}"), .text("・"), .inline("e^{inx}"), .text(" の直交関係")
+        ])
+        #expect(MathPlainText.preview(source) == "複素指数関数 eᵃˣ・eⁱⁿˣ の直交関係")
+        #expect(MathPlainText.skillLabelSource("三角関数系の直交関係") == "三角関数系の直交関係")
+        #expect(MathPlainText.skillLabelSource("周期 $2\\pi$ の係数") == "周期 \\(2\\pi\\) の係数")
+        let style = NativeMathStyle(color: .white, fontSize: 11, fontWeight: 500, scale: 2)
+        for latex in ["e^{ax}", "e^{inx}"] {
+            let glyph = NativeMathRenderer.shared.glyph(latex: latex, display: false, style: style, highlighted: false)
+            #expect((glyph?.size.height ?? 0) > 1)
+        }
+    }
+
     // MARK: - 一覧の数式
 
     @Test func everyFixtureFormulaParsesWithSwiftMathUnlessMarkedFallback() throws {

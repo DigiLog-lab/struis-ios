@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // 「区切りまでの問題数」の点と、知識グラフの画面(検討中の見せ方。2026-12-02)。
 // - タイムラインの上の帯に、小さい点が並ぶ。今のスキルの直近 5 問の ○×(足りない分は空)。区切りの判定そのものは変えない。
@@ -174,6 +175,9 @@ struct TimelineSkillDropsView: View {
 
     /// 指で引っぱっている分(粒の ID ごと)。離すとバネで 0 に戻る。
     @State private var pulls: [String: CGSize] = [:]
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let space: String = "timeline-skill-drops"
     private var isTree: Bool { style != .row }
@@ -399,11 +403,39 @@ struct TimelineSkillDropsView: View {
         }
     }
 
+    /// 既存のネイティブ数式レンダラーを使い、ラベル自体の2行折り返しは Text に任せる。
+    private func skillName(_ drop: TimelineSkillDrop, width: CGFloat) -> Text {
+        guard let source = drop.mathLabel else { return Text(verbatim: drop.name) }
+        let foreground = drop.isFocus ? Theme.primaryText : Theme.secondaryText
+        let traits = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+        let mathStyle = NativeMathStyle(color: UIColor(foreground).resolvedColor(with: traits),
+                                        fontSize: 11, fontWeight: drop.isFocus ? 700 : 500,
+                                        scale: displayScale, category: UIContentSizeCategory(dynamicTypeSize))
+        var label = Text(verbatim: "")
+        for token in MathTextLayout.tokenize(source) {
+            let fragment: Text
+            switch token {
+            case .text(let text):
+                fragment = Text(verbatim: MathPlainText.readable(text))
+            case .inline(let latex), .display(let latex):
+                if let glyph = NativeMathRenderer.shared.glyph(latex: latex, display: false, style: mathStyle, highlighted: false),
+                   glyph.size.width <= width, glyph.size.height > 1 {
+                    fragment = Text(Image(uiImage: glyph.image)).baselineOffset(-glyph.baseline)
+                } else {
+                    // 未対応・幅超過の式は読める短い表記に戻し、LaTeX の区切りや命令は見せない。
+                    fragment = Text(verbatim: MathPlainText.convert(latex))
+                }
+            }
+            label = Text("\(label)\(fragment)")
+        }
+        return label
+    }
+
     @ViewBuilder
     private func label(_ drop: TimelineSkillDrop) -> some View {
         if isTree {
             let point: CGPoint = center(drop)
-            Text(drop.name)
+            skillName(drop, width: labelWidth - 10)
                 .font(Typography.sans(size: 11, weight: drop.isFocus ? .bold : .medium, relativeTo: .caption2))
                 .foregroundStyle(drop.isFocus ? Theme.primaryText : Theme.secondaryText)
                 .multilineTextAlignment(.center)

@@ -291,7 +291,7 @@ actor MockTurnRunner: TurnRunning {
 
     nonisolated private static let latexNames: [String: String] = [
         "quad.expand": "$\\sin kx$・$\\cos kx$ の不定積分", "quad.vertex_form": "$\\frac{1}{i}=-i$ を使った整理",
-        "quad.axis_vs_range": "$e^{inx}$ の直交関係", "quad.case_split": "$(-1)^n$ の偶奇による値",
+        "quad.axis_vs_range": "e^(inx) の直交関係", "quad.case_split": "複素指数関数 e^(ax)（a は複素数）",
         "quad.min_moving_range": "周期 $2\\pi$ のフーリエ係数を求める",
         "quad.graph_axis": "$\\cos x$・$\\sin x$ を指数関数で表す",
     ]

@@ -32,6 +32,35 @@ nonisolated enum MathPlainText {
             .joined(separator: " ")
     }
 
+    // スキル名には数式区切りのない e^(inx) や e^{ax} も来る。既に区切られた数式は再処理しない。
+    private static let bareSkillScript: NSRegularExpression = try! NSRegularExpression(
+        pattern: #"(?<![A-Za-z0-9_\\])([A-Za-z0-9]+)([\^_])(?:\(([^()\s]+)\)|\{([^{}\n]+)\}|([A-Za-z0-9])(?![A-Za-z0-9]))"#
+    )
+
+    static func skillLabelSource(_ text: String) -> String {
+        let source = MathSourceNormalizer.normalizeLatexEscapes(text)
+        return MathTextLayout.tokenize(source).map { token in
+            switch token {
+            case .inline(let latex), .display(let latex):
+                return "\\(" + latex + "\\)"
+            case .text(let plain):
+                var result = plain
+                let matches = bareSkillScript.matches(in: plain, range: NSRange(plain.startIndex..., in: plain))
+                for match in matches.reversed() {
+                    guard let span = Range(match.range, in: plain),
+                          let base = Range(match.range(at: 1), in: plain),
+                          let marker = Range(match.range(at: 2), in: plain),
+                          let script = (3...5).compactMap({ Range(match.range(at: $0), in: plain) }).first
+                    else { continue }
+                    // UTF-16 ranges remain valid when replacing from the end, including labels with Japanese text.
+                    guard let replacementRange = Range(NSRange(span, in: plain), in: result) else { continue }
+                    result.replaceSubrange(replacementRange, with: "\\(" + plain[base] + plain[marker] + "{" + plain[script] + "}\\)")
+                }
+                return result
+            }
+        }.joined()
+    }
+
     // MARK: - 区切り
 
     private static let fences: [(open: String, close: String)] = [("$$", "$$"), ("\\[", "\\]"), ("\\(", "\\)"), ("$", "$")]
@@ -97,7 +126,7 @@ nonisolated enum MathPlainText {
 
     private static let superscripts: [Character: Character] = [
         "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
-        "+": "⁺", "-": "⁻", "−": "⁻", "n": "ⁿ", "i": "ⁱ", "(": "⁽", ")": "⁾", "=": "⁼",
+        "+": "⁺", "-": "⁻", "−": "⁻", "n": "ⁿ", "i": "ⁱ", "a": "ᵃ", "x": "ˣ", "(": "⁽", ")": "⁾", "=": "⁼",
     ]
 
     private static let subscripts: [Character: Character] = [

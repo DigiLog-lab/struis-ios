@@ -23,6 +23,8 @@ nonisolated struct TimelineSkillDrop: Identifiable, Equatable, Sendable {
     let layer: Int
     /// 同じ段の中での並び。
     let row: Int
+    /// ツリーのラベルだけで使う元の数式。短い見出し・読み上げには name を使う。
+    var mathLabel: String? = nil
 }
 
 nonisolated struct TimelineSkillDropLink: Identifiable, Equatable, Sendable {
@@ -145,8 +147,10 @@ extension TimelineMachine {
         }
         let drops: [TimelineSkillDrop] = chosen.compactMap { id in
             guard let skill: TimelineSkillRecord = active[id] else { return nil }
-            // 名前の LaTeX(`$\sin kx$` など)は記法が見えないよう、読める文字にして持つ(ノード名と見出しの両方で使う)。
-            return TimelineSkillDrop(id: id, name: MathPlainText.preview(skill.name), state: state(skill), isFocus: focus.contains(id), layer: layers[id] ?? 0, row: rows[id] ?? 0)
+            let mathLabel = MathPlainText.skillLabelSource(skill.name)
+            return TimelineSkillDrop(id: id, name: MathPlainText.preview(mathLabel), state: state(skill),
+                                     isFocus: focus.contains(id), layer: layers[id] ?? 0, row: rows[id] ?? 0,
+                                     mathLabel: mathLabel)
         }
         return TimelineSkillDropGraph(drops: drops, links: links, caption: TimelineSkillDropGraph.caption(for: drops))
     }
