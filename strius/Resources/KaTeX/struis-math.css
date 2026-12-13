@@ -55,6 +55,25 @@ html, body {
   line-height: 1.2;
   -webkit-overflow-scrolling: touch;
 }
+/* 幅に収まらない数式は折り返す(struis-math.js の fitMath)。KaTeX は「=」「+」などの後で折り返せる。 */
+.math-scroll.struis-wrap {
+  white-space: normal;
+  overflow-x: visible;
+}
+.math-scroll--inline.struis-wrap {
+  display: inline;
+}
+.math-scroll--display.struis-wrap {
+  line-height: 1.7;
+}
+.math-scroll--display.struis-wrap .katex,
+.math-scroll--display.struis-wrap .katex-html {
+  min-width: 0;
+  width: auto;
+}
+.math-scroll--display.struis-wrap .katex {
+  font-size: 1.16em;
+}
 /* 横にはみ出した数式(D5): 隠さずに横スクロールで読ませる。続きがある間は右端を薄くする。 */
 .math-scroll.struis-more {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), rgba(0, 0, 0, 0.15));

@@ -112,7 +112,7 @@
   function renderMixed(src, display) {
     const normalized = normalizeLatexEscapes(src);
     if (display && !/\$/.test(normalized) && isPureMath(normalized)) {
-      return wrapMath(safeKatex(normalized, true), true);
+      return wrapMath(safeKatex(normalized, true), true, normalized);
     }
     let strongOpen = false;
     let out = "";
@@ -122,7 +122,7 @@
       if (token.kind === "text" && afterDisplay) token.body = token.body.replace(/^\n/, "");
       afterDisplay = token.kind === "display";
       if (token.kind === "display") {
-        const math = wrapMath(safeKatex(token.body, true), true);
+        const math = wrapMath(safeKatex(token.body, true), true, token.body);
         out += strongOpen ? `<strong>${math}</strong>` : math;
       } else if (token.kind === "inline") {
         const math = wrapMath(safeKatex(token.body, false), false);
@@ -137,9 +137,10 @@
     return out;
   }
 
-  function wrapMath(html, displayMode) {
+  function wrapMath(html, displayMode, body) {
     const kind = displayMode ? "display" : "inline";
-    return `<span class="math-scroll math-scroll--${kind}" data-struis-mark="${STRUIS_MARK++}">${html}</span>`;
+    const src = displayMode && body != null ? ` data-struis-src="${escapeHtml(body)}"` : "";
+    return `<span class="math-scroll math-scroll--${kind}" data-struis-mark="${STRUIS_MARK++}"${src}>${html}</span>`;
   }
 
   function safeKatex(body, displayMode) {
@@ -225,6 +226,51 @@
     return overflowing;
   }
 
+  // 幅に収まらない数式(2026-12-12 の実機の iPad で、積和の公式の右が「sin(A −」で切れて見えた):
+  // 横スクロールでは続きがあることに気づかれない。表示用の数式はまず少し縮め(0.8倍まで)、それでも入らなければ
+  // 文中の組み方で描き直して「=」「+」などの後で折り返す。文中の数式も、入らなければ折り返す。
+  const MIN_DISPLAY_SCALE = 0.8;
+  function fitMath() {
+    document.querySelectorAll(".math-scroll").forEach((el) => {
+      if (el.dataset.struisFit) {
+        if (el.dataset.struisFit === "wrap" && el.dataset.struisHtml) el.innerHTML = el.dataset.struisHtml;
+        delete el.dataset.struisFit;
+        el.classList.remove("struis-wrap");
+        el.style.fontSize = "";
+      }
+      const width = el.clientWidth;
+      if (width <= 0 || el.scrollWidth <= width + 1) return;
+      if (el.classList.contains("math-scroll--display")) {
+        const scale = width / el.scrollWidth;
+        if (scale >= MIN_DISPLAY_SCALE) {
+          el.style.fontSize = (Math.floor(scale * 1000) / 1000) + "em";
+          el.dataset.struisFit = "scale";
+          return;
+        }
+        const src = el.dataset.struisSrc;
+        if (src == null) return;
+        // align などの表示用だけの環境は文中の組み方では描けない(KaTeX がエラーにする)。その時は横スクロールのまま。
+        const inline = safeKatex(src, false);
+        if (!/class="katex"/.test(inline)) return;
+        el.dataset.struisHtml = el.innerHTML;
+        el.innerHTML = inline;
+        el.dataset.struisFit = "wrap";
+      } else {
+        el.dataset.struisFit = "wrap-inline";
+      }
+      el.classList.add("struis-wrap");
+      // 折り返しても入らない塊(大きな分数・行列)は、元の横スクロールに戻す(折り返しの枠では右が切れて読めない)。
+      const stillWide = el.classList.contains("math-scroll--display")
+        ? el.scrollWidth > el.clientWidth + 1
+        : el.getBoundingClientRect().width > width + 1;
+      if (stillWide) {
+        if (el.dataset.struisFit === "wrap" && el.dataset.struisHtml) el.innerHTML = el.dataset.struisHtml;
+        el.classList.remove("struis-wrap");
+        el.dataset.struisFit = "scroll";
+      }
+    });
+  }
+
   function anyOverflow() {
     let result = false;
     document.querySelectorAll(".math-scroll").forEach((el) => {
@@ -240,6 +286,7 @@
   function notifyHeight() {
     requestAnimationFrame(() => {
       const root = document.getElementById("root");
+      fitMath();
       const rect = root.getBoundingClientRect();
       if (rect.width > 0) {
         post({ key: currentKey, width: rect.width, height: Math.ceil(rect.height), overflow: anyOverflow() });

@@ -52,4 +52,40 @@ final class TimelineEmptyLeftoverShotsUITests: XCTestCase {
             try shot("\(prefix)-2-after-ink", into: out)
         }
     }
+
+    /// iPad の書く面の上の帯(状態バーと上の帯の「1つ戻す」「全部消す」の横)に書けるかを撮る(2026-12-11)。
+    /// 帯から下へ・下から帯へ・帯の中を横に書き、書いた後を撮る。書く面の枠もログに出す。
+    @MainActor
+    func testTopBandInkShots() throws {
+        let out: URL = try outputDirectory()
+        let prefix: String = ProcessInfo.processInfo.environment["STRUIS_LEFTOVER_PREFIX"] ?? "ipad"
+        let app: XCUIApplication = UITestSupport.deviceApp(arguments: ["-skip-onboarding"])
+        app.launchEnvironment["STRUIS_START_SCREEN"] = nil
+        app.launch()
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        XCTAssertTrue(app.descendants(matching: .any)["timeline-question"].firstMatch.appears(timeout: 60), "1問目が出ない")
+        sleep(3)
+        let ink: XCUIElement = app.descendants(matching: .any)["timeline-ink"].firstMatch
+        XCTAssertTrue(ink.appears(timeout: 5), "書く面が無い")
+        print("[top-band] window=\(app.windows.firstMatch.frame) ink=\(ink.frame)")
+        let window: XCUIElement = app.windows.firstMatch
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            window.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+        }
+        // 帯から下へ(状態バーの高さから書き始める)。
+        point(0.55, 0.01).press(forDuration: 0.05, thenDragTo: point(0.58, 0.3))
+        point(0.62, 0.04).press(forDuration: 0.05, thenDragTo: point(0.65, 0.3))
+        // 下から帯へ。
+        point(0.70, 0.3).press(forDuration: 0.05, thenDragTo: point(0.74, 0.01))
+        // 帯の中を横に(「1つ戻す」の手前まで)。
+        point(0.50, 0.06).press(forDuration: 0.05, thenDragTo: point(0.82, 0.06))
+        sleep(2)
+        try shot("\(prefix)-top-band-ink", into: out)
+        // ボタンが押せるまま: 「1つ戻す」で最後の線が消える。
+        let undo: XCUIElement = app.buttons["timeline-ink-undo"].firstMatch
+        XCTAssertTrue(undo.isHittable, "「1つ戻す」が押せない")
+        undo.tap()
+        sleep(1)
+        try shot("\(prefix)-top-band-after-undo", into: out)
+    }
 }

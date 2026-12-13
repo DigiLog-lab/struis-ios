@@ -128,6 +128,8 @@ struct TurnLiveLine: View {
     /// 返事の本文が隠れている画面(単元づくり・例題の待ち)で、書かれている最後の一文を添える。
     var showsReplyExcerpt = false
     var font: Font = Typography.caption
+    /// 行を寄せる側。右下のボタンの上に置く時(タイムラインの採点中)は `.trailing`。
+    var alignment: HorizontalAlignment = .leading
 
     private var board: TurnActivityBoard { TurnActivityBoard.shared }
     @Environment(\.turnLiveHidesHeadline) private var hidesHeadline
@@ -137,7 +139,7 @@ struct TurnLiveLine: View {
         let activity = board.firstLive(keys)
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let silence = activity.flatMap { TurnSilence.statement(for: $0, now: context.date) }
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: alignment, spacing: 6) {
                 if !hidesHeadline, let headline = headline(activity) {
                     // 出来事は頻繁に変わるので、VoiceOver には読み上げを押し付けず、要素として読めるようにする。
                     Text(headline)
@@ -166,7 +168,7 @@ struct TurnLiveLine: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
         }
     }
 
