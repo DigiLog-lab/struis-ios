@@ -25,9 +25,6 @@ final class TimelineStore {
         case howto
         /// 手が止まりかけた時の2択カード。
         case dip(String, TimelineRules.DipTrigger)
-        /// 速攻ラウンド(3問のうち何問目か)。
-        case rapid(Int)
-        case rapidDone
         /// さわるだけの20秒(次の問題の予習を兼ねる)。
         case toy
         /// 「今日はここまで」。
@@ -40,7 +37,6 @@ final class TimelineStore {
     /// 1枚目に添える印(「↺ 昨日」「時計 30秒」「↺ 2日前 ○」)。
     enum Badge: Equatable {
         case resume
-        case rapid
         case history(daysAgo: Int)
     }
 
@@ -65,9 +61,6 @@ final class TimelineStore {
     let pullOut = TimelinePullOut()
     /// 解く範囲: 固定した単元の ID(nil は「おまかせ」)。端末ごとに `TimelineScope` に残す。
     private(set) var scopeUnitID: String? = TimelineScope.unitID
-    private(set) var rapidIDs: [String] = []
-    private(set) var rapidStartedAt = Date()
-    private(set) var rapidResults: [String: Double] = [:]
     private(set) var actionError: String?
     /// 書く面から送った答案(端末のメモリにだけ持つ。赤ペンを生徒の線に重ねるため。直近の 1 つだけ)。
     private(set) var inkAnswers: [String: TimelineInkAnswer] = [:]
@@ -90,8 +83,6 @@ final class TimelineStore {
     private var warmupReturnID: String?
     /// この起動で「問題の型」を頼んだ点(1 点 1 回)。
     private var warmupAuthored: Set<String> = []
-    /// 今回の練習は点の型から作れる時だけ出す(開き直した時。速攻の問題では代えない)。
-    private var warmupTemplateOnly = false
     /// 練習で中断した問題の、それまでに前面にいた秒数(戻った時に続きから数える)。
     private var suspendedSeconds: [String: Double] = [:]
     /// 「問題の型」を頼む送り口(nil なら頼まない)。テストで差し替える。
@@ -200,12 +191,11 @@ final class TimelineStore {
         // 表示の確かめ用: 次の問題がまだ無い状態(作っている途中など)にする。
         if Self.hidesUpcomingForLayoutCheck { return nil }
         #endif
-        if case .rapid(let index) = phase { return rapidIDs.dropFirst(index + 1).first.flatMap { machine.cards[$0] } }
         if let decided { return decided.cardID.flatMap { machine.cards[$0] } }
         if let returnToID, current?.origin == "easier" { return machine.cards[returnToID] }
         // 戻った時の計算練習の間は、練習の後に戻るカード。
         if let warmupReturnID, current?.origin == TimelineWarmup.origin, let card = machine.cards[warmupReturnID] { return card }
-        return machine.queue.first { $0.id != currentID } ?? machine.rapidCards.first { $0.id != currentID }
+        return machine.queue.first { $0.id != currentID }
     }
 
     #if DEBUG
@@ -216,13 +206,11 @@ final class TimelineStore {
     /// カードは、スキルの名前が見えると、どの解き方を使うかが分かってしまう。単元のチップと、上の帯の点(押すと知識グラフで
     /// スキルの名前が見える)を、解いている間は出さない。
     func hidesSkillIdentity(of card: TimelineCardRecord) -> Bool {
-        if card.origin == "rapid" { return true }
         return !card.skills.isEmpty && card.skills.allSatisfy { machine.skills[$0]?.status == "mastered" }
     }
 
     /// 単元のチップ(「数学I・平方完成」)。混ぜて出す復習のカードでは隠す(どの解き方を使うかが見えてしまうため)。
     func unitChip(for card: TimelineCardRecord) -> String? {
-        if card.origin == "rapid" { return nil }
         // オンボーディングの計画の 1 枚目: 「二次方程式 1 / 6」。
         if card.payload["starter"]?.boolValue == true, let subunit = card.subunitId.flatMap({ workbook.subunits[$0] }), let unit = workbook.units[subunit.unitId] {
             let count = workbook.subunits.values.filter { $0.unitId == subunit.unitId }.count
@@ -317,14 +305,10 @@ final class TimelineStore {
         if isOutside(decided?.cardID) { decided?.cardID = nil }
         if isOutside(returnToID) { returnToID = nil }
         if isOutside(warmupReturnID) { warmupReturnID = nil }
-        // 速攻の途中: 解いている問題までは残し、この後に出す範囲の外の問題を抜く(全部抜けたら、今の問題で速攻を終える)。
-        if case .rapid(let index) = phase, index < rapidIDs.count {
-            rapidIDs = Array(rapidIDs.prefix(index + 1)) + rapidIDs.dropFirst(index + 1).filter { !isOutside($0) }
-        }
         if replacesCurrent {
             if let id = currentID { await commit { machine in machine.discard(ids: [id]) } }
             badge = nil
-            show(machine.queue.first?.id ?? machine.rapidCards.first?.id)
+            show(machine.queue.first?.id)
         }
         // 5枚を先に頼む(グラフの依頼より前に枠に並べる)。その単元のグラフがまだ無ければ、続けて作る。
         await requestBatch(force: true)
@@ -334,7 +318,7 @@ final class TimelineStore {
     /// 作り置きのうち、固定した範囲の外のカードを捨てる(届いたばかりの5枚も、ここで絞る)。
     private func discardOutsideScope(keeping keep: String?) async {
         guard let unit = pinnedUnit else { return }
-        let outside: [String] = (machine.queue + machine.rapidCards).filter { $0.id != keep && TimelineScope.isOutside($0, unitID: unit.id, workbook: workbook, timeline: machine) }.map(\.id)
+        let outside: [String] = machine.queue.filter { $0.id != keep && TimelineScope.isOutside($0, unitID: unit.id, workbook: workbook, timeline: machine) }.map(\.id)
         guard !outside.isEmpty else { return }
         await commit { machine in machine.discard(ids: outside) }
     }
@@ -373,8 +357,6 @@ final class TimelineStore {
         let done = skills.filter { machine.skills[$0]?.status == "mastered" || machine.skills[$0]?.status == "assumed" || machine.solvedToday(skill: $0) > 0 }.count
         return (machine.answeredToday, minutes, next, done, skills.count)
     }
-
-    var rapidBest: Double? { machine.rapidBest }
 
     // MARK: - 赤ペン
 
@@ -439,7 +421,9 @@ final class TimelineStore {
         await commit { machine in
             machine.markLegacyExpansion()
             machine.discardStale(keep: keep)
-            if resume == nil, machine.rapidCards.isEmpty, machine.historyCards.isEmpty {
+            // 速攻は 2026-12-14 に外した: 手元に残っている速攻の問題は捨てる(台帳の記録は残す)。
+            machine.discard(ids: machine.rapidCards.map(\.id))
+            if resume == nil, machine.historyCards.isEmpty {
                 for item in past { machine.insertHistory(prompt: item.prompt, answerKey: item.answerKey, subunitID: item.subunitID, unitTitle: item.unit, solvedAt: item.at) }
             }
         }
@@ -470,7 +454,7 @@ final class TimelineStore {
         }
         var first = TimelineRules.firstCard(cards: Array(machine.cards.values), attempts: machine.orderedAttempts, history: machine.historyCards, today: today)
         switch first {
-        case .resume(let id), .rapid(let id), .history(let id):
+        case .resume(let id), .history(let id):
             if !inScope(id) { first = .guide }
         case .guide:
             break
@@ -491,9 +475,6 @@ final class TimelineStore {
                         machine.put("timeline.card_resumed", card)
                     }
                 }
-                show(id)
-            case .rapid(let id):
-                badge = .rapid
                 show(id)
             case .history(let id):
                 let solved = machine.cards[id]?.payload["solved_at"]?.stringValue.flatMap { TimelineRules.day($0) }
@@ -674,7 +655,7 @@ final class TimelineStore {
         isInReview = false
         let back = reviewReturnID.flatMap { id in machine.cards[id]?.status == "shown" ? id : nil }
         reviewReturnID = nil
-        show(back ?? decided?.cardID ?? machine.queue.first?.id ?? machine.rapidCards.first?.id)
+        show(back ?? decided?.cardID ?? machine.queue.first?.id)
     }
 
     #if DEBUG
@@ -724,7 +705,7 @@ final class TimelineStore {
             Task { await requestBatch() }
             return
         }
-        if card.origin != "rapid" || phase != .rapidDone { if badge != nil, currentID != nil, currentID != id { badge = nil } }
+        if badge != nil, currentID != nil, currentID != id { badge = nil }
         if currentID != id { isAnswerRevealed = false }
         currentID = id
         lastAttemptID = nil
@@ -765,7 +746,7 @@ final class TimelineStore {
             return
         }
         phase = .waiting
-        show(machine.queue.first?.id ?? machine.rapidCards.first?.id)
+        show(machine.queue.first?.id)
     }
 
     /// 撮った・指で書いた答案を送る(採点は裏で走る)。
@@ -804,7 +785,7 @@ final class TimelineStore {
         let id = await commitValue { machine in machine.recordResponse(cardID: card.id, choice: choice, seconds: seconds) }
         if card.kind == TimelineCards.Kind.ask.rawValue, let id { await turns.startTimeline(kind: .timelineReview, targetID: id, prefetch: true) }
         decided = nil
-        show(machine.queue.first?.id ?? machine.rapidCards.first?.id)
+        show(machine.queue.first?.id)
     }
 
     /// 結果の画面の「質問」から、判定に納得できないと伝える。その答案を見直しに回す。
@@ -839,8 +820,7 @@ final class TimelineStore {
             await goNext()
             return
         }
-        var next = TimelineRules.next(after: card, outcome: .skipped, queue: machine.queue, rapid: machine.rapidCards, wrongBefore: false)
-        if next.cardID == nil, card.origin == "rapid" { next.cardID = machine.rapidCards.first?.id }
+        let next = TimelineRules.next(after: card, outcome: .skipped, queue: machine.queue, rapid: [], wrongBefore: false)
         if !next.discardIDs.isEmpty {
             let ids = next.discardIDs
             await commit { machine in machine.discard(ids: ids) }
@@ -908,7 +888,7 @@ final class TimelineStore {
         default: return
         }
         let base = card.easierOf.flatMap { machine.cards[$0] }
-        var initial = TimelineRules.next(after: card, outcome: outcome, queue: machine.queue.filter { $0.id != card.id }, rapid: machine.rapidCards,
+        var initial = TimelineRules.next(after: card, outcome: outcome, queue: machine.queue.filter { $0.id != card.id }, rapid: [],
                                          wrongBefore: card.origin == "easier", base: base)
         // 区切りの直後の次の 1 枚(`-timeline-step-up NO` の時は出さない): この答案でスキルが通ったら、手元のカードから、
         // 通ったスキルを使って新しいスキルが要る問題を次に出し、通ったスキルだけの問題は外す。
@@ -966,7 +946,7 @@ final class TimelineStore {
         }
         goalReached = nil
         isGoalScreenPresented = false
-        show(next?.cardID ?? machine.queue.first?.id ?? machine.rapidCards.first?.id)
+        show(next?.cardID ?? machine.queue.first?.id)
         // 5 問の区切り: 自分で付けた × が溜まっていれば、見直しのカードを挟む。
         if TimelineRules.reviewDue(machine.orderedAttempts) { isReviewCardPresented = true }
     }
@@ -998,24 +978,6 @@ final class TimelineStore {
         phase = .dip(id, trigger)
     }
 
-    func chooseRapid() async {
-        guard case .dip(let id, _) = phase else { return }
-        await commit { machine in machine.chooseDip(id: id, chosen: "rapid") }
-        if let denial = newWorkDenial() {
-            stopForUsage(denial)
-            return
-        }
-        rapidIDs = Array(machine.rapidCards.prefix(TimelineRules.rapidCount).map(\.id))
-        if rapidIDs.isEmpty { await chooseContinue(); return }
-        rapidResults = [:]
-        rapidStartedAt = Date()
-        let first = rapidIDs[0]
-        currentID = first
-        cardStartedAt = ActiveClock.shared.now
-        phase = .rapid(0)
-        await commit { machine in machine.markShown(first) }
-    }
-
     /// さわるだけの20秒を出せるか: 次に出す問題に、範囲と軸の図(場合分け)がある。
     var toyCard: TimelineCardRecord? {
         let candidates = [upcoming, current].compactMap { $0 } + machine.queue
@@ -1044,50 +1006,6 @@ final class TimelineStore {
         show(decided?.cardID ?? machine.queue.first?.id)
     }
 
-    /// 速攻: 余白に書いてすぐ送る。採点は裏で走り、次の問題へすぐ進む(自分の記録との勝負)。
-    func submitRapid(image data: Data) async {
-        guard case .rapid(let index) = phase, let card = current else { return }
-        let seconds = elapsed
-        rapidResults[card.id] = seconds
-        do {
-            let relative = "timeline-\(LedgerID.make()).jpg"
-            try StruisPaths.prepare()
-            try data.write(to: StruisPaths.captures.appendingPathComponent(relative), options: .atomic)
-            let attemptID = try await ledger.commit { db in
-                var machine = try TimelineMachine(loading: db)
-                let id = machine.recordCapture(cardID: card.id, capturePath: relative, seconds: seconds, assisted: false)
-                return (machine.events, id)
-            }
-            await turns.startTimeline(kind: TimelineTurns.firstGradingKind(for: card), targetID: attemptID)
-        } catch {
-            actionError = "答案を保存できませんでした。"
-        }
-        if index + 1 < rapidIDs.count, let denial = newWorkDenial() {
-            // 送った答案は採点まで終える。次の問題は出さない。
-            stopForUsage(denial)
-        } else if index + 1 < rapidIDs.count {
-            let nextID = rapidIDs[index + 1]
-            currentID = nextID
-            cardStartedAt = ActiveClock.shared.now
-            phase = .rapid(index + 1)
-            await commit { machine in machine.markShown(nextID) }
-        } else {
-            phase = .rapidDone
-            await commit { machine in machine.countAfterDip() }
-        }
-    }
-
-    /// 速攻の結果(○ と秒数)。採点が済んでいなければ verdict は grading。
-    func rapidVerdict(_ cardID: String) -> (verdict: String, seconds: Double)? {
-        guard let attempt = machine.attempts(cardID: cardID).last else { return rapidResults[cardID].map { ("grading", $0) } }
-        return (attempt.verdict, attempt.seconds)
-    }
-
-    func finishRapid() {
-        decided = nil
-        show(machine.queue.first?.id ?? machine.rapidCards.first?.id)
-    }
-
     // MARK: - やめどき
 
     func stopForToday() {
@@ -1096,7 +1014,7 @@ final class TimelineStore {
     }
 
     func resumeAfterFinish() {
-        if let current, current.status != "answered" { phase = .solving } else { show(machine.queue.first?.id ?? machine.rapidCards.first?.id) }
+        if let current, current.status != "answered" { phase = .solving } else { show(machine.queue.first?.id) }
     }
 
     /// 他のアプリに移って戻ってきた(SwiftUI の scenePhase)。5分以上なら戻った時の計算練習(#155)。
@@ -1130,12 +1048,11 @@ final class TimelineStore {
 
     /// アプリに戻った(5分以上離れていた): 計算のつまずきの易しい問題を 2〜3 問出してから元に戻る。
     /// 解いている途中で離れていた時は、30分未満なら答えを送った後に、30分以上なら先に出す。
-    /// `launch`: アプリを開き直した時。開いた時はもともと速攻の問題から始まるので、点の型から作れる時だけ出す。
+    /// `launch`: アプリを開き直した時。
     func warmupOnReturn(awaySeconds seconds: TimeInterval, midCard explicit: Bool? = nil, launch: Bool = false, hasDraft: Bool = false) async {
         let midCard: Bool = explicit ?? (phase == .solving && current?.status != "answered")
         if current.map({ machine.warmupSession(of: $0) != nil }) == true { return }
         guard newWorkDenial() == nil else { return }
-        warmupTemplateOnly = launch
         var timing = TimelineWarmup.timing(awaySeconds: seconds, midCard: midCard)
         // 書く面に書きかけがある: 先に出すと線が消えるので、答えを送った後に出す。
         if timing == .now, midCard, hasDraft { timing = .afterAnswer }
@@ -1203,7 +1120,7 @@ final class TimelineStore {
             machine.cards[id].flatMap { $0.status == "unused" || $0.status == "shown" ? ($0.origin == TimelineWarmup.origin ? nil : id) : nil }
         }
         warmupReturnID = nil
-        return TimelineRules.Next(cardID: target ?? machine.queue.first?.id ?? machine.rapidCards.first?.id)
+        return TimelineRules.Next(cardID: target ?? machine.queue.first?.id)
     }
 
     /// 練習の 1 問を作って差し込む。点の型があれば端末で作り(AI を待たない)、無ければ手元の速攻の問題を使う。
@@ -1235,11 +1152,8 @@ final class TimelineStore {
                 }
             }
         }
-        let pinnedUnit: String? = TimelineScope.pinnedUnit(workbook: workbook)?.id
-        guard !warmupTemplateOnly, let rapid = machine.rapidCards.first(where: { card in
-            card.id != warmupReturnID && !(pinnedUnit.map { TimelineScope.isOutside(card, unitID: $0, workbook: workbook, timeline: machine) } ?? false)
-        })?.id else { return nil }
-        return await commitValue { machine in machine.adoptRapidAsWarmup(cardID: rapid, session: session) } ?? nil
+        // 型の無い点では出さない(速攻の問題で代えるのは 2026-12-14 にやめた。型は `authorWarmupTemplateIfNeeded` が裏で作る)。
+        return nil
     }
 
     /// 計算のつまずきの点に「問題の型」が無ければ、裏で 1 つ書かせる(次に戻った時から端末で作れる)。1 点につき 1 回。
@@ -1528,7 +1442,7 @@ final class TimelineStore {
         case .waiting, .batchFailed: waiting = true
         default: waiting = false
         }
-        if waiting, let next = machine.queue.first ?? machine.rapidCards.first {
+        if waiting, let next = machine.queue.first {
             awaitedBatchID = nil
             show(next.id)
         } else if phase == .waiting, let id = awaitedBatchID, let batch = machine.batches[id], batch.status == "failed" {
@@ -1537,7 +1451,7 @@ final class TimelineStore {
             phase = .batchFailed(batch.error ?? "")
         }
         // 届いた5枚が全部範囲の外だった: 待ったまま止まらないよう、範囲の中の5枚を頼み直す。
-        if phase == .waiting, pinnedUnit != nil, machine.queue.isEmpty, machine.rapidCards.isEmpty,
+        if phase == .waiting, pinnedUnit != nil, machine.queue.isEmpty,
            awaitedBatchID.flatMap({ machine.batches[$0]?.status }) != "requested" {
             await requestBatch()
         }

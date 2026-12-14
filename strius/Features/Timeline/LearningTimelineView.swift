@@ -160,10 +160,17 @@ struct LearningTimelineView: View {
             }
             // iPad は縦向きも横向きも、問題のパネルの右に書いた線を残す(#176。前は縦向きの結果の画面で書く面を隠し、
             // 書いた答案を全幅の結果の列の中に出していた)。
-            if showsInk { placedInkLayer }
+            // iPhone の並びでは指で書かない(2026-12-14。答えは紙に書いて撮る)。書く面は木から外さず、見えなく・触れなくする
+            // (iPad を Split View で狭めた時に、Apple Pencil で書いた線が消えないように。`placedInkLayer`)。
+            if showsInk {
+                placedInkLayer
+                    .opacity(layout.isPad ? 1 : 0)
+                    .allowsHitTesting(layout.isPad)
+                    .accessibilityHidden(!layout.isPad)
+            }
             // 撮るを引いている間の形と、単元のチップから伸びる一覧(書いた線や下の帯の上にも重ねる)。
             // 質問の画面は、iPad で右の欄になるので、タイムラインの外(AppRootView)で出す。
-            TimelinePullGlassLayer(pullOut: pullOut, cameraIsProminent: !layout.isPad && !hasInk)
+            TimelinePullGlassLayer(pullOut: pullOut, cameraIsProminent: !layout.isPad)
             TimelinePullPanel(pullOut: pullOut, kind: .scope, closesOnOutsideTap: true, tintOpacity: 0.9) {
                 TimelineScopeSheet(store: store, asDropdown: true)
             }
@@ -640,7 +647,7 @@ struct LearningTimelineView: View {
     /// iPad の右上の書く道具は、書ける間だけ出す(採点中・結果では書き足せない)。
     private var showsInkTools: Bool {
         guard showsInk else { return false }
-        return store.phase == .solving || isRapid
+        return store.phase == .solving
     }
 
     /// iPad の右上の書く道具: 「1つ戻す」・「全部消す」(書くまでは薄く押せない)。縮めた時は「元の大きさ」。
@@ -767,22 +774,10 @@ struct LearningTimelineView: View {
         .accessibilityIdentifier("timeline-finished")
         case .dip(_, let trigger):
             TimelineDipChoiceView(store: store, trigger: trigger)
-        case .rapidDone:
-            TimelineRapidDoneView(store: store)
         case .toy:
             TimelineToyView(store: store)
         case .howto:
             if let card = store.current { TimelineHowtoView(card: card, store: store) { ask(card) } }
-        case .rapid(let index):
-            if let card = store.current {
-                VStack(alignment: .leading, spacing: 18) {
-                    TimelineRapidHeader(store: store, index: index)
-                    // 式が無い速攻は問題文だけ(問題文を式として組んで二度出さない)。
-                    if !card.math.isEmpty { TimelineMath(latex: card.math, size: 30) }
-                    TimelineRichText(text: card.prompt, size: card.math.isEmpty ? 24 : 17, weight: .bold)
-                    Spacer(minLength: 0)
-                }
-            }
         case .result:
             if let card = store.current, let attempt = store.lastAttempt {
                 ScrollView {
@@ -927,8 +922,6 @@ struct LearningTimelineView: View {
         .foregroundStyle(Theme.secondaryText)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.trailing, layout.isPad ? 0 : 90)
-        // 書いた後は、同じ場所に「1つ戻す」「全部消す」を出す(iPad は右上に出すので消さない)。
-        .opacity(!layout.isPad && (hasInk || isInkZoomed) ? 0 : 1)
     }
 
     /// 指で書く面を出すか(読み取りで採点するカードを解いている間と、速攻)。
@@ -938,8 +931,6 @@ struct LearningTimelineView: View {
         case .solving, .grading:
             guard let card = store.current else { return false }
             return TimelineCards.Kind(rawValue: card.kind)?.needsReading ?? true
-        case .rapid:
-            return store.current != nil
         case .result:
             // iPad は、送った手書きを結果の右にそのまま残す(書き足しはできない)。撮って送った時は書いた線が無いので出さない。
             guard layout.isPad, hasInk, let card = store.current else { return false }
@@ -967,7 +958,7 @@ struct LearningTimelineView: View {
         .ignoresSafeArea(edges: layout.isPad ? .all : [])
     }
 
-    /// 書く面(枠は置かない)。iPhone は左下に鉛筆と「1つ戻す」「全部消す」。
+    /// 書く面(枠は置かない)。iPhone の並びでは見えなく・触れなくしてある(2026-12-14)。
     private var inkLayer: some View {
         ZStack(alignment: .bottomLeading) {
             TimelineInkCanvas(hasInk: $hasInk, isDrawing: $isDrawing, isZoomed: $isInkZoomed, controller: ink,
@@ -983,24 +974,6 @@ struct LearningTimelineView: View {
             // 結果の画面: 書く面の上に赤ペンの層(生徒の線とは別の層)。
             if isResult, let attempt = store.lastAttempt {
                 TimelineRedPenLayer(marks: store.redPen(attempt.id), viewport: ink.viewport)
-            }
-            if !layout.isPad, hasInk || isInkZoomed {
-                HStack(spacing: 14) {
-                    Image(systemName: TimelineSymbol.pencil).foregroundStyle(Theme.tertiaryText)
-                    if hasInk {
-                        Button("1つ戻す") { ink.undo() }.accessibilityIdentifier("timeline-ink-undo")
-                        Button("全部消す") { ink.clear() }.accessibilityIdentifier("timeline-ink-clear")
-                    }
-                    if isInkZoomed {
-                        Button("元の大きさ") { ink.resetZoom() }.accessibilityIdentifier("timeline-ink-zoom-reset")
-                    }
-                }
-                .font(Typography.sans(size: 13, weight: .bold))
-                .foregroundStyle(Theme.secondaryText)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Theme.card.opacity(0.92), in: Capsule())
-                .padding(.leading, 16).padding(.bottom, 16)
-                .opacity(isDrawing ? 0.35 : 1)
             }
         }
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(TimelineInkSpace.name)).origin } action: { inkOrigin = $0 }
@@ -1046,10 +1019,7 @@ struct LearningTimelineView: View {
                         TimelineSendButton(liquid: liquid, diameter: TimelineLayout.sendDiameter, isEnabled: hasInk) { sendInk() }
                     } else if TimelineCards.Kind(rawValue: card.kind)?.needsReading ?? true {
                         askPullButton
-                        if hasInk {
-                            cameraPullButton(prominent: false)
-                            TimelineSendButton(liquid: liquid) { sendInk() }
-                        } else if store.canSelfGrade(card) {
+                        if store.canSelfGrade(card) {
                             // 自分で丸付け: 答えを見るのが先。撮るのは、合っていても解説を見たい時に残す。
                             // 銅色の「答え」は列のいちばん下に置く(前は「撮る」の上で、主なボタンが列の途中に来ていた。結果の画面の
                             // 「次へ」や、撮るのが先のカードの「撮る」と同じ、いちばん下に揃える)。
@@ -1070,13 +1040,6 @@ struct LearningTimelineView: View {
                         askPullButton
                         TimelineActionButton(symbol: TimelineSymbol.skip, label: "飛ばす", identifier: "timeline-skip") { Task { await store.skip() } }
                     }
-                }
-            case .rapid:
-                if layout.isPad {
-                    TimelineActionButton(symbol: TimelineSymbol.send, label: "送る", prominent: true, isEnabled: hasInk,
-                                         diameter: TimelineLayout.sendDiameter, identifier: "timeline-send") { sendRapid() }
-                } else {
-                    TimelineActionButton(symbol: TimelineSymbol.send, label: "送る", prominent: true, identifier: "timeline-send") { sendRapid() }
                 }
             case .grading:
                 VStack(alignment: .trailing, spacing: 14) {
@@ -1134,8 +1097,6 @@ struct LearningTimelineView: View {
                     TimelineActionButton(symbol: TimelineSymbol.next, label: "次へ", prominent: true, liquidSlot: true,
                                          hidesDisc: liquid.isActive, identifier: "timeline-next") { Task { await store.goNext() } }
                 }
-            case .rapidDone:
-                TimelineActionButton(symbol: TimelineSymbol.next, label: "次へ", prominent: true, identifier: "timeline-next") { store.finishRapid() }
             default:
                 EmptyView()
             }
@@ -1198,7 +1159,6 @@ struct LearningTimelineView: View {
         !stripSource.isEmpty
     }
 
-    private var isRapid: Bool { if case .rapid = store.phase { true } else { false } }
     private var isGrading: Bool { if case .grading = store.phase { true } else { false } }
     private var isResult: Bool { if case .result = store.phase { true } else { false } }
 
@@ -1259,7 +1219,7 @@ struct LearningTimelineView: View {
     /// 帯を上に送って次の問題へ進める時(結果の後だけ)。
     private var canAdvance: Bool {
         switch store.phase {
-        case .result, .rapidDone: true
+        case .result: true
         default: false
         }
     }
@@ -1268,8 +1228,6 @@ struct LearningTimelineView: View {
         switch store.phase {
         case .result:
             await store.goNext()
-        case .rapidDone:
-            store.finishRapid()
         default:
             break
         }
@@ -1297,12 +1255,6 @@ struct LearningTimelineView: View {
         }
         Task { await store.submit(image: answer.data, ink: answer) }
         return true
-    }
-
-    private func sendRapid() {
-        guard let data = ink.image() else { return }
-        clearInk()
-        Task { await store.submitRapid(image: data) }
     }
 
     private func clearInk() {

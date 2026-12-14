@@ -485,37 +485,6 @@
         "additionalProperties": false
       }
     },
-    "rapid": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "skill": {
-            "type": "string"
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "math": {
-            "type": "string"
-          },
-          "answer_key": {
-            "type": "string"
-          },
-          "answer_expr": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "skill",
-          "prompt",
-          "math",
-          "answer_key",
-          "answer_expr"
-        ],
-        "additionalProperties": false
-      }
-    },
     "wanted_prerequisites": {
       "type": "array",
       "items": {
@@ -690,7 +659,6 @@
   "required": [
     "reason",
     "cards",
-    "rapid",
     "wanted_prerequisites",
     "graph_ops"
   ],

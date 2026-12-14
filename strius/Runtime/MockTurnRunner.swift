@@ -398,11 +398,7 @@ actor MockTurnRunner: TurnRunning {
             card("order", level: 2, skillIDs: ["quad.vertex_form"], prompt: "y = 2x^2 - 8x + 3 の最小値", math: "", question: "", answer: "", answerExpr: "", checks: [],
                  chain: NSNull(), easier: NSNull(), seconds: 30),
         ]
-        let rapid: [JSONObject] = (0..<3).map { i in
-            let h = i + 1, v = (i + 2) * (i % 2 == 0 ? 1 : -1)
-            return ["skill": ids.contains("quad.vertex_form") ? "quad.vertex_form" : "", "prompt": "頂点は？", "math": "y = 2(x - \(h))^2 + \(v)", "answer_key": "(\(h), \(v))", "answer_expr": "(\(h), \(v))"]
-        }
-        return ["reason": "平方完成が定着しているので、範囲つきの最大最小を続きで上げる", "cards": cards, "rapid": rapid, "wanted_prerequisites": [], "graph_ops": []]
+        return ["reason": "平方完成が定着しているので、範囲つきの最大最小を続きで上げる", "cards": cards, "rapid": [], "wanted_prerequisites": [], "graph_ops": []]
     }
 
     /// 画面の確かめ用: `STRUIS_MOCK_TIMELINE_BATCH_FILE`(`cards` を持つ JSON。`TimelineFigureLiveTests` の figure_live.json など)の

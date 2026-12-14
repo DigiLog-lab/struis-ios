@@ -316,18 +316,7 @@ nonisolated struct TimelineMachine {
             _ = insertCard(from: draft, batchID: id, position: position, chain: chain, surprise: surprise)
             position += 1
         }
-        // 速攻用の 3 問(手元に置いておく)。古い未使用の速攻は 6 問まで残す。
-        for rapid in batch.rapid.prefix(TimelineRules.rapidCount) where !rapid.prompt.isEmpty {
-            put("timeline.card_added", TimelineCardRecord(
-                id: newID(), batchId: id, position: position, kind: "solve", level: 1, skills: [rapid.skill].filter { allowed.isEmpty || allowed.contains($0) },
-                typeName: "速攻", prompt: rapid.prompt, math: rapid.math ?? "", question: "", answerKey: rapid.answerKey, answerExpr: rapid.answerExpr ?? "",
-                checkpoints: [], commonMistakes: [], estimatedSeconds: 10, chain: nil, easierOf: nil, subunitId: nil,
-                unitId: row.request["scope_unit_id"]?.stringValue,
-                payload: .emptyObject, origin: "rapid", status: "unused", createdAt: now(), updatedAt: now()
-            ))
-            position += 1
-        }
-        for stale in rapidCards.dropLast(6) { discard(ids: [stale.id]) }
+        // 速攻の 3 問(`rapid`)は 2026-12-14 に外した。古い返事に入っていても使わない(`TimelineCards.Batch` は読むだけ)。
         // グラフにない前提の申告は、見直しの材料にする。
         for wanted in batch.wantedPrerequisites where !wanted.name.isEmpty {
             recordChange(kind: "wanted_prerequisite", detail: .object(["name": .string(wanted.name), "kind": .string(wanted.kind), "required_by": .string(wanted.requiredBy)]), attemptIDs: [], source: "batch")
@@ -1490,10 +1479,5 @@ nonisolated struct TimelineMachine {
         last.cardsAfter = attempts.values.filter { $0.createdAt > last.createdAt && $0.verdict != "skipped" }.count
         last.updatedAt = now()
         put("timeline.dip_counted", last)
-    }
-
-    /// 速攻の自己ベスト(○ だった速攻の秒数の最小)。
-    var rapidBest: Double? {
-        attempts.values.filter { $0.verdict == "correct" && cards[$0.cardId]?.origin == "rapid" }.map(\.seconds).min()
     }
 }
