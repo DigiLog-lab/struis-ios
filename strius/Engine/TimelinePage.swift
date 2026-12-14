@@ -281,7 +281,7 @@ nonisolated struct TimelineShortcut: Equatable, Sendable {
 
 // MARK: - 台帳
 
-extension TimelineMachine {
+nonisolated extension TimelineMachine {
     /// 新しい順ではなく作った順のページ(ウォームアップを含む)。
     var orderedPages: [TimelinePageRecord] {
         pages.values.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
