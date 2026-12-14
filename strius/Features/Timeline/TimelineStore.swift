@@ -859,7 +859,8 @@ final class TimelineStore {
         let seconds = elapsed
         guard let attemptID = await commitValue({ machine in machine.recordSkip(cardID: card.id, seconds: seconds) }) else { return }
         lastAttemptID = attemptID
-        showSkipBanner(attemptID)
+        // iPhone のページの間は、飛ばした理由の帯を出さない(2026-12-14)。
+        if !usesPages { showSkipBanner(attemptID) }
         if let session = machine.warmupSession(of: card) {
             // 練習を飛ばした: 練習はそこで終えて元に戻る。
             decided = await finishWarmup(session: session)

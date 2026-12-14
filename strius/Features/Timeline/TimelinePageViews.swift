@@ -22,7 +22,10 @@ struct TimelinePageVessel: View {
 
     var body: some View {
         VStack(spacing: 6) {
+            // 透明なガラスを液体の上に重ねると、52pt では液体がほとんど見えなかった(2026-12-14 の Dev Box の画面)。
+            // ガラスを後ろに置き、液体としずくをその上に描く。
             ZStack {
+                Color.clear.glassEffect(Glass.clear.interactive(), in: Circle())
                 TimelineGoalLiquid(level: shownLevel, amplitude: 1.5)
                     .fill(Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity))
                     .clipShape(Circle())
@@ -31,7 +34,7 @@ struct TimelinePageVessel: View {
                     .frame(width: 9, height: 9)
                     .offset(y: dropY)
                     .opacity(isDropShown ? 1 : 0)
-                Color.clear.glassEffect(Glass.clear.interactive(), in: Circle())
+                Circle().strokeBorder(Theme.accentColor.opacity(0.35), lineWidth: 1)
             }
             .frame(width: Self.diameter, height: Self.diameter)
             Text("\(number) / \(TimelinePageRules.size)")
@@ -192,6 +195,10 @@ struct TimelinePageResultScreen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // 判定の文字は行が出るまで見えない(不透明度 0)ので、読み上げの文は動きと関係なく決める。
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(TimelinePageRules.numeral(row.number)) \(row.skillName) \(verdictWord(row))")
+        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("timeline-page-row-\(row.number)")
     }
 
@@ -212,6 +219,15 @@ struct TimelinePageResultScreen: View {
         } else {
             Text("採点できませんでした").font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
                 .opacity(shown ? 1 : 0)
+        }
+    }
+
+    private func verdictWord(_ row: TimelinePageRow) -> String {
+        if row.postponed { return "あとで" }
+        switch row.attempt?.verdict {
+        case "correct": return "正解"
+        case "wrong": return row.attempt?.grade == "partial" ? "途中に誤り" : "誤答"
+        default: return "採点できませんでした"
         }
     }
 
