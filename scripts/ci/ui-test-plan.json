@@ -246,7 +246,7 @@
         "TimelineUITests/testLongResultScrollsUnderTheFingerEvenWithTheInkOnTop",
         "TimelineUITests/testAskAndScopeOpenOnlyWhenPulled",
         "TimelineUITests/testCameraAsksPermissionOnlyAfterTheFrameOpens",
-        "TimelineSelfGradeUITests/testSelfGradeThenPhotographOnlyTheWrongOnes",
+        "TimelinePageCaptureUITests/testFivePagesProblemsThenOnePhotoShowsThePageResult",
         "TimelineOrderCardUITests/testOrderCardFitsAndErrorClearsOnNextCard",
         "TimelineSkillDropsShotsUITests/testGoalScreenOpensAndItsNextGoesToTheNextProblem"
       ],
@@ -459,7 +459,7 @@
     "TimelineUITests/testLongResultScrollsUnderTheFingerEvenWithTheInkOnTop": 40,
     "TimelineUITests/testAskAndScopeOpenOnlyWhenPulled": 50,
     "TimelineUITests/testCameraAsksPermissionOnlyAfterTheFrameOpens": 35,
-    "TimelineSelfGradeUITests/testSelfGradeThenPhotographOnlyTheWrongOnes": 45,
+    "TimelinePageCaptureUITests/testFivePagesProblemsThenOnePhotoShowsThePageResult": 45,
     "TimelineOrderCardUITests/testOrderCardFitsAndErrorClearsOnNextCard": 45,
     "OnboardingFlowUITests/testOnboardingTrialPurchaseAndPlanLeadToTimelineAndAreNotShownAgain": 55,
     "OnboardingScreenshotUITests/testIPhoneScreens": 0,

@@ -520,6 +520,13 @@ final class TimelineStore {
             await applySelfGradeDemo()
             return
         }
+        // 解き方のステップの確かめ(`-timeline-shortcut-demo`、`-timeline-shortcut-from-result` で最後のボタンを結果の画面から来た時の形に)。
+        if ProcessInfo.processInfo.arguments.contains("-timeline-shortcut-demo"), machine.cards["shortcut-demo"] != nil {
+            let fromResult = ProcessInfo.processInfo.arguments.contains("-timeline-shortcut-from-result")
+            show("shortcut-demo")
+            shortcutRequest = TimelineShortcutRequest(cardID: "shortcut-demo", source: fromResult ? .result : .later)
+            return
+        }
         // 読めなかった時のお知らせの確かめ(`-timeline-order-demo`)。講評に数式が入った形で出す。
         if ProcessInfo.processInfo.arguments.contains("-timeline-order-demo") {
             actionError = "字が読めませんでした。解答を書き直して、もう一度撮ってください。計算は $(3.0\\times10^{-9})\\times(9.0\\times10^{9})$ を、数字がはっきり見えるように書いてください。"
