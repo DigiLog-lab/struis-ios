@@ -30,14 +30,19 @@ nonisolated struct TimelineSkillDrop: Identifiable, Equatable, Sendable {
 /// 粒と区切りの玉の、液体の量と色の濃さ(2026-12-14 に持ち主が決めた)。
 /// - 量: 練習中は 0 → 半分、先へ進んでよい(確かめ待ち)で半分、定着(日を空けた不意打ちで ○)で満ちる。前は先へ進んでよいで
 ///   満ちていて、5 問ほど解いただけで満ちて見えるのが違和感だった。
-/// - 色: 定着した後の復習(3・7・21 日後の不意打ち)で ○ になるたびに 1 段濃くする(3 回で一番濃い)。× では薄くしない。
+/// - 色: 進み(`progress`、0〜1)にまっすぐ比例して濃くする。練習中 0 → 0.4、先へ進んでよい 0.4、定着 0.7、定着の後の復習
+///   (3・7・21 日後の不意打ち)で ○ になるたびに 0.1 ずつ進む(3 回で 1.0、一番濃い銅色)。× では戻さない。
 nonisolated enum TimelineSkillFill {
     /// 先へ進んでよい(確かめ待ち)の量。
     static let clearedLevel: Double = 0.5
-    /// 練習中・確かめ待ちの液体の濃さ。
-    static let practiceOpacity: Double = 0.5
-    /// 定着した液体の濃さ(復習で ○ の回数 0・1・2・3 回以上)。
-    static let settledOpacities: [Double] = [0.62, 0.76, 0.88, 1.0]
+    /// 進みの目安: 先へ進んでよい・定着・復習の ○ 1 回分。
+    static let clearedProgress: Double = 0.4
+    static let settledProgress: Double = 0.7
+    static let reviewStep: Double = 0.1
+    /// 色の濃さの幅(進み 0 の薄さ〜進み 1 の濃さ)。
+    static let lightestOpacity: Double = 0.3
+    /// 練習中の粒の見本など、決まった薄さが要る所に使う(先へ進んでよいの色)。
+    static var practiceOpacity: Double { opacity(progress: clearedProgress) }
 
     /// 粒の液体の量(0〜1)。
     static func level(_ state: TimelineSkillDropState) -> Double {
@@ -49,9 +54,30 @@ nonisolated enum TimelineSkillFill {
         }
     }
 
-    /// 定着した液体の濃さ。
-    static func settledOpacity(reviews: Int) -> Double {
-        settledOpacities[min(max(0, reviews), settledOpacities.count - 1)]
+    /// 進み(0〜1)。
+    static func progress(_ state: TimelineSkillDropState, reviews: Int = 0) -> Double {
+        switch state {
+        case .settled: min(1, settledProgress + Double(max(0, reviews)) * reviewStep)
+        case .waiting: clearedProgress
+        case .open(let value): min(1, max(0, value)) * clearedProgress
+        case .closed: 0
+        }
+    }
+
+    /// 進みに比例した液体の濃さ。
+    static func opacity(progress: Double) -> Double {
+        lightestOpacity + (1 - lightestOpacity) * min(1, max(0, progress))
+    }
+
+    static func opacity(_ state: TimelineSkillDropState, reviews: Int = 0) -> Double {
+        opacity(progress: progress(state, reviews: reviews))
+    }
+
+    /// 区切りの玉の、液体の量(満ちた時を 1 とした割合)から決まる進み。半分までは先へ進んでよいまで、半分から上は定着まで。
+    static func progress(fraction: Double) -> Double {
+        let f: Double = min(1, max(0, fraction))
+        return f <= clearedLevel ? f / clearedLevel * clearedProgress
+            : clearedProgress + (f - clearedLevel) / (1 - clearedLevel) * (settledProgress - clearedProgress)
     }
 }
 

@@ -160,15 +160,24 @@ final class TimelineProgressTests: XCTestCase {
         }
     }
 
-    /// 粒と玉の量(2026-12-14): 練習中は半分まで、先へ進んでよいで半分、定着で満ちる。定着の色は復習の ○ で 1 段ずつ濃くなる。
-    func testSkillFillIsHalfUntilSettledAndDarkensWithReviews() {
+    /// 粒と玉の量(2026-12-14): 練習中は半分まで、先へ進んでよいで半分、定着で満ちる。色は進みにまっすぐ比例し、
+    /// 先へ進んでよい 0.4・定着 0.7・復習の ○ 1 回ごとに 0.1 進む(3 回で一番濃い)。
+    func testSkillFillIsHalfUntilSettledAndColorFollowsProgressLinearly() {
         XCTAssertEqual(TimelineSkillFill.level(.closed), 0)
         XCTAssertEqual(TimelineSkillFill.level(.open(0.9)), 0.45, accuracy: 0.0001)
         XCTAssertEqual(TimelineSkillFill.level(.waiting), 0.5)
         XCTAssertEqual(TimelineSkillFill.level(.settled), 1)
-        let shades = (0...4).map { TimelineSkillFill.settledOpacity(reviews: $0) }
-        XCTAssertEqual(shades, [0.62, 0.76, 0.88, 1.0, 1.0])
-        XCTAssertLessThan(TimelineSkillFill.practiceOpacity, shades[0], "定着すると、確かめ待ちより濃くなる")
+        let progress = [TimelineSkillFill.progress(.closed), TimelineSkillFill.progress(.open(0.5)), TimelineSkillFill.progress(.waiting)]
+            + (0...4).map { TimelineSkillFill.progress(.settled, reviews: $0) }
+        for (value, expected) in zip(progress, [0, 0.2, 0.4, 0.7, 0.8, 0.9, 1.0, 1.0]) { XCTAssertEqual(value, expected, accuracy: 0.0001) }
+        // 色は進みに比例する(同じだけ進めば同じだけ濃くなる)。
+        let a = TimelineSkillFill.opacity(progress: 0.7) - TimelineSkillFill.opacity(progress: 0.4)
+        let b = TimelineSkillFill.opacity(progress: 1.0) - TimelineSkillFill.opacity(progress: 0.7)
+        XCTAssertEqual(a, b, accuracy: 0.0001)
+        XCTAssertEqual(TimelineSkillFill.opacity(progress: 1), 1)
+        // 玉の量の割合からの進み: 半分で先へ進んでよい、満ちて定着。
+        XCTAssertEqual(TimelineSkillFill.progress(fraction: 0.5), 0.4, accuracy: 0.0001)
+        XCTAssertEqual(TimelineSkillFill.progress(fraction: 1), 0.7, accuracy: 0.0001)
     }
 
     /// 不意打ちで定着した答案では、定着の結果の画面(玉が半分から満ちる)を出す。定着の後の復習の ○ を数え、× では減らさない。

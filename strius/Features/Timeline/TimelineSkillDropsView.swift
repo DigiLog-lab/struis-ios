@@ -137,18 +137,17 @@ struct TimelineDropSwatch: View {
     let state: TimelineSkillDropState
     /// 定着した後の復習で ○ になった回数(定着した粒の色の濃さ)。
     var reviews: Int = 0
-    /// 練習中・確かめ待ちの粒の液体の濃さ。薄い液体が半分まで溜まる → 確かめ待ち(半分) → 定着で満ちて濃くなる → 復習でさらに濃く、
-    /// の順に濃くなる(進んだのに色が薄くなって、減ったように見えないようにする)。
+    /// 決まった薄さの液体(ページの器など)。粒の液体は進みに比例して濃くなる(`TimelineSkillFill.opacity`)。
     static let liquidOpacity: Double = TimelineSkillFill.practiceOpacity
 
     var body: some View {
         switch state {
         case .settled:
-            Circle().fill(Theme.accentColor.opacity(TimelineSkillFill.settledOpacity(reviews: reviews)))
+            Circle().fill(Theme.accentColor.opacity(TimelineSkillFill.opacity(state, reviews: reviews)))
         case .waiting, .open:
             ZStack {
                 Circle().fill(Theme.card)
-                TimelineDropWave(level: TimelineSkillFill.level(state), amplitude: 1).fill(Theme.accentColor.opacity(Self.liquidOpacity)).clipShape(Circle())
+                TimelineDropWave(level: TimelineSkillFill.level(state), amplitude: 1).fill(Theme.accentColor.opacity(TimelineSkillFill.opacity(state))).clipShape(Circle())
                 if state == .waiting {
                     Circle().strokeBorder(Theme.accentColor, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                 } else {
@@ -382,12 +381,12 @@ struct TimelineSkillDropsView: View {
         switch drop.state {
         case .settled:
             // 定着: 満ちた粒。復習で ○ になるたびに濃くなる。
-            Color.clear.glassEffect(.regular.tint(Theme.accentColor.opacity(TimelineSkillFill.settledOpacity(reviews: drop.reviews))).interactive(isTree), in: Circle())
+            Color.clear.glassEffect(.regular.tint(Theme.accentColor.opacity(TimelineSkillFill.opacity(drop.state, reviews: drop.reviews))).interactive(isTree), in: Circle())
         case .waiting, .open:
             // 練習中は半分まで溜まり、確かめ待ち(先へ進んでよい)で半分。確かめ待ちは点線の縁にする。
             ZStack {
                 TimelineDropWave(level: TimelineSkillFill.level(drop.state), amplitude: isTree ? 2.2 : 1.4)
-                    .fill(Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity)).clipShape(Circle())
+                    .fill(Theme.accentColor.opacity(TimelineSkillFill.opacity(drop.state))).clipShape(Circle())
                 if drop.state == .waiting {
                     Circle().strokeBorder(Theme.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
                 } else {

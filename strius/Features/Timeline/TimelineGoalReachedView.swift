@@ -16,7 +16,7 @@ import UIKit
 // - 中身は上から順に出す。出すのは答案の記録から出る事実だけで、点数・バッジ・褒める言葉・こちらで作った段階の名前は出さない。
 //   1. 単元の名前と、区切りに届いたスキルの名前。
 //   2. ガラスの玉。今の答案の点が 1 つ玉に落ちて、最後の分だけ液体が溜まる。先へ進んでよいでは薄い銅色のまま半分まで、
-//      定着(日を空けた不意打ちで ○)では半分から満ちて、濃い銅色に変わる(2026-12-14。`TimelineSkillFill`)。
+//      定着(日を空けた不意打ちで ○)では半分から満ちる。色は液体の量にまっすぐ比例して濃くなる(2026-12-14。`TimelineSkillFill`)。
 //   3. 単元の進み(通ったスキルの数 / スキルの数 と、スキル 1 つが 1 本の棒)。玉が満ちたら 1 本増える。
 //   4. 数字 3 つ: 解いた問題の数・かかった時間・解いた日の数。
 //   5. 次の問題。
@@ -53,8 +53,6 @@ struct TimelineGoalResultScreen: View {
     @State private var isTreeGone: Bool = false
     /// 今の答案の点を、玉の真上に出したか。
     @State private var isDotShown: Bool = false
-    /// 液体を濃い銅色にしたか(粒に溜まっていた量から始める時は、満ちるまで薄い銅色)。
-    @State private var isDark: Bool = false
     @State private var didStart: Bool = false
     @State private var viewHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion: Bool
@@ -100,9 +98,6 @@ struct TimelineGoalResultScreen: View {
             return (count >= goal.dots.count ? 1 : TimelineSkillFill.clearedLevel) * Self.fullLevel
         }
     }
-
-    /// 溜まり終えた時に濃くするか(定着だけ。先へ進んでよいは薄い銅色のまま半分で止める)。
-    private var darkens: Bool { goal.kind == .settled }
 
     var body: some View {
         ScrollView {
@@ -173,7 +168,6 @@ struct TimelineGoalResultScreen: View {
         }
         withAnimation(.easeOut(duration: 0.8 * slow)) {
             isCalm = true
-            isDark = darkens
         }
         let pauses: [Double] = [0.7, 0.45, 0.22, 0.22, 0.4]
         for (index, pause) in pauses.enumerated() {
@@ -191,7 +185,6 @@ struct TimelineGoalResultScreen: View {
             landed = goal.dots.count
             level = level(afterLanding: goal.dots.count)
             isCalm = true
-            isDark = darkens
             isZoomed = true
             isBallShown = true
             isTreeFading = true
@@ -313,7 +306,7 @@ struct TimelineGoalResultScreen: View {
     /// 揺れている間は、波を少し大きくする。
     private var liquid: some View {
         TimelineGoalLiquid(level: shownLevel, amplitude: (isCalm ? 0 : 4) + tilt.ripple)
-            .fill(Theme.accentColor.opacity(isDark ? TimelineSkillFill.settledOpacity(reviews: 0) : TimelineDropSwatch.liquidOpacity))
+            .fill(Theme.accentColor.opacity(TimelineSkillFill.opacity(progress: TimelineSkillFill.progress(fraction: shownLevel / Self.fullLevel))))
             .rotationEffect(.radians(-tilt.angle))
             .clipShape(Circle())
     }
