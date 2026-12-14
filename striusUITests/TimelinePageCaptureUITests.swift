@@ -31,6 +31,7 @@ final class TimelinePageCaptureUITests: XCTestCase {
         XCTAssertTrue(app.buttons["timeline-later"].exists, "「あとで」が出ない")
         XCTAssertFalse(app.buttons["timeline-answer"].exists, "iPhone のページの間に自分で丸付けの「答え」が出た")
         XCTAssertTrue(element("timeline-page-number").exists, "番号のチップが出ない")
+        XCTAssertTrue(element("timeline-prompt").appears(timeout: 20), "⑴ の問題が出ない")
         shot("1-first")
 
         // ⑵ は「あとで」、ほかは下の帯を上に送って ⑸ まで進む。タップで答えるカードはページの外なので飛ばす。

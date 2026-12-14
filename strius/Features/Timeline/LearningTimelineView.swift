@@ -1390,10 +1390,8 @@ struct LearningTimelineView: View {
         if let attempt = store.attempt(attemptID), let card = store.machine.cards[attempt.cardId] {
             NavigationStack {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        TimelineProblemView(card: card, store: store, compact: true)
-                        TimelineResultView(card: card, attempt: attempt, store: store)
-                    }
+                    // 問題は TimelineResultView が上に出す(ここでも出すと 2 回並んだ。2026-12-14 の Dev Box の画面)。
+                    TimelineResultView(card: card, attempt: attempt, store: store)
                     .padding(.horizontal, 24).padding(.vertical, 16)
                 }
                 .toolbar {
