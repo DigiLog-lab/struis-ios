@@ -195,4 +195,12 @@ final class TimelinePageTests: XCTestCase {
         XCTAssertEqual(timeline.cards[id]?.easierOf, "base")
         XCTAssertEqual(timeline.insertShortcutPractice(of: "base"), id)
     }
+
+    // MARK: 解き方のステップの枠
+
+    /// `-2` と `2` のように重なる部分も、元の式のそれぞれの場所に 1 つずつ枠が付く(枠の中をもう一度囲まない)。
+    func testShortcutFocusBoxesOverlappingPartsOnce() {
+        let latex = TimelineShortcutFocus.latex("\\int_{-2}^{2} x\\,dx", focus: ["-2", "2"], faded: [])
+        XCTAssertEqual(latex, "$$\\int_{\\colorbox{#EBD3BC}{$\\color{#1F1A17}{-2}$}}^{\\colorbox{#EBD3BC}{$\\color{#1F1A17}{2}$}} x\\,dx$$")
+    }
 }

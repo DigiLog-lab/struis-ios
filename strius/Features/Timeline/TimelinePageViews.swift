@@ -405,20 +405,32 @@ enum TimelineShortcutFocus {
     /// 枠を付けた式。見つからない部分があれば、元の式のまま(枠は式の下に並べる)。
     static func latex(_ latex: String, focus: [String], faded: [String]) -> String {
         guard canHighlight(latex, focus: focus) else { return latex }
-        var result = latex
-        var touched = false
-        // 長い部分から順に置き換える(`-2` の中の `2` のような重なりを先に取る)。
+        // 置き換える場所は、元の式の上で重ならないように先に決める。置き換えた後の式で探すと、`-2` の枠の中の
+        // `2` をもう一度囲み、上端の `2` に枠が付かなかった(2026-12-14 の Dev Box の画面)。
+        var picked: [(Range<String.Index>, String)] = []
+        func pick(_ part: String, _ wrap: String) {
+            var from = latex.startIndex
+            while let range = latex.range(of: part, range: from..<latex.endIndex) {
+                if !picked.contains(where: { $0.0.overlaps(range) }) {
+                    picked.append((range, wrap))
+                    return
+                }
+                from = latex.index(after: range.lowerBound)
+            }
+        }
+        // 長い部分から順に決める(`-2` の中の `2` のような重なりを先に取る)。
         for part in focus.sorted(by: { $0.count > $1.count }) {
-            guard let range = result.range(of: part) else { continue }
-            result.replaceSubrange(range, with: "\\colorbox{#EBD3BC}{$\\color{#1F1A17}{" + part + "}$}")
-            touched = true
+            pick(part, "\\colorbox{#EBD3BC}{$\\color{#1F1A17}{" + part + "}$}")
         }
         for part in faded where !focus.contains(part) {
-            guard let range = result.range(of: part) else { continue }
-            result.replaceSubrange(range, with: "\\color{#C9C2BC}{" + part + "}")
-            touched = true
+            pick(part, "\\color{#C9C2BC}{" + part + "}")
         }
-        return touched ? "$$" + result + "$$" : latex
+        guard !picked.isEmpty else { return latex }
+        var result = latex
+        for (range, wrap) in picked.sorted(by: { $0.0.lowerBound > $1.0.lowerBound }) {
+            result.replaceSubrange(range, with: wrap)
+        }
+        return "$$" + result + "$$"
     }
 }
 
