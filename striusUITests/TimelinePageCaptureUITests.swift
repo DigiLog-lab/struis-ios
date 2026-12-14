@@ -38,9 +38,16 @@ final class TimelinePageCaptureUITests: XCTestCase {
         // ⑵ は「あとで」、ほかは下の帯を上に送って ⑸ まで進む。タップで答えるカードはページの外なので飛ばす。
         let strip = element("timeline-next-strip")
         var postponed = false
+        var shotNumbers: Set<Int> = [1]
         for _ in 0..<20 {
             if app.buttons["timeline-capture"].exists { break }
             if vessel.exists {
+                // ⑵〜⑷ の画面も撮る(⑴ は上で撮った)。
+                if let number = (2...4).first(where: { vessel.label.contains("\($0) / 5") }), !shotNumbers.contains(number) {
+                    shotNumbers.insert(number)
+                    sleep(1)
+                    shot("1-page-\(number)")
+                }
                 if !postponed, vessel.label.contains("2 / 5") {
                     app.buttons["timeline-later"].tap()
                     postponed = true
