@@ -177,7 +177,6 @@ final class TimelineStore {
         isWarmupSheetPresented = false
         warmupPillDismissed = []
         shortcutRequest = nil
-        nudgedCardIDs = []
     }
 
     // MARK: - 読む
@@ -204,6 +203,8 @@ final class TimelineStore {
         // 表示の確かめ用: 次の問題がまだ無い状態(作っている途中など)にする。
         if Self.hidesUpcomingForLayoutCheck { return nil }
         #endif
+        // iPhone のページの間: 同じページの次の番号(⑸ では次のページの ⑴ の見込み)。
+        if usesPages, phase == .solving, let card = current, isPageCard(card) { return pageUpcoming(after: card) }
         if let decided { return decided.cardID.flatMap { machine.cards[$0] } }
         if let returnToID, current?.origin == "easier" { return machine.cards[returnToID] }
         // 戻った時の計算練習の間は、練習の後に戻るカード。
@@ -1451,8 +1452,6 @@ final class TimelineStore {
     var isWarmupSheetPresented = false
     /// 左下のカプセルを消した回(全部 ○ で消えた・次のページの結果で消えた)。
     private(set) var warmupPillDismissed: Set<String> = []
-    /// 「あとで」の輪を出した問題(1 問につき 1 回)。
-    private(set) var nudgedCardIDs: Set<String> = []
 
     /// 今の開いているページ(iPhone だけ)。
     var page: TimelinePageRecord? { usesPages ? machine.openPage : nil }
@@ -1501,13 +1500,25 @@ final class TimelineStore {
     /// 今の問題を前面で解いている秒数。
     var currentElapsed: Double { elapsed }
 
-    /// 「あとで」の輪を出すか(1 問につき 1 回。戻ってきた問題では出さない)。画面が 1 秒ごとに聞く。
+    /// 「あとで」の輪を出すか。画面が 1 秒ごとに聞く。秒数は増えるだけなので、一度出たら次の問題へ進むまで出たまま(1 問につき 1 回)。
+    /// 戻ってきた問題では出さない(もう一度「あとで」を押すと解き方に入るので、押させる方向に寄せない)。
     func showsNudge(_ card: TimelineCardRecord) -> Bool {
-        guard isPageCard(card), phase == .solving, page?.status ?? "open" == "open" else { return false }
-        if nudgedCardIDs.contains(card.id) { return true }
-        guard TimelinePageRules.showsNudge(seconds: elapsed, usual: usualSeconds(for: card), isReturned: page?.returnCardId == card.id) else { return false }
-        nudgedCardIDs.insert(card.id)
-        return true
+        guard isPageCard(card), phase == .solving, page?.status ?? "open" == "open", currentID == card.id else { return false }
+        return TimelinePageRules.showsNudge(seconds: elapsed, usual: usualSeconds(for: card), isReturned: page?.returnCardId == card.id)
+    }
+
+    /// 下の帯に出す、今の問題の次の 1 問。
+    private func pageUpcoming(after card: TimelineCardRecord) -> TimelineCardRecord? {
+        guard var page else { return machine.queue.first { $0.id != card.id } }
+        let number = pageNumber ?? 1
+        if number < TimelinePageRules.size, page.status == "open" {
+            if !page.slots.contains(where: { $0.cardId == card.id }) {
+                page.slots.append(.init(number: number, cardId: card.id, seconds: 0, postponed: false, attemptId: nil))
+            }
+            let id = TimelinePageRules.nextCard(page: page, number: number + 1, queue: machine.queue.map(\.id), usable: { machine.isFreshForPage($0) })
+            return id.flatMap { machine.cards[$0] }
+        }
+        return machine.queue.first { $0.id != card.id && $0.id != page.returnCardId }
     }
 
     /// ページの次の番号に出すカード(無ければ nil)。
