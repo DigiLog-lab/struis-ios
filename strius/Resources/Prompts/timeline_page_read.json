@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "properties": {
+    "page_readable": {
+      "type": "boolean"
+    },
+    "answers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "readable": {
+            "type": "boolean"
+          },
+          "learner_answer": {
+            "type": "string"
+          },
+          "transcript": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string",
+            "enum": [
+              "short",
+              "long",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "number",
+          "readable",
+          "learner_answer",
+          "transcript",
+          "route"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "page_readable",
+    "answers"
+  ],
+  "additionalProperties": false
+}

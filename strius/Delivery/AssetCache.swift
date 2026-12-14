@@ -115,6 +115,9 @@ nonisolated struct BundledAssets: Sendable {
         "prompt:timeline_grading_red_pen": "timeline_grading_red_pen.md",
         "prompt:timeline_answer_instructions": "timeline_answer_instructions.md",
         "prompt:timeline_grading_from_reader": "timeline_grading_from_reader.md",
+        // ページ単位の撮影(iPhone、2026-12-14): 1 枚の写真から 5 問の答えを番号で読む。
+        "prompt:timeline_page_read_instructions": "timeline_page_read_instructions.md",
+        "schema:timeline_page_read": "timeline_page_read.json",
         // 新しい形(`TimelinePlanMode`)の、上位モデルが書く学習の計画。
         "prompt:timeline_plan_instructions": "timeline_plan_instructions.md",
         "prompt:timeline_session_escalate": "timeline_session_escalate.md",

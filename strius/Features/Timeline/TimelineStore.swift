@@ -29,6 +29,8 @@ final class TimelineStore {
         case toy
         /// 「今日はここまで」。
         case finished
+        /// このページの結果(iPhone のページ単位の撮影)。ページの ID。
+        case pageResult(String)
         /// 利用枠で止まった(#62・#78): 作り置きのカードを出さず、利用枠の案内(`UsageLimitSheet`)へ移る。
         /// 解いている途中のカードは採点まで終えてから、次のカードに替わる時にここへ来る。
         case limitReached(UsageDenial)
@@ -130,7 +132,13 @@ final class TimelineStore {
                 case .timelineAnswer, .timelineGrading:
                     // 読み取り・採点が 1 つ終わった: 答案が「採点中」のまま、続きのターンが無ければ失敗にして解く画面へ戻す。
                     let finishing: String = notice.turnID
-                    Task { @MainActor [weak self] in await self?.settleGradingIfAbandoned(target, finishing: finishing) }
+                    Task { @MainActor [weak self] in
+                        await self?.settleGradingIfAbandoned(target, finishing: finishing)
+                        await self?.settlePageIfAbandoned(finishing: finishing)
+                    }
+                case .timelinePageRead:
+                    let finishing: String = notice.turnID
+                    Task { @MainActor [weak self] in await self?.settlePageIfAbandoned(finishing: finishing) }
                 default:
                     break
                 }
@@ -165,6 +173,11 @@ final class TimelineStore {
         stepUp = nil
         goalReached = nil
         isGoalScreenPresented = false
+        warmupPageID = nil
+        isWarmupSheetPresented = false
+        warmupPillDismissed = []
+        shortcutRequest = nil
+        nudgedCardIDs = []
     }
 
     // MARK: - 読む
@@ -418,8 +431,12 @@ final class TimelineStore {
         let pendingGrading = await localGradingAttempt()
         let keep = Set([resume?.id, pendingGrading?.cardId].compactMap { $0 })
         let past = pastSolved()
+        let usesPages = self.usesPages
         await commit { machine in
             machine.markLegacyExpansion()
+            // 前の日のウォームアップで撮っていないものは捨てる。iPad で開いた時は、途中のページを閉じる(残りはふつうのキューに戻る)。
+            machine.discardStaleWarmups()
+            if !usesPages, let page = machine.openPage, page.status == "open" { machine.closePage(pageID: page.id) }
             machine.discardStale(keep: keep)
             // 速攻は 2026-12-14 に外した: 手元に残っている速攻の問題は捨てる(台帳の記録は残す)。
             machine.discard(ids: machine.rapidCards.map(\.id))
@@ -427,8 +444,15 @@ final class TimelineStore {
                 for item in past { machine.insertHistory(prompt: item.prompt, answerKey: item.answerKey, subunitID: item.subunitID, unitTitle: item.unit, solvedAt: item.at) }
             }
         }
+        // iPhone のページの途中で閉じた: 解いていた番号・採点中・結果の画面に戻す。
+        if usesPages, await resumePage() {
+            await ensureGraphWork()
+            await ensurePlanWork()
+            await requestBatch()
+            return
+        }
         // 採点の途中で閉じた: その答案の採点画面に戻す。結果がもう届いていれば、結果の画面へ進む。
-        if let pending = pendingGrading, machine.cards[pending.cardId] != nil {
+        if let pending = pendingGrading, pending.pageId == nil, machine.cards[pending.cardId] != nil {
             currentID = pending.cardId
             lastAttemptID = pending.id
             assisted = assistedIDs.contains(pending.cardId)
@@ -550,6 +574,8 @@ final class TimelineStore {
     /// 自分で丸付けできるカード: 解く問題で、正しい答えを持っている。続けて解く計算(rapid)と戻った時の練習は、今の流れのまま。
     func canSelfGrade(_ card: TimelineCardRecord) -> Bool {
         guard card.kind == "solve", card.origin != "rapid", card.origin != TimelineWarmup.origin, !isInReview else { return false }
+        // iPhone のページの間は自分で丸付けしない(5 問をまとめて撮って採点する。2026-12-14)。
+        guard !usesPages else { return false }
         return !answerText(card).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -713,8 +739,16 @@ final class TimelineStore {
         assisted = assistedIDs.contains(id)
         cardStartedAt = ActiveClock.shared.now - (suspendedSeconds.removeValue(forKey: id) ?? 0)
         phase = .solving
+        let opensPage: Bool = isPageCard(card) && page == nil
         Task {
-            await commit { machine in machine.markShown(id) }
+            await commit { machine in
+                machine.markShown(id)
+                // iPhone: ページの ⑴ を出した。前のページの「あとで」が待っていれば、このページの ⑸ に戻す。
+                if opensPage, machine.openPage == nil {
+                    let back = TimelinePageRules.pendingReturns(pages: machine.orderedPages, usable: { machine.isUsableForPage($0) }).first { $0 != id }
+                    machine.openPage(returnCardID: back, priorityIDs: [])
+                }
+            }
             // グラフは頼まない(開いた時・単元ができた時・採点結果を反映した時だけ)。5枚は4枚目で頼む。
             await requestBatch()
         }
@@ -810,6 +844,10 @@ final class TimelineStore {
     /// 飛ばす: 画面の上に理由の2択を出し(押さなくても消える)、同じ続きに属さない別の形へ。
     func skip() async {
         guard let card = current, phase == .solving else { return }
+        if isPageCard(card) {
+            await postponeInPage()
+            return
+        }
         let seconds = elapsed
         guard let attemptID = await commitValue({ machine in machine.recordSkip(cardID: card.id, seconds: seconds) }) else { return }
         lastAttemptID = attemptID
@@ -923,6 +961,14 @@ final class TimelineStore {
 
     /// 結果の画面の「次へ」・下の帯を上に送る。
     func goNext() async {
+        if case .pageResult = phase {
+            await finishPage()
+            return
+        }
+        if phase == .solving, let card = current, isPageCard(card) {
+            await advanceInPage()
+            return
+        }
         if phase == .solving, current != nil, decided == nil {
             await skip()
             return
@@ -946,9 +992,14 @@ final class TimelineStore {
         }
         goalReached = nil
         isGoalScreenPresented = false
+        // iPhone のページの間: ページの外のカード(タップで答えるカードなど)の後は、ページの次の番号へ戻る。
+        if usesPages, let pageCard = nextPageCardID() {
+            show(pageCard)
+            return
+        }
         show(next?.cardID ?? machine.queue.first?.id)
-        // 5 問の区切り: 自分で付けた × が溜まっていれば、見直しのカードを挟む。
-        if TimelineRules.reviewDue(machine.orderedAttempts) { isReviewCardPresented = true }
+        // 5 問の区切り: 自分で付けた × が溜まっていれば、見直しのカードを挟む(iPhone のページの間は出さない)。
+        if !usesPages, TimelineRules.reviewDue(machine.orderedAttempts) { isReviewCardPresented = true }
     }
 
     /// 新しい手順を押した: やり方の確認(ヒントありの扱いになる)。
@@ -1054,6 +1105,11 @@ final class TimelineStore {
         if current.map({ machine.warmupSession(of: $0) != nil }) == true { return }
         guard newWorkDenial() == nil else { return }
         var timing = TimelineWarmup.timing(awaySeconds: seconds, midCard: midCard)
+        // iPhone: ウォームアップはシートで重ねて出すので、解いている問題(紙の上)を消さない。答えの後に回さず、すぐ出す。
+        if usesPages {
+            if timing != .none { await presentWarmupSheet() }
+            return
+        }
         // 書く面に書きかけがある: 先に出すと線が消えるので、答えを送った後に出す。
         if timing == .now, midCard, hasDraft { timing = .afterAnswer }
         switch timing {
@@ -1303,6 +1359,10 @@ final class TimelineStore {
     /// 先に失敗にするので、切れたターンが 2 段目を始めたり、後から正解で上書きしたりしない。
     func stopGrading() async {
         guard case .grading(let attemptID) = phase else { return }
+        if machine.pages[attemptID] != nil {
+            await stopPageGrading()
+            return
+        }
         await commit { machine in
             if machine.attempts[attemptID]?.verdict == "grading" {
                 machine.failGrading(attemptID: attemptID, feedback: TimelineTurns.stoppedGrading)
@@ -1379,6 +1439,545 @@ final class TimelineStore {
         await turns.startTimeline(kind: .timelineGraph, targetID: id, prefetch: true)
     }
 
+
+    // MARK: - ページ単位の撮影(iPhone、2026-12-14)
+
+    /// iPhone で開いている(画面が決める。`start()` の前に入れる)。iPad は 1 問ずつの流れのまま。
+    var usesPages = false
+    /// 解き方のステップを開く(結果の画面から・戻ってきた問題で 2 回目の「あとで」)。
+    var shortcutRequest: TimelineShortcutRequest?
+    /// 戻った時のウォームアップの回(シート、撮った後は左下の小さなカプセル)。
+    private(set) var warmupPageID: String?
+    var isWarmupSheetPresented = false
+    /// 左下のカプセルを消した回(全部 ○ で消えた・次のページの結果で消えた)。
+    private(set) var warmupPillDismissed: Set<String> = []
+    /// 「あとで」の輪を出した問題(1 問につき 1 回)。
+    private(set) var nudgedCardIDs: Set<String> = []
+
+    /// 今の開いているページ(iPhone だけ)。
+    var page: TimelinePageRecord? { usesPages ? machine.openPage : nil }
+
+    /// ページに入れるカード: 紙に解いて撮る問題。タップで答えるカード・問い・お知らせと、戻った時のウォームアップはページの外。
+    func isPageCard(_ card: TimelineCardRecord) -> Bool {
+        usesPages && TimelineCards.Kind(rawValue: card.kind)?.needsReading == true && card.origin != TimelineWarmup.origin
+    }
+
+    /// 今の問題の、このページでの番号(1...5)。ページの外のカードは nil。
+    var pageNumber: Int? {
+        guard let card = current, isPageCard(card) else { return nil }
+        guard let page else { return 1 }
+        if let slot = page.slots.first(where: { $0.cardId == card.id }) { return slot.number }
+        return min(TimelinePageRules.size, page.slots.count + 1)
+    }
+
+    /// 今の問題が前のページの「あとで」から戻ってきた問題なら、その時の番号。
+    var returnedFromNumber: Int? {
+        guard let card = current, let page, page.returnCardId == card.id else { return nil }
+        return machine.orderedPages.last { $0.id != page.id && $0.slots.contains { $0.cardId == card.id && $0.postponed } }?
+            .slots.first { $0.cardId == card.id }?.number
+    }
+
+    /// ⑸ を出している(撮る)。撮り直し・もう一度の時も。
+    var isPageReadyToCapture: Bool {
+        guard let page, let number = pageNumber, phase == .solving else { return false }
+        return number == TimelinePageRules.size || page.status != "open"
+    }
+
+    /// 撮った写真が読めなかった・採点できなかったページ(⑸ で撮り直す)。
+    var pageRetryStatus: String? {
+        guard let page, page.status == "unreadable" || page.status == "failed" else { return nil }
+        return page.status
+    }
+
+    /// いつもの秒数(同じ段の直近 20 問の真ん中の値。使い始めは目安の秒数)。
+    func usualSeconds(for card: TimelineCardRecord) -> Double? {
+        let history: [(level: Int, seconds: Double)] = machine.orderedAttempts.compactMap { attempt in
+            guard attempt.verdict == "correct" || attempt.verdict == "wrong", let card = machine.cards[attempt.cardId] else { return nil }
+            return (card.level, attempt.seconds)
+        }
+        return TimelineRules.usualSeconds(level: card.level, history: history, estimatedSeconds: card.estimatedSeconds)
+    }
+
+    /// 今の問題を前面で解いている秒数。
+    var currentElapsed: Double { elapsed }
+
+    /// 「あとで」の輪を出すか(1 問につき 1 回。戻ってきた問題では出さない)。画面が 1 秒ごとに聞く。
+    func showsNudge(_ card: TimelineCardRecord) -> Bool {
+        guard isPageCard(card), phase == .solving, page?.status ?? "open" == "open" else { return false }
+        if nudgedCardIDs.contains(card.id) { return true }
+        guard TimelinePageRules.showsNudge(seconds: elapsed, usual: usualSeconds(for: card), isReturned: page?.returnCardId == card.id) else { return false }
+        nudgedCardIDs.insert(card.id)
+        return true
+    }
+
+    /// ページの次の番号に出すカード(無ければ nil)。
+    func nextPageCardID() -> String? {
+        guard usesPages else { return nil }
+        let queue: [String] = machine.queue.map(\.id)
+        guard let page else {
+            // まだページが無い: 前のページの結果で決めた順(無ければ手元の先頭)。
+            return queue.first
+        }
+        guard page.status == "open", page.slots.count < TimelinePageRules.size else { return nil }
+        return TimelinePageRules.nextCard(page: page, number: page.slots.count + 1, queue: queue, usable: { machine.isFreshForPage($0) })
+    }
+
+    /// 下の帯を上に送った(⑴〜⑷): この番号を記録して、次の番号の問題を出す。⑸ では進まない(撮るまで)。
+    func advanceInPage() async {
+        guard let card = current, isPageCard(card), phase == .solving else { return }
+        await ensurePageOpen(for: card)
+        guard let page, page.status == "open", let number = pageNumber, number < TimelinePageRules.size else { return }
+        let seconds = elapsed
+        let pageID = page.id
+        _ = await commitValue { machine in machine.recordPageSlot(pageID: pageID, cardID: card.id, seconds: seconds, postponed: false) }
+        showNextInPage()
+    }
+
+    /// 「あとで」: この番号をあとでにして次の番号へ(⑸ ならその場で撮れる状態のまま)。戻ってきた問題で押した時は、
+    /// ページに記録せずに解き方のステップ(無ければ解説)を開く。
+    func postponeInPage() async {
+        guard let card = current, isPageCard(card), phase == .solving else { return }
+        await ensurePageOpen(for: card)
+        guard let page, page.status == "open", let number = pageNumber else { return }
+        if page.returnCardId == card.id {
+            shortcutRequest = TimelineShortcutRequest(cardID: card.id, source: .later)
+            return
+        }
+        let seconds = elapsed
+        let pageID = page.id
+        _ = await commitValue { machine in machine.recordPageSlot(pageID: pageID, cardID: card.id, seconds: seconds, postponed: true) }
+        if number < TimelinePageRules.size { showNextInPage() }
+    }
+
+    /// 撮ったページを送る。⑸ の問題(まだ記録していなければ)を足してから、写真を保存し、1 回の読み取りに回す。
+    func submitPage(image data: Data) async {
+        guard let card = current, isPageCard(card) else { return }
+        await ensurePageOpen(for: card)
+        guard var page else { return }
+        let pageID = page.id
+        let seconds = elapsed
+        let assisted = assistedIDs
+        do {
+            let relative = "timeline-page-\(LedgerID.make()).jpg"
+            try StruisPaths.prepare()
+            try data.write(to: StruisPaths.captures.appendingPathComponent(relative), options: .atomic)
+            #if DEBUG
+            pageCaptureStartedAt = Date()
+            #endif
+            try await ledger.commit { db in
+                var machine = try TimelineMachine(loading: db)
+                // 撮り直し: 前の答案(失敗にしたもの)はそのまま残し、開き直してから撮った答案を作る。
+                machine.reopenPage(pageID: pageID)
+                if machine.pages[pageID]?.slots.contains(where: { $0.cardId == card.id }) == false {
+                    machine.recordPageSlot(pageID: pageID, cardID: card.id, seconds: seconds, postponed: false)
+                }
+                machine.capturePage(pageID: pageID, capturePath: relative, assisted: assisted)
+                return (machine.events, ())
+            }
+            actionError = nil
+            phase = .grading(pageID)
+            await reload()
+            page = machine.pages[pageID] ?? page
+            if page.slots.allSatisfy(\.postponed) {
+                await pageGradingChanged(page)
+                return
+            }
+            await turns.startTimeline(kind: .timelinePageRead, targetID: pageID)
+        } catch {
+            timelineLog.error("timeline page capture failed: \(String(describing: error), privacy: .public)")
+            actionError = "写真を保存できませんでした。もう一度撮ってください。"
+        }
+    }
+
+    /// 採点できなかった(読み取りが失敗した)ページを、撮った写真のまま読み取り直す。
+    func retryPage() async {
+        guard let page, page.status == "failed", let path = page.capturePath else { return }
+        let pageID = page.id
+        let assisted = assistedIDs
+        await commit { machine in
+            machine.reopenPage(pageID: pageID)
+            machine.capturePage(pageID: pageID, capturePath: path, assisted: assisted)
+        }
+        actionError = nil
+        phase = .grading(pageID)
+        await turns.startTimeline(kind: .timelinePageRead, targetID: pageID)
+    }
+
+    /// 採点中の「止める」(ページ): 読み取り・採点を切って、⑸ に戻す(撮った写真で「もう一度」を出す)。
+    func stopPageGrading() async {
+        guard case .grading(let pageID) = phase, machine.pages[pageID] != nil else { return }
+        await commit { machine in machine.failPage(pageID: pageID, status: "failed", feedback: TimelineTurns.stoppedGrading) }
+        await turns.interrupt(targetID: pageID)
+        for attempt in machine.pageAttempts(pageID) { await turns.interrupt(targetID: attempt.id) }
+    }
+
+    /// このページの結果の「次へ」: 区切りに届いたスキルがあれば区切りの結果の画面、無ければ次のページの ⑴。
+    func finishPage() async {
+        guard case .pageResult(let pageID) = phase else { return }
+        if goalReached != nil, !isGoalScreenPresented {
+            isGoalScreenPresented = true
+            return
+        }
+        goalReached = nil
+        isGoalScreenPresented = false
+        // 左下のウォームアップのカプセル(× が残っていた回)は、次のページの結果を閉じた時に消す。
+        if let warmup = warmupPageID, machine.pages[warmup]?.status == "graded" {
+            warmupPillDismissed.insert(warmup)
+            warmupPageID = nil
+        }
+        let priority = pagePriority(after: pageID)
+        let usable: Set<String> = Set(priority.filter { machine.isFreshForPage($0) })
+        let ordered = priority.filter { usable.contains($0) }
+        let pending = TimelinePageRules.pendingReturns(pages: machine.orderedPages, usable: { machine.isUsableForPage($0) })
+        let counted = machine.orderedAttempts.filter { machine.cards[$0.cardId]?.origin != TimelineWarmup.origin && TimelineRules.countsTowardWrongStreak($0) }
+        let wantsBatch: Bool = pageWantsBatch || TimelineRules.twoWrongInARow(counted)
+        pageWantsBatch = false
+        await commit { machine in
+            machine.closePage(pageID: pageID)
+            machine.openPage(returnCardID: pending.first, priorityIDs: ordered)
+        }
+        if wantsBatch || machine.queue.count < TimelinePageRules.size { await requestBatch(force: wantsBatch) }
+        stepUp = nil
+        show(nextPageCardID() ?? machine.queue.first?.id)
+    }
+
+    /// 次のページの ⑴ から先に出すカード: 解き方のステップの練習 → 区切りの直後の 1 枚 → 誤答の類題(2 問まで)。
+    private func pagePriority(after pageID: String) -> [String] {
+        guard let page = machine.pages[pageID] else { return [] }
+        let cardIDs = Set(page.slots.map(\.cardId))
+        let made: [TimelineCardRecord] = machine.cards.values.filter { card in
+            guard let base = card.easierOf, cardIDs.contains(base), card.status == "unused" else { return false }
+            return true
+        }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        let number: (TimelineCardRecord) -> Int = { card in page.slots.first { $0.cardId == card.easierOf }?.number ?? 0 }
+        let practice = made.filter { $0.origin == "shortcut" }.sorted { number($0) < number($1) }.map(\.id)
+        let variants = made.filter { $0.origin == "variant" || $0.origin == "easier" }.sorted { number($0) < number($1) }.map(\.id)
+        return TimelinePageRules.priority(practice: practice, stepUp: stepUp?.cardID, variants: variants)
+    }
+
+    /// 次のページの ⑴ に、解き方のステップの練習を入れる(ステップの最後の「この解き方で1問」)。
+    func addShortcutPractice(of cardID: String) async {
+        _ = await commitValue { machine in machine.insertShortcutPractice(of: cardID) }
+    }
+
+    /// このページの結果の行(番号の順)。
+    func pageRows(_ pageID: String) -> [TimelinePageRow] {
+        guard let page = machine.pages[pageID] else { return [] }
+        return page.slots.sorted { $0.number < $1.number }.compactMap { slot in
+            guard let card = machine.cards[slot.cardId] else { return nil }
+            let attempt = slot.attemptId.flatMap { machine.attempts[$0] }
+            let offers = TimelinePageRules.offersShortcut(
+                hasShortcut: TimelineShortcut(card.payload["shortcut"]) != nil, postponed: slot.postponed,
+                verdict: attempt?.verdict, grade: attempt?.grade, route: attempt?.route
+            )
+            return TimelinePageRow(number: slot.number, card: card, attempt: attempt, postponed: slot.postponed,
+                                   skillName: card.skills.first.map { skillName($0) } ?? card.typeName, offersShortcut: offers)
+        }
+    }
+
+    /// 結果の行から開く、その問題の結果。
+    func attempt(_ id: String) -> TimelineAttemptRecord? { machine.attempts[id] }
+
+    /// 解き方のステップの最後のボタン。結果の画面から来た時は、次のページの ⑴ に練習を入れる。戻ってきた問題から来た時は、その問題へ戻る。
+    func finishShortcut(_ request: TimelineShortcutRequest) async {
+        shortcutRequest = nil
+        if request.source == .result { await addShortcutPractice(of: request.cardID) }
+    }
+
+    /// 開いているページを、まだ開いていなければ開く(`show` が裏で開く前に、すぐに押された時)。
+    private func ensurePageOpen(for card: TimelineCardRecord) async {
+        guard usesPages, machine.openPage == nil else { return }
+        let id = card.id
+        await commit { machine in
+            guard machine.openPage == nil else { return }
+            let back = TimelinePageRules.pendingReturns(pages: machine.orderedPages, usable: { machine.isUsableForPage($0) }).first { $0 != id }
+            machine.openPage(returnCardID: back, priorityIDs: [])
+        }
+    }
+
+    private func showNextInPage() {
+        let next = nextPageCardID()
+        badge = nil
+        if let next {
+            show(next)
+        } else {
+            // 手元に次の問題が無い(5枚を待っている): 待ちの画面へ。届いたら `reload` が出す。
+            show(nil)
+        }
+    }
+
+    /// 採点の結果が変わった(読み取り・採点の答案が届いた)。
+    private func pageGradingChanged(_ page: TimelinePageRecord) async {
+        switch page.status {
+        case "captured":
+            guard machine.isPageSettled(page.id) else { return }
+            await settlePage(page.id)
+        case "unreadable", "failed":
+            // 読めなかった・採点できなかった: ⑸ に戻して撮り直す(採点できなかった時は「もう一度」も出す)。
+            let feedback: String? = machine.pageAttempts(page.id).last { $0.verdict == "failed" || $0.verdict == "unreadable" }?.feedback
+            actionError = page.status == "unreadable" ? TimelineTurns.pageUnreadable : (feedback?.isEmpty == false ? feedback : TimelineTurns.gradingFailureMessage(capturePath: page.capturePath))
+            lastAttemptID = nil
+            if let last = page.slots.max(by: { $0.number < $1.number }), machine.cards[last.cardId] != nil {
+                currentID = last.cardId
+            }
+            phase = .solving
+        case "graded":
+            phase = .pageResult(page.id)
+        default:
+            break
+        }
+    }
+
+    /// 次のページで 5 枚を頼み直す(結果の中に、続きの 5 枚を捨てる判定があった)。
+    private var pageWantsBatch = false
+    private var settlingPageID: String?
+    #if DEBUG
+    private var pageCaptureStartedAt: Date?
+    #endif
+
+    /// ページの採点が全部終わった: 番号の順に、1 問ずつの時と同じ規則で次の問題を組み替え、結果の画面へ。
+    private func settlePage(_ pageID: String) async {
+        // 裏の読み直しと重なって、同じページを 2 回組み替えない。
+        guard settlingPageID != pageID else { return }
+        settlingPageID = pageID
+        defer { settlingPageID = nil }
+        #if DEBUG
+        if let started = pageCaptureStartedAt {
+            timelineLog.info("page graded in \(Int(Date().timeIntervalSince(started) * 1000), privacy: .public) ms")
+            pageCaptureStartedAt = nil
+        }
+        #endif
+        await commit { machine in machine.markPageGraded(pageID: pageID) }
+        stepUp = nil
+        goalReached = nil
+        isGoalScreenPresented = false
+        pageWantsBatch = false
+        for attempt in machine.pageAttempts(pageID) {
+            guard let card = machine.cards[attempt.cardId] else { continue }
+            let outcome: TimelineRules.Outcome
+            switch attempt.verdict {
+            case "correct": outcome = .correct
+            case "wrong": outcome = .wrong
+            default: continue
+            }
+            let base = card.easierOf.flatMap { machine.cards[$0] }
+            let next = TimelineRules.next(after: card, outcome: outcome, queue: machine.queue.filter { $0.id != card.id }, rapid: [],
+                                          wrongBefore: card.origin == "easier", base: base)
+            if next.requestBatch { pageWantsBatch = true }
+            let preferVariant = card.origin == "batch"
+            let discard = next.discardIDs
+            let easierOf = next.makeEasierOf
+            if easierOf != nil || !discard.isEmpty {
+                await commit { machine in
+                    if let id = easierOf { _ = machine.makeEasier(of: id, preferVariant: preferVariant) }
+                    if !discard.isEmpty { machine.discard(ids: discard) }
+                }
+            }
+            if outcome == .correct, card.origin != "easier" {
+                if stepUp == nil, Self.isStepUpEnabled, let step = machine.stepUp(after: card, attemptID: attempt.id) {
+                    stepUp = step
+                    let ids = step.discardIDs
+                    if !ids.isEmpty { await commit { machine in machine.discard(ids: ids) } }
+                }
+            }
+            // 区切りに届いたスキルが 2 つ以上: 番号の小さい問題のスキルの画面だけ出す(`08_open.md` の 3)。
+            if outcome == .correct, goalReached == nil, Self.isGoalScreenEnabled {
+                goalReached = machine.goalReached(by: attempt.id, card: card)
+            }
+        }
+        phase = .pageResult(pageID)
+        await ensureGraphWork()
+        await ensurePlanWork()
+    }
+
+    /// 読み取り・採点のターンが終わったのに、ページが「読み取り中」のまま止まっていたら失敗にする(⑸ に戻す)。
+    func settlePageIfAbandoned(finishing: String? = nil) async {
+        await reload()
+        let ids: [String] = [phase.pageGradingID, warmupPageID].compactMap { $0 }
+        for pageID in ids {
+            guard let page = machine.pages[pageID], page.status == "captured", !machine.isPageSettled(pageID) else { continue }
+            if await turns.isWorking(on: pageID, excluding: finishing) { continue }
+            var working = false
+            for attempt in machine.pageAttempts(pageID) where attempt.verdict == "grading" {
+                if await turns.isWorking(on: attempt.id, excluding: finishing) { working = true; break }
+            }
+            if working { continue }
+            // 読み取りは済んで、採点に回した答案だけが残った: その答案を失敗にして結果を出す。読み取りの前なら、ページを失敗に。
+            let captured = machine.pageCaptureAttempts(pageID)
+            let attemptsLeft = captured.filter { $0.verdict == "grading" }.map(\.id)
+            let read = captured.contains { $0.verdict != "grading" } || captured.contains { $0.transcript?.isEmpty == false }
+            await commit { machine in
+                if read {
+                    for id in attemptsLeft { machine.failGrading(attemptID: id) }
+                } else {
+                    machine.failPage(pageID: pageID, status: "failed", feedback: TimelineTurns.gradingFailureMessage(capturePath: page.capturePath))
+                }
+            }
+        }
+    }
+
+    /// 起動した時: 途中のページに戻す。戻したら true。
+    private func resumePage() async -> Bool {
+        // 撮っていないウォームアップは、起動をまたいで持ち越す(シートで出し直す)。
+        if let warmup = machine.openWarmup {
+            warmupPageID = warmup.id
+            isWarmupSheetPresented = true
+        } else if let warmup = machine.orderedPages.last(where: { $0.isWarmup && $0.status == "captured" }) {
+            warmupPageID = warmup.id
+            if !machine.isPageSettled(warmup.id) { await turns.startTimeline(kind: .timelinePageRead, targetID: warmup.id) }
+        }
+        guard let page = machine.openPage else {
+            // 結果の画面のまま閉じた: 結果の画面に戻す(次のページはまだ開いていない)。
+            if let last = machine.orderedPages.last(where: { !$0.isWarmup }), last.status == "graded",
+               TimelineRules.day(last.gradedAt ?? last.updatedAt) == machine.today {
+                phase = .pageResult(last.id)
+                return true
+            }
+            return false
+        }
+        switch page.status {
+        case "captured":
+            phase = .grading(page.id)
+            if machine.isPageSettled(page.id) {
+                await settlePage(page.id)
+            } else if !machine.pageCaptureAttempts(page.id).contains(where: { $0.verdict != "grading" }) {
+                // 読み取りの前に閉じた: 読み取りからやり直す。
+                await turns.startTimeline(kind: .timelinePageRead, targetID: page.id)
+            } else {
+                for attempt in machine.pageAttempts(page.id) where attempt.verdict == "grading" {
+                    await turns.startTimeline(kind: .timelineGrading, targetID: attempt.id)
+                }
+            }
+            return true
+        case "unreadable", "failed":
+            await pageGradingChanged(page)
+            return true
+        default:
+            // 解いている途中: 出したまま答えていない問題、無ければ次の番号。
+            let placed = Set(page.slots.map(\.cardId))
+            if let shown = machine.cards.values.filter({ $0.status == "shown" && !placed.contains($0.id) && isPageCard($0) }).max(by: { $0.updatedAt < $1.updatedAt }) {
+                show(shown.id)
+            } else if let next = nextPageCardID() {
+                show(next)
+            } else {
+                return false
+            }
+            return true
+        }
+    }
+
+    // MARK: ウォームアップのシート(iPhone)
+
+    /// 戻った時のウォームアップの回。
+    var warmupPage: TimelinePageRecord? { warmupPageID.flatMap { machine.pages[$0] } }
+
+    /// ウォームアップの 2 問(ア・イの順)。
+    var warmupCards: [TimelineCardRecord] {
+        (warmupPage?.plannedIds ?? []).compactMap { machine.cards[$0] }
+    }
+
+    /// 左下のカプセルを出すか。
+    var showsWarmupPill: Bool {
+        guard let page = warmupPage, !isWarmupSheetPresented, !warmupPillDismissed.contains(page.id) else { return false }
+        return page.status != "open" || page.capturePath != nil
+    }
+
+    /// ウォームアップの判定(ア・イの順。採点中は nil)。
+    var warmupResults: [(label: String, attempt: TimelineAttemptRecord?)] {
+        guard let page = warmupPage else { return [] }
+        return page.slots.sorted { $0.number < $1.number }.map { slot in
+            (TimelinePageRules.label(slot.number, warmup: true), slot.attemptId.flatMap { machine.attempts[$0] })
+        }
+    }
+
+    /// 戻った時(iPhone): 2 問のウォームアップをシートで出す。撮っていない回があればそれを出し直す。
+    func presentWarmupSheet() async {
+        guard newWorkDenial() == nil else { return }
+        if let open = machine.openWarmup {
+            warmupPageID = open.id
+            isWarmupSheetPresented = true
+            return
+        }
+        // 撮った後の回の採点を待っている間は、新しい回を重ねない。
+        if let page = warmupPage, page.status == "captured" { return }
+        let session: String = LedgerID.make()
+        var ids: [String] = []
+        var previous: TimelineCardRecord? = nil
+        for _ in 0..<TimelinePageRules.warmupSize {
+            guard let id = await makeWarmupCard(session: session, after: previous) else { break }
+            ids.append(id)
+            previous = machine.cards[id]
+        }
+        guard ids.count == TimelinePageRules.warmupSize else {
+            if !ids.isEmpty { await commit { machine in machine.discard(ids: ids) } }
+            authorWarmupTemplateIfNeeded()
+            return
+        }
+        let returnNumber = pageNumber
+        await commit { machine in machine.openWarmupPage(session: session, cardIDs: ids, returnNumber: returnNumber) }
+        warmupPageID = session
+        isWarmupSheetPresented = true
+        // 前面にいた時間はウォームアップの分を問題の秒数に入れない。
+        if let id = currentID, phase == .solving { suspendedSeconds[id] = elapsed }
+    }
+
+    /// ウォームアップの 2 問を撮った: シートを小さなカプセルにして、裏で読み取る。
+    func submitWarmup(image data: Data) async {
+        guard let page = warmupPage else { return }
+        let pageID = page.id
+        do {
+            let relative = "timeline-warmup-\(LedgerID.make()).jpg"
+            try StruisPaths.prepare()
+            try data.write(to: StruisPaths.captures.appendingPathComponent(relative), options: .atomic)
+            try await ledger.commit { db in
+                var machine = try TimelineMachine(loading: db)
+                machine.reopenPage(pageID: pageID)
+                machine.capturePage(pageID: pageID, capturePath: relative, assisted: [])
+                return (machine.events, ())
+            }
+            await reload()
+            isWarmupSheetPresented = false
+            // 問題の時計を、ウォームアップの前の続きから数え直す。
+            if let id = currentID, let seconds = suspendedSeconds.removeValue(forKey: id) { cardStartedAt = ActiveClock.shared.now - seconds }
+            await turns.startTimeline(kind: .timelinePageRead, targetID: pageID)
+        } catch {
+            timelineLog.error("timeline warmup capture failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// カプセルの「撮り直す」: シートを出し直す。
+    func retakeWarmup() {
+        guard let page = warmupPage, page.status == "unreadable" || page.status == "failed" else { return }
+        isWarmupSheetPresented = true
+    }
+
+    /// ウォームアップの採点が全部終わった: 全部 ○ ならカプセルを消す(少し見せてから)。
+    private func settleWarmup(_ pageID: String) async {
+        await commit { machine in
+            guard machine.pages[pageID]?.status == "captured" else { return }
+            machine.markPageGraded(pageID: pageID)
+            machine.finishWarmup(session: pageID)
+        }
+        let results = machine.warmupResults(session: pageID)
+        if !results.isEmpty, results.allSatisfy({ $0 }) {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2.4))
+                guard let self, self.warmupPageID == pageID else { return }
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    self.warmupPillDismissed.insert(pageID)
+                    self.warmupPageID = nil
+                }
+            }
+        }
+    }
+
+    /// カプセルを閉じる(判定のシートの「⑵ に戻る」)。× のカプセルは次のページの結果まで残す。
+    func dismissWarmupPill() {
+        guard let id = warmupPageID, machine.pages[id]?.status == "graded" else { return }
+        warmupPillDismissed.insert(id)
+        warmupPageID = nil
+    }
+
     // MARK: - 台帳
 
     private func scheduleReload() {
@@ -1417,6 +2016,13 @@ final class TimelineStore {
             }) ?? [])
             if !own.isEmpty { await ensureGraphWork(units: own) }
         }
+        // ページの採点の途中: 全部の答案の結果が揃ったら、このページの結果へ。読めなかった時は ⑸ に戻って撮り直す。
+        if case .grading(let pageID) = phase, let page = machine.pages[pageID], !page.isWarmup {
+            await pageGradingChanged(page)
+        }
+        if let id = warmupPageID, let page = machine.pages[id], page.status == "captured", machine.isPageSettled(id) {
+            await settleWarmup(id)
+        }
         // 採点の結果が届いた。
         if case .grading(let attemptID) = phase, let attempt = machine.attempts[attemptID], attempt.verdict != "grading" {
             if attempt.verdict == "correct" || attempt.verdict == "wrong" {
@@ -1442,9 +2048,9 @@ final class TimelineStore {
         case .waiting, .batchFailed: waiting = true
         default: waiting = false
         }
-        if waiting, let next = machine.queue.first {
+        if waiting, let next = nextPageCardID() ?? machine.queue.first?.id {
             awaitedBatchID = nil
-            show(next.id)
+            show(next)
         } else if phase == .waiting, let id = awaitedBatchID, let batch = machine.batches[id], batch.status == "failed" {
             // 待っていた5枚の依頼が失敗した: 待ちを抜けて、理由とやり直しのボタンを出す。
             awaitedBatchID = nil
@@ -1517,4 +2123,36 @@ final class TimelineStore {
             return nil
         }
     }
+}
+
+extension TimelineStore.Phase {
+    /// ページの採点中なら、そのページの ID(ふつうの採点中は答案の ID なので、ページの記録があるかで分ける)。
+    @MainActor var pageGradingID: String? {
+        if case .grading(let id) = self { return id }
+        return nil
+    }
+}
+
+/// 解き方のステップを開く元。
+struct TimelineShortcutRequest: Identifiable, Equatable {
+    enum Source: Equatable {
+        /// このページの結果の画面から(最後は「この解き方で1問」)。
+        case result
+        /// 戻ってきた問題で、2 回目の「あとで」(最後は「もう一度解く」)。
+        case later
+    }
+    var cardID: String
+    var source: Source
+    var id: String { cardID + (source == .result ? ":result" : ":later") }
+}
+
+/// このページの結果の 1 行。
+struct TimelinePageRow: Identifiable, Equatable {
+    var number: Int
+    var card: TimelineCardRecord
+    var attempt: TimelineAttemptRecord?
+    var postponed: Bool
+    var skillName: String
+    var offersShortcut: Bool
+    var id: Int { number }
 }

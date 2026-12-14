@@ -23,6 +23,8 @@ nonisolated enum LedgerSchema {
         ("v6-claude-conversations", ClaudeConversationStore.createTables),
         // オフライン反復の「問題の型」の控え(2026-11-12)。台帳のイベントには入れない控えの表を足すだけ。
         ("v7-drill-templates", DrillTemplateStore.createTables),
+        // ページ単位の撮影(iPhone、2026-12-14): ページの表と、答案のページ・番号・解き方の列を足すだけ。
+        ("v8-timeline-pages", addTimelinePages),
     ]
 
     static var migrator: DatabaseMigrator {
@@ -114,6 +116,29 @@ nonisolated enum LedgerSchema {
         try addTimelineExpansion(db)
         try addTimelineReview(db)
         try addTimelineLog(db)
+        try addTimelinePages(db)
+    }
+
+    static func addTimelinePages(_ db: Database) throws {
+        try db.alter(table: "timeline_attempts") { t in
+            t.add(column: "page_id", .text)
+            t.add(column: "page_number", .integer)
+            t.add(column: "route", .text)
+        }
+        try db.create(table: "timeline_pages") { t in
+            t.column("id", .text).primaryKey()
+            t.column("kind", .text).notNull().defaults(to: "page")
+            t.column("status", .text).notNull()
+            t.column("slots", .text).notNull().defaults(to: "[]")
+            t.column("capture_path", .text)
+            t.column("return_card_id", .text)
+            t.column("priority_ids", .text).notNull().defaults(to: "[]")
+            t.column("planned_ids", .text).notNull().defaults(to: "[]")
+            t.column("return_number", .integer)
+            t.column("created_at", .text).notNull()
+            t.column("updated_at", .text).notNull()
+            t.column("graded_at", .text)
+        }
     }
 
     static func addTimelineLog(_ db: Database) throws {

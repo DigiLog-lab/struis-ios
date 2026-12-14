@@ -72,6 +72,12 @@ actor MockTurnRunner: TurnRunning {
             text = Self.json(Self.timelineGrading(request, redPen: (plan.turn?.text ?? "").contains("# 赤ペン")))
         // 答えの読み取り(#101): 依頼に正しい答えが無いので読めなかったことにし、いつもの採点(上のモック)に回す。
         case .timelineAnswer: text = Self.json(["readable": false, "learner_answer": ""])
+        // ページの読み取り: 番号ごとに「読めなかった」を返し、どの問題もいつもの採点(上のモック)に回す。
+        // `STRUIS_MOCK_PAGE_UNREADABLE=1` でページ全体を読めなかったことにする(撮り直しの画面を確かめる)。
+        case .timelinePageRead:
+            let numbers: [Int] = ((request["problems"] as? [JSONObject]) ?? []).compactMap { ($0["number"] as? NSNumber)?.intValue }
+            let unreadable = ProcessInfo.processInfo.environment["STRUIS_MOCK_PAGE_UNREADABLE"] == "1"
+            text = Self.json(["page_readable": !unreadable, "answers": unreadable ? [] : numbers.map { ["number": $0, "readable": false, "learner_answer": "", "transcript": "", "route": "unknown"] }])
         case .timelineGraph: text = Self.json(Self.timelineGraph(request))
         case .timelineReview: text = Self.json(["skill_results": [], "notes": ""])
         case .onboardingGrading: text = Self.json(Self.onboardingGrading(request))
