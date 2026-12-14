@@ -138,6 +138,12 @@ final class TimelinePageTests: XCTestCase {
         XCTAssertEqual(TimelinePageRules.pendingReturns(pages: [first, second, third], usable: { _ in true }), [])
         // 捨てたカードは戻さない。
         XCTAssertEqual(TimelinePageRules.pendingReturns(pages: [first], usable: { $0 != "a" }), ["c"])
+        // ⑸ の前に閉じたページの予定は、戻していないので待ちに残る。⑸ で出したページなら外れる。
+        var closed = page(returnCard: "a", createdAt: "2026-10-23T06:10:00.000000Z", id: "p2")
+        closed.status = "closed"
+        XCTAssertEqual(TimelinePageRules.pendingReturns(pages: [first, closed], usable: { _ in true }), ["a", "c"])
+        closed.slots = [slot(5, "a")]
+        XCTAssertEqual(TimelinePageRules.pendingReturns(pages: [first, closed], usable: { _ in true }), ["c"])
     }
 
     // MARK: 促しの輪

@@ -96,8 +96,11 @@ nonisolated enum TimelinePageRules {
         let ordered = pages.filter { !$0.isWarmup }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
         var pending: [String] = []
         for page in ordered {
-            // このページの ⑸ に戻したカードは、待ちから外す。
-            if let back = page.returnCardId { pending.removeAll { $0 == back } }
+            // このページの ⑸ に戻したカード(または、まだ開いているページで戻す予定のカード)は、待ちから外す。
+            // ⑸ の前に閉じたページ(別の端末で開いて閉じた時など)の予定は、戻していないので待ちに残す。
+            if let back = page.returnCardId, page.status == "open" || page.slots.contains(where: { $0.cardId == back }) {
+                pending.removeAll { $0 == back }
+            }
             for slot in page.slots where slot.postponed && !pending.contains(slot.cardId) { pending.append(slot.cardId) }
         }
         return pending.filter(usable)
