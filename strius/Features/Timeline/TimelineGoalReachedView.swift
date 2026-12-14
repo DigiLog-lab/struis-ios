@@ -15,7 +15,8 @@ import UIKit
 //   液体が消えて見えた(2 通りを撮って見比べて、持ち主がこちらに決めた)。
 // - 中身は上から順に出す。出すのは答案の記録から出る事実だけで、点数・バッジ・褒める言葉・こちらで作った段階の名前は出さない。
 //   1. 単元の名前と、区切りに届いたスキルの名前。
-//   2. ガラスの玉。今の答案の点が 1 つ玉に落ちて、最後の分だけ液体が溜まる。満ちたら、薄い銅色が濃い銅色に変わる。
+//   2. ガラスの玉。今の答案の点が 1 つ玉に落ちて、最後の分だけ液体が溜まる。先へ進んでよいでは薄い銅色のまま半分まで、
+//      定着(日を空けた不意打ちで ○)では半分から満ちて、濃い銅色に変わる(2026-12-14。`TimelineSkillFill`)。
 //   3. 単元の進み(通ったスキルの数 / スキルの数 と、スキル 1 つが 1 本の棒)。玉が満ちたら 1 本増える。
 //   4. 数字 3 つ: 解いた問題の数・かかった時間・解いた日の数。
 //   5. 次の問題。
@@ -89,11 +90,19 @@ struct TimelineGoalResultScreen: View {
     /// 点が全部着いて、玉が満ちたか。
     private var isFull: Bool { landed >= goal.dots.count }
 
-    /// 着いた点のうち ○ の数から決まる、液体の量。
+    /// 着いた点から決まる、液体の量。先へ進んでよいは ○ の数で半分まで、定着は半分から満ちる(`TimelineSkillFill`)。
     private func level(afterLanding count: Int) -> Double {
-        let correct: Int = goal.dots.prefix(count).filter { $0 == .correct }.count
-        return min(1, Double(correct) / Double(TimelineRules.clearNeeded)) * Self.fullLevel
+        switch goal.kind {
+        case .cleared:
+            let correct: Int = goal.dots.prefix(count).filter { $0 == .correct }.count
+            return min(1, Double(correct) / Double(TimelineRules.clearNeeded)) * TimelineSkillFill.clearedLevel * Self.fullLevel
+        case .settled:
+            return (count >= goal.dots.count ? 1 : TimelineSkillFill.clearedLevel) * Self.fullLevel
+        }
     }
+
+    /// 溜まり終えた時に濃くするか(定着だけ。先へ進んでよいは薄い銅色のまま半分で止める)。
+    private var darkens: Bool { goal.kind == .settled }
 
     var body: some View {
         ScrollView {
@@ -164,7 +173,7 @@ struct TimelineGoalResultScreen: View {
         }
         withAnimation(.easeOut(duration: 0.8 * slow)) {
             isCalm = true
-            isDark = true
+            isDark = darkens
         }
         let pauses: [Double] = [0.7, 0.45, 0.22, 0.22, 0.4]
         for (index, pause) in pauses.enumerated() {
@@ -182,7 +191,7 @@ struct TimelineGoalResultScreen: View {
             landed = goal.dots.count
             level = level(afterLanding: goal.dots.count)
             isCalm = true
-            isDark = true
+            isDark = darkens
             isZoomed = true
             isBallShown = true
             isTreeFading = true
@@ -304,7 +313,7 @@ struct TimelineGoalResultScreen: View {
     /// 揺れている間は、波を少し大きくする。
     private var liquid: some View {
         TimelineGoalLiquid(level: shownLevel, amplitude: (isCalm ? 0 : 4) + tilt.ripple)
-            .fill(Theme.accentColor.opacity(isDark ? 1 : TimelineDropSwatch.liquidOpacity))
+            .fill(Theme.accentColor.opacity(isDark ? TimelineSkillFill.settledOpacity(reviews: 0) : TimelineDropSwatch.liquidOpacity))
             .rotationEffect(.radians(-tilt.angle))
             .clipShape(Circle())
     }
@@ -354,7 +363,8 @@ struct TimelineGoalResultScreen: View {
 
     /// 棒を塗るか。通ったスキルは銅色。今届いたスキルの棒は、玉が満ちた後に塗る。
     private func isBarFilled(_ drop: TimelineSkillDrop) -> Bool {
-        if drop.id == goal.skillID { return step >= 1 }
+        // 定着の時は、先へ進んでよいの時にもう塗ってある。
+        if drop.id == goal.skillID { return goal.kind == .settled || step >= 1 }
         return drop.state == .settled || drop.state == .waiting
     }
 

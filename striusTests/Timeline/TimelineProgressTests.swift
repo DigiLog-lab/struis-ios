@@ -160,6 +160,41 @@ final class TimelineProgressTests: XCTestCase {
         }
     }
 
+    /// 粒と玉の量(2026-12-14): 練習中は半分まで、先へ進んでよいで半分、定着で満ちる。定着の色は復習の ○ で 1 段ずつ濃くなる。
+    func testSkillFillIsHalfUntilSettledAndDarkensWithReviews() {
+        XCTAssertEqual(TimelineSkillFill.level(.closed), 0)
+        XCTAssertEqual(TimelineSkillFill.level(.open(0.9)), 0.45, accuracy: 0.0001)
+        XCTAssertEqual(TimelineSkillFill.level(.waiting), 0.5)
+        XCTAssertEqual(TimelineSkillFill.level(.settled), 1)
+        let shades = (0...4).map { TimelineSkillFill.settledOpacity(reviews: $0) }
+        XCTAssertEqual(shades, [0.62, 0.76, 0.88, 1.0, 1.0])
+        XCTAssertLessThan(TimelineSkillFill.practiceOpacity, shades[0], "定着すると、確かめ待ちより濃くなる")
+    }
+
+    /// 不意打ちで定着した答案では、定着の結果の画面(玉が半分から満ちる)を出す。定着の後の復習の ○ を数え、× では減らさない。
+    func testSettlingSurpriseOpensTheSettledGoalAndReviewsDarkenWithoutGoingBack() {
+        var machine = F.machine(now: "2026-11-16T10:00:00.000000Z")
+        setUpSubunit(&machine)
+        clearLaw(&machine)
+        surprise(&machine, id: "u", skills: ["law"], marks: ["law": "correct"], verdict: "correct", at: time("2026-11-16", 0))
+        XCTAssertEqual(machine.skills["law"]?.status, "mastered")
+        XCTAssertEqual(machine.settledAttemptID("law"), "u")
+        XCTAssertEqual(machine.reviewsPassed("law"), 0)
+        if let card = machine.cards["card-u"] {
+            XCTAssertEqual(machine.settledReached(by: "u", card: card)?.kind, .settled, "定着した答案で、定着の画面の材料ができる")
+        }
+        surprise(&machine, id: "r1", skills: ["law"], marks: ["law": "correct"], verdict: "correct", at: time("2026-11-19", 0))
+        XCTAssertEqual(machine.reviewsPassed("law"), 1)
+        if let card = machine.cards["card-r1"] {
+            XCTAssertNil(machine.settledReached(by: "r1", card: card), "定着した後の復習では、定着の画面を出さない")
+        }
+        surprise(&machine, id: "r2", skills: ["law"], marks: ["law": "correct"], verdict: "correct", at: time("2026-11-26", 0))
+        XCTAssertEqual(machine.reviewsPassed("law"), 2)
+        surprise(&machine, id: "r3", skills: ["law"], marks: ["law": "wrong"], verdict: "wrong", at: time("2026-12-17", 0))
+        XCTAssertEqual(machine.reviewsPassed("law"), 2, "× では色を薄くしない")
+        XCTAssertEqual(machine.skills["law"]?.reviewCount, 0, "復習の間隔は今まで通り × で 3 日に戻る")
+    }
+
     /// 2 つのスキルを使う不意打ち: 答案全体は × でも、不意打ちのスキルに ○ がつけば定着。計算し直しても同じ。
     func testSurpriseUsesTheSkillsOwnMark() {
         var machine = F.machine(now: "2026-11-16T10:00:00.000000Z")

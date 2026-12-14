@@ -520,6 +520,13 @@ final class TimelineStore {
             await applySelfGradeDemo()
             return
         }
+        // 区切りの結果の画面の確かめ(`STRUIS_GOAL_PREVIEW=cleared` で先へ進んでよい(半分まで)、`settled` で定着(半分から満ちる))。
+        if let preview = ProcessInfo.processInfo.environment["STRUIS_GOAL_PREVIEW"], let goal = Self.goalPreview(settled: preview == "settled") {
+            show(current?.id ?? machine.queue.first?.id)
+            goalReached = goal
+            isGoalScreenPresented = true
+            return
+        }
         // 解き方のステップの確かめ(`-timeline-shortcut-demo`、`-timeline-shortcut-from-result` で最後のボタンを結果の画面から来た時の形に)。
         if ProcessInfo.processInfo.arguments.contains("-timeline-shortcut-demo"), machine.cards["shortcut-demo"] != nil {
             let fromResult = ProcessInfo.processInfo.arguments.contains("-timeline-shortcut-from-result")
@@ -902,6 +909,39 @@ final class TimelineStore {
     static var isGoalScreenEnabled: Bool {
         UserDefaults.standard.object(forKey: "timeline-goal-screen") == nil ? true : UserDefaults.standard.bool(forKey: "timeline-goal-screen")
     }
+
+    #if DEBUG
+    /// 区切りの結果の画面の確かめ用の材料。知識グラフの定着した粒は、復習の ○ の回数 0〜3 で濃さを見比べられるようにする。
+    static func goalPreview(settled: Bool) -> TimelineGoalReached? {
+        let focus = "preview.focus"
+        let name = "対称な区間での偶関数・奇関数の積分"
+        func drop(_ id: String, _ label: String, _ state: TimelineSkillDropState, layer: Int, row: Int, reviews: Int = 0) -> TimelineSkillDrop {
+            TimelineSkillDrop(id: id, name: label, state: state, isFocus: id == focus, layer: layer, row: row, reviews: reviews)
+        }
+        let before: TimelineSkillDropState = settled ? .waiting : .open(0.675)
+        let graph: [TimelineSkillDrop] = [
+            drop("p.a", "定積分の計算", .settled, layer: 0, row: 0, reviews: 3),
+            drop("p.b", "偶関数・奇関数", .settled, layer: 0, row: 1, reviews: 1),
+            drop("p.c", "積分の線形性", .settled, layer: 1, row: 0, reviews: 0),
+            drop(focus, name, before, layer: 1, row: 1),
+            drop("p.d", "周期 2π のフーリエ係数", .waiting, layer: 2, row: 0),
+            drop("p.e", "フーリエ級数の収束", .open(0.45), layer: 2, row: 1),
+            drop("p.f", "パーセバルの等式", .closed, layer: 3, row: 0),
+        ]
+        let links: [TimelineSkillDropLink] = [
+            .init(from: "p.a", to: "p.c"), .init(from: "p.b", to: focus), .init(from: "p.a", to: focus),
+            .init(from: focus, to: "p.d"), .init(from: "p.c", to: "p.d"), .init(from: "p.d", to: "p.e"), .init(from: "p.e", to: "p.f"),
+        ]
+        var unit: [TimelineSkillDrop] = graph.map { $0.id == focus ? drop(focus, name, settled ? .settled : .waiting, layer: 1, row: 1) : $0 }
+        for index in 0..<33 { unit.append(drop("p.rest\(index)", "スキル \(index)", .closed, layer: 4 + index / 8, row: index % 8)) }
+        return TimelineGoalReached(
+            kind: settled ? .settled : .cleared, skillID: focus, skillName: name,
+            dots: settled ? [.correct] : [.correct, .correct, .wrong, .correct, .correct],
+            solvedCount: settled ? 6 : 5, seconds: settled ? 512 : 439, dayCount: settled ? 3 : 2, unit: unit,
+            graph: TimelineSkillDropGraph(drops: graph, links: links, caption: nil)
+        )
+    }
+    #endif
 
     #if DEBUG
     /// 画面の確かめ用(`STRUIS_MOCK_TIMELINE_SEED_MARKS=スキルのID:個数`、または `スキルのID:oxoo` のような ○× の並び): きのうの

@@ -23,6 +23,36 @@ nonisolated struct TimelineSkillDrop: Identifiable, Equatable, Sendable {
     let layer: Int
     /// 同じ段の中での並び。
     let row: Int
+    /// 定着した後の復習(不意打ち)で ○ になった回数。定着した粒の色の濃さに使う(× でも減らさない)。
+    var reviews: Int = 0
+}
+
+/// 粒と区切りの玉の、液体の量と色の濃さ(2026-12-14 に持ち主が決めた)。
+/// - 量: 練習中は 0 → 半分、先へ進んでよい(確かめ待ち)で半分、定着(日を空けた不意打ちで ○)で満ちる。前は先へ進んでよいで
+///   満ちていて、5 問ほど解いただけで満ちて見えるのが違和感だった。
+/// - 色: 定着した後の復習(3・7・21 日後の不意打ち)で ○ になるたびに 1 段濃くする(3 回で一番濃い)。× では薄くしない。
+nonisolated enum TimelineSkillFill {
+    /// 先へ進んでよい(確かめ待ち)の量。
+    static let clearedLevel: Double = 0.5
+    /// 練習中・確かめ待ちの液体の濃さ。
+    static let practiceOpacity: Double = 0.5
+    /// 定着した液体の濃さ(復習で ○ の回数 0・1・2・3 回以上)。
+    static let settledOpacities: [Double] = [0.62, 0.76, 0.88, 1.0]
+
+    /// 粒の液体の量(0〜1)。
+    static func level(_ state: TimelineSkillDropState) -> Double {
+        switch state {
+        case .settled: 1
+        case .waiting: clearedLevel
+        case .open(let progress): min(1, max(0, progress)) * clearedLevel
+        case .closed: 0
+        }
+    }
+
+    /// 定着した液体の濃さ。
+    static func settledOpacity(reviews: Int) -> Double {
+        settledOpacities[min(max(0, reviews), settledOpacities.count - 1)]
+    }
 }
 
 nonisolated struct TimelineSkillDropLink: Identifiable, Equatable, Sendable {
@@ -146,7 +176,8 @@ extension TimelineMachine {
         let drops: [TimelineSkillDrop] = chosen.compactMap { id in
             guard let skill: TimelineSkillRecord = active[id] else { return nil }
             // 名前の LaTeX(`$\sin kx$` など)は記法が見えないよう、読める文字にして持つ(ノード名と見出しの両方で使う)。
-            return TimelineSkillDrop(id: id, name: MathPlainText.preview(skill.name), state: state(skill), isFocus: focus.contains(id), layer: layers[id] ?? 0, row: rows[id] ?? 0)
+            return TimelineSkillDrop(id: id, name: MathPlainText.preview(skill.name), state: state(skill), isFocus: focus.contains(id), layer: layers[id] ?? 0, row: rows[id] ?? 0,
+                                     reviews: skill.status == "mastered" ? reviewsPassed(id) : 0)
         }
         return TimelineSkillDropGraph(drops: drops, links: links, caption: TimelineSkillDropGraph.caption(for: drops))
     }
@@ -333,6 +364,13 @@ extension TimelineMachine {
 
 /// 区切りに届いた直後に出す、結果の画面(`TimelineGoalResultScreen`)の材料。数字は全部、答案の記録から出す。
 nonisolated struct TimelineGoalReached: Equatable, Sendable, Identifiable {
+    /// 何に届いたか。先へ進んでよい(玉は半分まで)か、定着(半分から満ちる)か。
+    enum Kind: Equatable, Sendable {
+        case cleared
+        case settled
+    }
+
+    var kind: Kind = .cleared
     /// 区切りに届いたスキル。
     let skillID: String
     let skillName: String
@@ -350,7 +388,7 @@ nonisolated struct TimelineGoalReached: Equatable, Sendable, Identifiable {
     /// (この粒へ寄って、玉にする)。
     let graph: TimelineSkillDropGraph
 
-    var id: String { skillID }
+    var id: String { skillID + (kind == .settled ? ":settled" : "") }
     /// 通ったスキルの数(定着・確かめ待ち)。
     var passedCount: Int { unit.filter { $0.state == .settled || $0.state == .waiting }.count }
 }
@@ -358,6 +396,7 @@ nonisolated struct TimelineGoalReached: Equatable, Sendable, Identifiable {
 extension TimelineMachine {
     /// その答案でカードのスキルが区切りに届いていれば、結果の画面の材料。届いていなければ nil。
     func goalReached(by attemptID: String, card: TimelineCardRecord) -> TimelineGoalReached? {
+        if let settled = settledReached(by: attemptID, card: card) { return settled }
         let cleared: [String] = skillsCleared(by: attemptID)
         guard let skillID: String = cleared.first(where: { card.skills.contains($0) }), let skill: TimelineSkillRecord = skills[skillID],
               let wide: TimelineSkillDropGraph = skillDropGraph(for: card, wide: true),
@@ -383,6 +422,47 @@ extension TimelineMachine {
 }
 
 extension TimelineMachine {
+    /// その答案(不意打ち)でスキルが定着したか。定着していれば、結果の画面の材料(玉は半分から満ちる。落ちる点は今の答案の 1 つ)。
+    func settledReached(by attemptID: String, card: TimelineCardRecord) -> TimelineGoalReached? {
+        guard let skillID: String = surpriseSkill(of: card), let skill: TimelineSkillRecord = skills[skillID], skill.status == "mastered",
+              settledAttemptID(skillID) == attemptID,
+              let wide: TimelineSkillDropGraph = skillDropGraph(for: card, wide: true) else { return nil }
+        let marks: [CountedMark] = countedMarks[skillID] ?? []
+        let seconds: Double = marks.reduce(0) { $0 + (attempts[$1.attemptID]?.seconds ?? 0) }
+        // 今の答案の前は確かめ待ち(半分)。
+        let dropsBefore: [TimelineSkillDrop] = wide.drops.map { drop in
+            TimelineSkillDrop(id: drop.id, name: drop.name, state: drop.id == skillID ? .waiting : drop.state,
+                              isFocus: drop.id == skillID, layer: drop.layer, row: drop.row, reviews: drop.reviews)
+        }
+        return TimelineGoalReached(
+            kind: .settled, skillID: skillID, skillName: skill.name, dots: [.correct], solvedCount: marks.count, seconds: seconds,
+            dayCount: Set(marks.map(\.day)).count, unit: wide.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) },
+            graph: TimelineSkillDropGraph(drops: dropsBefore, links: wide.links, caption: nil)
+        )
+    }
+
+    /// そのスキルを定着にした答案(定着の記録の答案)。前の版の決まりで定着した点は nil。
+    func settledAttemptID(_ skillID: String) -> String? {
+        changes.values
+            .filter { $0.kind == "mastered" && $0.detail["skill_id"]?.stringValue == skillID }
+            .min { $0.createdAt < $1.createdAt }?
+            .attemptIds.first
+    }
+
+    /// 定着した後の復習(不意打ち)で ○ になった回数(× でも減らさない)。前の版の決まりで定着した点は、その時の回数から数える。
+    func reviewsPassed(_ skillID: String) -> Int {
+        guard skills[skillID]?.status == "mastered" else { return 0 }
+        let settledAt: String? = settledAttemptID(skillID).flatMap { attempts[$0]?.createdAt }
+        let base: Int = settledAt == nil ? (legacyMastery(of: skillID)?.reviewCount ?? 0) : 0
+        let later: Int = attempts.values.filter { attempt in
+            guard let card = cards[attempt.cardId], surpriseSkill(of: card) == skillID, attempt.verdict == "correct" || attempt.verdict == "wrong" else { return false }
+            if let settledAt, attempt.createdAt <= settledAt { return false }
+            let mark: Bool = attempt.skillMarks?[skillID].map { $0 == "correct" } ?? (attempt.verdict == "correct")
+            return Self.surpriseCorrect(markCorrect: mark, attempt: attempt)
+        }.count
+        return base + later
+    }
+
     /// その答案で「先へ進んでよい」になったスキル(その答案の前は、まだなっていなかったもの)。
     func skillsCleared(by attemptID: String) -> [String] {
         countedMarks.compactMap { id, marks -> String? in
