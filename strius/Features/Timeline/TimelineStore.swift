@@ -1926,13 +1926,14 @@ final class TimelineStore {
             ids.append(id)
             previous = machine.cards[id]
         }
-        guard ids.count == TimelinePageRules.warmupSize else {
-            if !ids.isEmpty { await commit { machine in machine.discard(ids: ids) } }
+        let made: [String] = ids
+        guard made.count == TimelinePageRules.warmupSize else {
+            if !made.isEmpty { await commit { machine in machine.discard(ids: made) } }
             authorWarmupTemplateIfNeeded()
             return
         }
         let returnNumber = pageNumber
-        await commit { machine in machine.openWarmupPage(session: session, cardIDs: ids, returnNumber: returnNumber) }
+        await commit { machine in machine.openWarmupPage(session: session, cardIDs: made, returnNumber: returnNumber) }
         warmupPageID = session
         isWarmupSheetPresented = true
         // 前面にいた時間はウォームアップの分を問題の秒数に入れない。
