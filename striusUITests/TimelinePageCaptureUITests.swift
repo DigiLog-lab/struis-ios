@@ -87,9 +87,16 @@ final class TimelinePageCaptureUITests: XCTestCase {
         app.buttons["timeline-page-detail-close"].tap()
 
         // 次へ: 次のページの ⑴(区切りの画面が出たら、その「次へ」も押す)。
+        // シートが閉じ切る前に押すと、押したことにならない。
+        XCTAssertTrue(element("timeline-page-detail-close").waitForNonExistence(timeout: 5), "結果のシートが閉じない")
         app.buttons["timeline-page-next"].tap()
         if app.buttons["timeline-goal-next"].waitForExistence(timeout: 3) { app.buttons["timeline-goal-next"].tap() }
-        XCTAssertTrue(vessel.appears(timeout: 30), "次のページに進まない")
+        let advanced = vessel.appears(timeout: 30)
+        if !advanced {
+            shot("6-next-page-failed")
+            if let out { try? app.debugDescription.write(toFile: out + "/6-tree.txt", atomically: true, encoding: .utf8) }
+        }
+        XCTAssertTrue(advanced, "次のページに進まない")
         XCTAssertEqual(vessel.label, "このページの 1 / 5 問目")
         shot("6-next-page")
     }
