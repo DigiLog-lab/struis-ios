@@ -1946,10 +1946,14 @@ final class TimelineStore {
             } else if !(await isLocalPage(page.id)) {
                 // 別の端末で撮ったページ: その端末の結果が届くのを待つ(ここでは始め直さない)。
             } else if !machine.pageCaptureAttempts(page.id).contains(where: { $0.verdict != "grading" }) {
-                // 読み取りの前に閉じた: 読み取りからやり直す。
-                await turns.startTimeline(kind: .timelinePageRead, targetID: page.id)
+                // 読み取りの前に閉じた: 読み取りからやり直す。起動時の後始末(`resumeUnfinished`)が組み直している・
+                // 組み直す予定のものは、二重に頼まない。
+                if !(await turns.isWorking(on: page.id)) {
+                    await turns.startTimeline(kind: .timelinePageRead, targetID: page.id)
+                }
             } else {
                 for attempt in machine.pageAttempts(page.id) where attempt.verdict == "grading" {
+                    if await turns.isWorking(on: attempt.id) { continue }
                     await turns.startTimeline(kind: .timelineGrading, targetID: attempt.id)
                 }
             }
@@ -2067,8 +2071,10 @@ final class TimelineStore {
             machine.markPageGraded(pageID: pageID)
             machine.finishWarmup(session: pageID)
         }
+        // 全部の問題に ○ が付いた時だけ消す。採点の失敗・読めなかった答案は結果に入らないので、数がそろわない時は残す
+        // (カプセルの「撮り直す」を残すため)。
         let results = machine.warmupResults(session: pageID)
-        if !results.isEmpty, results.allSatisfy({ $0 }) {
+        if !results.isEmpty, results.count == machine.warmupCards(session: pageID).count, results.allSatisfy({ $0 }) {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(2.4))
                 guard let self, self.warmupPageID == pageID else { return }

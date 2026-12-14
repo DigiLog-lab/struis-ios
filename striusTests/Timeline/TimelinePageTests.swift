@@ -106,6 +106,19 @@ final class TimelinePageTests: XCTestCase {
         XCTAssertEqual(timeline.pageCaptureAttempts(pageID).map(\.verdict), ["correct", "grading"])
     }
 
+    /// 撮る前にページを閉じた(別の端末で開いた時など): 進んだだけの問題はふつうのキューに戻し、「あとで」は戻さない。
+    func testClosingAnUncapturedPageRequeuesItsSlotsButNotPostponed() {
+        var timeline = F.machine()
+        for id in ["c1", "c2", "c3"] { timeline.put("test", F.card(id, status: "shown")) }
+        let pageID = timeline.openPage(returnCardID: nil, priorityIDs: [])
+        timeline.recordPageSlot(pageID: pageID, cardID: "c1", seconds: 10, postponed: false)
+        timeline.recordPageSlot(pageID: pageID, cardID: "c2", seconds: 10, postponed: true)
+        timeline.closePage(pageID: pageID)
+        XCTAssertEqual(timeline.cards["c1"]?.status, "unused", "撮っていない問題はキューに戻る")
+        XCTAssertNotEqual(timeline.cards["c2"]?.status, "unused", "「あとで」は次のページの ⑸ に戻すので、キューには戻さない")
+        XCTAssertEqual(timeline.cards["c3"]?.status, "shown", "ページに入っていない問題は変えない")
+    }
+
     // MARK: 次の問題
 
     /// ⑴ から先に出すカード → 手元の先頭の順。⑸ は前のページの「あとで」。

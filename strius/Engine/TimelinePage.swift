@@ -419,6 +419,14 @@ nonisolated extension TimelineMachine {
         page.status = "closed"
         page.updatedAt = now()
         put("timeline.page_closed", page)
+        // 撮る前に閉じた: 進んだだけで撮っていない問題(「あとで」は除く。そちらは次のページの ⑸ に戻る)を、
+        // ふつうのキューに戻す。出したままだと、キューは未使用のカードしか見ないので二度と出なくなる。
+        for slot in page.slots where !slot.postponed && slot.attemptId == nil {
+            guard var card = cards[slot.cardId], card.status == "shown" else { continue }
+            card.status = "unused"
+            card.updatedAt = now()
+            put("timeline.card_requeued", card)
+        }
     }
 
     /// ページの読み取りの結果を入れる。一致した問題はそこで ○、ほかは書き写しを残していつもの採点に回す(返す答案)。
