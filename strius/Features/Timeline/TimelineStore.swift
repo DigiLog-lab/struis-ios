@@ -447,6 +447,10 @@ final class TimelineStore {
         }
         // iPhone のページの途中で閉じた: 解いていた番号・採点中・結果の画面に戻す。
         if usesPages, await resumePage() {
+            // 途中のページに戻した時も、しばらく離れていたらウォームアップを出す(ほかの戻り方と同じ判定)。
+            if let last = lastActivity {
+                await warmupOnReturn(awaySeconds: Date().timeIntervalSince(last), midCard: phase == .solving, launch: true)
+            }
             await ensureGraphWork()
             await ensurePlanWork()
             await requestBatch()
@@ -1049,6 +1053,14 @@ final class TimelineStore {
         show(next?.cardID ?? machine.queue.first?.id)
         // 5 問の区切り: 自分で付けた × が溜まっていれば、見直しのカードを挟む(iPhone のページの間は出さない)。
         if !usesPages, TimelineRules.reviewDue(machine.orderedAttempts) { isReviewCardPresented = true }
+    }
+
+    /// 解き方のステップを開く。答えも見えるので、その問題は「やり方を見た」にする(このページの結果から開いた「あとで」の
+    /// 問題は、次のページの ⑸ に戻る。見た後に写した答えで定着にしないため)。
+    func openShortcut(cardID: String, source: TimelineShortcutRequest.Source) {
+        assistedIDs.insert(cardID)
+        if cardID == currentID { assisted = true }
+        shortcutRequest = TimelineShortcutRequest(cardID: cardID, source: source)
     }
 
     /// 新しい手順を押した: やり方の確認(ヒントありの扱いになる)。

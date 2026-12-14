@@ -1364,7 +1364,7 @@ struct LearningTimelineView: View {
                         guard let attempt = row.attempt, attempt.verdict == "correct" || attempt.verdict == "wrong" else { return }
                         pageDetailAttemptID = attempt.id
                     },
-                    onShortcut: { row in store.shortcutRequest = TimelineShortcutRequest(cardID: row.card.id, source: .result) },
+                    onShortcut: { row in store.openShortcut(cardID: row.card.id, source: .result) },
                     onNext: { Task { await store.goNext() } }
                 )
                 .transition(.opacity)
