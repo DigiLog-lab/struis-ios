@@ -19,7 +19,7 @@ final class TimelineMachineTests: XCTestCase {
         XCTAssertEqual(machine.applyBatch(id: id, batch: try F.batch(cards: [good, unknownSkill])), .applied(cards: 1))
         XCTAssertEqual(machine.batches[id]?.status, "ready")
         XCTAssertEqual(machine.queue.count, 1)
-        XCTAssertEqual(machine.rapidCards.count, 3)
+        XCTAssertEqual(machine.rapidCards.count, 0, "速攻は 2026-12-14 に外した: 返事に入っていてもカードにしない")
     }
 
     func testChainsAreLinkedAcrossTheBatch() throws {

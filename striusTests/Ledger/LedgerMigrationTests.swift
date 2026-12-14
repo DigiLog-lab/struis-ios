@@ -48,6 +48,17 @@ final class LedgerMigrationTests: XCTestCase {
         XCTAssertEqual(LedgerSchema.migrations.map(\.id), timelineOnly + ["sync-v1", "v6-claude-conversations", "v7-drill-templates", "v8-timeline-pages"])
     }
 
+    /// 前の版の表に行を書く。後の版で足した列(`v8-timeline-pages` の答案の `page_id` など)は、前の版の表には無いので外す。
+    private func applyToOldSchema(_ event: LedgerEvent, _ db: Database) throws {
+        guard event.entity == .timelineAttempts, !event.isDeletion else { return try event.apply(to: db) }
+        let record = try LedgerEvent.decode(TimelineAttemptRecord.self, from: event.payload)
+        let columns = Set(try db.columns(in: "timeline_attempts").map(\.name))
+        let values = record.databaseDictionary.filter { columns.contains($0.key) }
+        let names = values.keys.sorted()
+        try db.execute(sql: "INSERT OR REPLACE INTO timeline_attempts (\(names.map { "\"\($0)\"" }.joined(separator: ", "))) VALUES (\(names.map { _ in "?" }.joined(separator: ", ")))",
+                       arguments: StatementArguments(names.map { values[$0]! }))
+    }
+
     /// タイムラインの版で使っていた台帳(`v1`〜`v5`)に `sync-v1` を流す。前のイベントは元の端末とその連番が付き、送る対象になる。
     func testLedgerWithTheTimelineMigrationsUpgradesToTheSync() async throws {
         let source = try await source()
@@ -58,7 +69,7 @@ final class LedgerMigrationTests: XCTestCase {
                 // 前の版の `ledger_events` には origin の列が無い。
                 try db.execute(sql: "INSERT INTO ledger_events (device_id, kind, entity, entity_id, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                                arguments: [event.deviceId, event.kind, event.entity, event.entityId, event.payload, event.createdAt])
-                try event.event!.apply(to: db)
+                try applyToOldSchema(event.event!, db)
             }
         }
         try queue.close()
