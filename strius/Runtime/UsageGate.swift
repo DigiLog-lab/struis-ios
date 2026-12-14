@@ -610,7 +610,7 @@ nonisolated struct UsageRequest: Sendable, Equatable {
     var finishing: Bool
 
     /// 解いている途中の答案の採点。
-    static let gradingKinds: Set<TurnPlan.Kind> = [.workbookGrading, .timelineGrading, .onboardingGrading]
+    static let gradingKinds: Set<TurnPlan.Kind> = [.workbookGrading, .timelineGrading, .timelinePageRead, .onboardingGrading]
 
     /// - Parameter turnAdmitted: このターンの要求が前に通った(チャットの返事の続き・子の調べもの・直させる回・送り直し)。
     static func of(kind: TurnPlan.Kind, turnAdmitted: Bool) -> UsageRequest {

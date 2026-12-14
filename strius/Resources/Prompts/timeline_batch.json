@@ -453,6 +453,86 @@
           },
           "reveal": {
             "type": "string"
+          },
+          "shortcut": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "steps": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 6,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "focus": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "plot": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "$ref": "#/$defs/shortcut_plot"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "focus",
+                        "plot"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "result_math": {
+                    "type": "string"
+                  },
+                  "practice": {
+                    "type": "object",
+                    "properties": {
+                      "prompt": {
+                        "type": "string"
+                      },
+                      "math": {
+                        "type": "string"
+                      },
+                      "answer_key": {
+                        "type": "string"
+                      },
+                      "answer_expr": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "prompt",
+                      "math",
+                      "answer_key",
+                      "answer_expr"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "steps",
+                  "result_math",
+                  "practice"
+                ],
+                "additionalProperties": false
+              }
+            ]
           }
         },
         "required": [
@@ -480,38 +560,8 @@
           "howto",
           "diagnostic",
           "figure",
-          "reveal"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "rapid": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "skill": {
-            "type": "string"
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "math": {
-            "type": "string"
-          },
-          "answer_key": {
-            "type": "string"
-          },
-          "answer_expr": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "skill",
-          "prompt",
-          "math",
-          "answer_key",
-          "answer_expr"
+          "reveal",
+          "shortcut"
         ],
         "additionalProperties": false
       }
@@ -690,7 +740,6 @@
   "required": [
     "reason",
     "cards",
-    "rapid",
     "wanted_prerequisites",
     "graph_ops"
   ],
@@ -988,6 +1037,116 @@
         "axes",
         "curves",
         "fills"
+      ],
+      "additionalProperties": false
+    },
+    "shortcut_plot": {
+      "type": "object",
+      "properties": {
+        "curves": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "expr": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "expr"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "window": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "y": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false
+        },
+        "band": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "number"
+                },
+                "to": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "areas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "expr": {
+                "type": "string"
+              },
+              "from": {
+                "type": "number"
+              },
+              "to": {
+                "type": "number"
+              },
+              "label": {
+                "type": "string"
+              },
+              "faint": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "expr",
+              "from",
+              "to",
+              "label",
+              "faint"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "ticks": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "curves",
+        "window",
+        "band",
+        "areas",
+        "ticks"
       ],
       "additionalProperties": false
     }

@@ -135,24 +135,24 @@ struct TimelineSkillTreeScreen: View {
 /// 粒の見本(ガラスを使わない小さい絵。凡例に使う)。
 struct TimelineDropSwatch: View {
     let state: TimelineSkillDropState
-    /// 練習中の粒の液体の濃さ。確かめ待ちの粒と同じ薄い銅色にする(濃い銅色の液体だと、満ちて確かめ待ちになった時に色が薄くなり、
-    /// 進んだのに減ったように見えた。薄い液体が満ちる → 確かめ待ち → 定着で濃い銅色、の順に濃くなる)。
-    static let liquidOpacity: Double = 0.5
+    /// 定着した後の復習で ○ になった回数(定着した粒の色の濃さ)。
+    var reviews: Int = 0
+    /// 決まった薄さの液体(ページの器など)。粒の液体は進みに比例して濃くなる(`TimelineSkillFill.opacity`)。
+    static let liquidOpacity: Double = TimelineSkillFill.practiceOpacity
 
     var body: some View {
         switch state {
         case .settled:
-            Circle().fill(Theme.accentColor)
-        case .waiting:
-            ZStack {
-                Circle().fill(Theme.accentColor.opacity(0.30))
-                Circle().strokeBorder(Theme.accentColor, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
-            }
-        case .open(let level):
+            Circle().fill(Theme.accentColor.opacity(TimelineSkillFill.opacity(state, reviews: reviews)))
+        case .waiting, .open:
             ZStack {
                 Circle().fill(Theme.card)
-                TimelineDropWave(level: level, amplitude: 1).fill(Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity)).clipShape(Circle())
-                Circle().strokeBorder(Theme.accentColor.opacity(0.6), lineWidth: 1)
+                TimelineDropWave(level: TimelineSkillFill.level(state), amplitude: 1).fill(Theme.accentColor.opacity(TimelineSkillFill.opacity(state))).clipShape(Circle())
+                if state == .waiting {
+                    Circle().strokeBorder(Theme.accentColor, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                } else {
+                    Circle().strokeBorder(Theme.accentColor.opacity(0.6), lineWidth: 1)
+                }
             }
         case .closed:
             Circle().strokeBorder(Theme.primaryText.opacity(0.22), lineWidth: 1)
@@ -380,14 +380,18 @@ struct TimelineSkillDropsView: View {
     private func surface(_ drop: TimelineSkillDrop) -> some View {
         switch drop.state {
         case .settled:
-            Color.clear.glassEffect(.regular.tint(Theme.accentColor).interactive(isTree), in: Circle())
-        case .waiting:
-            Circle().strokeBorder(Theme.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
-                .glassEffect(.regular.tint(Theme.accentColor.opacity(0.35)).interactive(isTree), in: Circle())
-        case .open(let level):
+            // 定着: 満ちた粒。復習で ○ になるたびに濃くなる。
+            Color.clear.glassEffect(.regular.tint(Theme.accentColor.opacity(TimelineSkillFill.opacity(drop.state, reviews: drop.reviews))).interactive(isTree), in: Circle())
+        case .waiting, .open:
+            // 練習中は半分まで溜まり、確かめ待ち(先へ進んでよい)で半分。確かめ待ちは点線の縁にする。
             ZStack {
-                TimelineDropWave(level: level, amplitude: isTree ? 2.2 : 1.4).fill(Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity)).clipShape(Circle())
-                Circle().strokeBorder(Theme.accentColor.opacity(0.55), lineWidth: 1.5)
+                TimelineDropWave(level: TimelineSkillFill.level(drop.state), amplitude: isTree ? 2.2 : 1.4)
+                    .fill(Theme.accentColor.opacity(TimelineSkillFill.opacity(drop.state))).clipShape(Circle())
+                if drop.state == .waiting {
+                    Circle().strokeBorder(Theme.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
+                } else {
+                    Circle().strokeBorder(Theme.accentColor.opacity(0.55), lineWidth: 1.5)
+                }
             }
             .glassEffect(.regular.interactive(isTree), in: Circle())
         case .closed:

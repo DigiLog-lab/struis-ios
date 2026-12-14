@@ -139,9 +139,11 @@ nonisolated enum TimelineCards {
         var figure: LedgerJSON?
         /// 解き終わった後に難しさを明かす言葉(モデルが生徒に合わせて書く)。空なら明かさない。
         var reveal: String
+        /// 近道の解き方のステップ(`TimelineShortcut`。近道が本当にある問題だけ。無ければ null)。
+        var shortcut: LedgerJSON?
 
         enum CodingKeys: String, CodingKey {
-            case kind, level, skills, prompt, math, question, checks, checkpoints, steps, chain, easier, variant, facts, compare, reason, howto, diagnostic, figure, reveal
+            case kind, level, skills, prompt, math, question, checks, checkpoints, steps, chain, easier, variant, facts, compare, reason, howto, diagnostic, figure, reveal, shortcut
             case typeName = "type_name"
             case answerKey = "answer_key"
             case answerExpr = "answer_expr"
@@ -179,6 +181,8 @@ nonisolated enum TimelineCards {
             diagnostic = try c.decodeIfPresent(LedgerJSON.self, forKey: .diagnostic)
             figure = try c.decodeIfPresent(LedgerJSON.self, forKey: .figure)
             reveal = try c.decodeIfPresent(String.self, forKey: .reveal) ?? ""
+            // 形が崩れた近道は捨てる(カードは受け取る)。
+            shortcut = (try? c.decodeIfPresent(LedgerJSON.self, forKey: .shortcut)) ?? nil
         }
     }
 

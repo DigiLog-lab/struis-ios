@@ -106,7 +106,7 @@ nonisolated struct TimelineCostSummary: Equatable, Sendable {
 
     /// タイムラインの費用に数えるターン。採点・出題・見直しに加え、答えの読み取り(#101。先頭を共有しない別の依頼)と、
     /// 2026-11-09 に採点へまとめる前の赤ペンだけのターン(`timeline_marks`。もう走らないが、記録に残った費用は数える)。
-    static let countedKinds: Set<String> = ClaudeTranslation.tutorKinds.union([TurnPlan.Kind.timelineAnswer.rawValue, "timeline_marks"])
+    static let countedKinds: Set<String> = ClaudeTranslation.tutorKinds.union([TurnPlan.Kind.timelineAnswer.rawValue, TurnPlan.Kind.timelinePageRead.rawValue, "timeline_marks"])
 
     static func summarize(_ turns: [Turn]) -> TimelineCostSummary {
         var byModel: [String: Model] = [:]

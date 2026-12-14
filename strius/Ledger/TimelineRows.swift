@@ -169,6 +169,11 @@ nonisolated struct TimelineAttemptRecord: LedgerRow {
     var reviewedAt: String? = nil
     /// 生徒が判定に納得できないと伝えた時刻。
     var disputedAt: String? = nil
+    /// ページ単位の撮影(iPhone、2026-12-14)で撮ったページ(ウォームアップは回の ID)と、その中の番号。古い記録は nil。
+    var pageId: String? = nil
+    var pageNumber: Int? = nil
+    /// ページの読み取りで見た解き方: short(近道を使った)| long(展開して全部計算した)。近道の無い問題は nil。
+    var route: String? = nil
     var entityID: String { id }
 }
 

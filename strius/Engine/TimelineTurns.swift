@@ -402,6 +402,12 @@ nonisolated enum TimelineTurns {
         ]
         // 図形の問題は、生徒が見た図(点の座標・印を付けた角)も渡す。答案の「∠ABC」がどの角かは図で決まる。
         if let figure = card.payload["figure"], TimelineFigure(figure) != nil { request["figure"] = figure }
+        // ページ単位の撮影: 写真はページ全体なので、どの番号の所を見るかを伝える。
+        if let number = attempt.pageNumber {
+            let label = TimelinePageRules.label(number, warmup: card.origin == TimelineWarmup.origin)
+            request["page_number"] = .string(label)
+            request["page_note"] = .string("写真は1ページ全体です。\(label) の部分だけを見て採点してください。ほかの番号の答えは見ないでください。")
+        }
         switch TimelineCards.Kind(rawValue: card.kind) {
         case .fillLine:
             request["lines"] = card.payload["lines"] ?? .emptyArray
@@ -537,6 +543,55 @@ nonisolated enum TimelineTurns {
                                     outputSchema: try await composer.assets.json("schema:timeline_answer"), sandboxPolicy: "dangerFullAccess"),
             workspace: workspace, delegation: nil, collect: [], limits: .structured
         )
+    }
+
+    // MARK: - ページの読み取り(ページ単位の撮影、2026-12-14)
+
+    /// ページの読み取りの材料: ページで解いた問題の一覧(あとでの問題は入れない)。正しい答えは渡さない。
+    static func pageReadRequest(page: TimelinePageRecord, timeline: TimelineMachine) -> LedgerJSON {
+        let problems: [LedgerJSON] = page.slots.filter { !$0.postponed }.sorted { $0.number < $1.number }.compactMap { slot in
+            guard let card = timeline.cards[slot.cardId] else { return nil }
+            var item: [String: LedgerJSON] = [
+                "number": .number(Double(slot.number)),
+                "problem": .string(card.payload["problem"]?.stringValue ?? [card.prompt, card.question].filter { !$0.isEmpty }.joined(separator: " ")),
+                "math": .string(card.math),
+                "has_shortcut": .bool(TimelineShortcut(card.payload["shortcut"]) != nil),
+            ]
+            if page.isWarmup { item["label"] = .string(TimelinePageRules.label(slot.number, warmup: true)) }
+            return .object(item)
+        }
+        return .object(["page_id": .string(page.id), "problems": .array(problems)])
+    }
+
+    /// ページの読み取りのターン。答えの読み取り(#101)と同じく、先頭を共有しない短い依頼で、考える深さはいちばん浅くする。
+    static func pageRead(composer: TurnComposer, planID: String, pageID: String, timeline: TimelineMachine) async throws -> TurnPlan {
+        guard let page = timeline.pages[pageID], let path = page.capturePath else { throw LedgerError.notFound("timeline page") }
+        let ext = (path as NSString).pathExtension.isEmpty ? "jpg" : (path as NSString).pathExtension
+        let image = TurnPlan.ImageRef(path: "tutor_desk/inbox/timeline/\(pageID).\(ext)", hostPath: StruisPaths.captures.appendingPathComponent(path).path,
+                                      maxDimension: TimelineCaptureImage.requestMaxDimension)
+        let model = await composer.assets.model(TimelineModels.role)
+        let effort = "low"
+        let thread = TurnPlan.ThreadSpec(
+            codexThreadID: nil, mode: .start, cwd: TurnPlan.guestWorkspace(id: planID), model: TimelineModels.readerModel, effort: effort,
+            ephemeral: true, baseInstructions: try await composer.assets.ref("prompt:timeline_page_read_instructions"), developerInstructions: nil,
+            developerText: "Answer only with one JSON object matching the supplied output schema.",
+            injectDeveloperOnResume: false, config: TurnComposer.structuredConfig(effort: effort), lastTurnID: nil,
+            provider: model.provider
+        )
+        return TurnPlan(
+            id: planID, kind: .timelinePageRead, round: 1, thread: thread,
+            turn: TurnPlan.TurnSpec(text: TurnComposer.dump(pageReadRequest(page: page, timeline: timeline)), images: [image],
+                                    outputSchema: try await composer.assets.json("schema:timeline_page_read"), sandboxPolicy: "dangerFullAccess"),
+            workspace: workspace, delegation: nil, collect: [], limits: .structured
+        )
+    }
+
+    /// ページの写真が読めなかった時の言葉(撮り直してもらう)。
+    static let pageUnreadable = "ページ全体が写るように撮り直してください。"
+
+    /// 読み取った答えが正しい答えの式と一致したか(ページの読み取りの 1 問分)。
+    static func pageAnswerMatches(_ answer: PageRead.Answer, card: TimelineCardRecord) -> Bool {
+        answerMatches(AnswerRead(readable: answer.readable, learnerAnswer: answer.learnerAnswer, transcript: answer.transcript), card: card)
     }
 
     /// 読み取った答えが正しい答えの式と一致したか。読めない・式として比べられない・一致しない時は nil か false。
@@ -790,6 +845,8 @@ nonisolated enum TimelineTurns {
         var review: String?
         /// 答えの読み取りで ○ にできなかった答案(続けていつもの採点に回す)。
         var grading: String?
+        /// ページの読み取りで ○ にできなかった答案(続けていつもの採点に回す。番号の順)。
+        var gradings: [String] = []
     }
 
     static func apply(kind: TurnPlan.Kind, targetID: String, outcome: TurnOutcome, model: String, db: Database) throws -> (events: [LedgerEvent], followUp: FollowUp) {
@@ -911,6 +968,29 @@ nonisolated enum TimelineTurns {
             grading.learnerExpr = read.learnerAnswer
             let result = timeline.applyGrading(attemptID: targetID, grading: grading, markAllSkills: true)
             extra = try unitHomeEvents(result: result, attempt: attempt, timeline: timeline, db: db)
+        case .timelinePageRead:
+            guard let page = timeline.pages[targetID], page.status == "captured" else { return ([], followUp) }
+            // 学習者が止めた・時間切れ・通信の失敗: 写真は残し、撮り直すか「もう一度」で読み取りからやり直す。
+            guard outcome.status == .completed else {
+                timelineTurnLog.error("timeline page read failed: \(outcome.error ?? "-", privacy: .public)")
+                timeline.failPage(pageID: targetID, status: "failed", feedback: outcome.status == .interrupted ? stoppedGrading : gradingFailureMessage(capturePath: page.capturePath))
+                break
+            }
+            guard let read = try? PageRead.parse(outcome.finalText) else {
+                timelineTurnLog.error("timeline page read unreadable")
+                // 形に合わなかった: 全部いつもの採点に回す(採点は写真のその番号の所を見る)。
+                followUp.gradings = timeline.pageAttempts(targetID).filter { $0.verdict == "grading" }.map(\.id)
+                break
+            }
+            guard read.pageReadable else {
+                timeline.failPage(pageID: targetID, status: "unreadable", feedback: pageUnreadable)
+                break
+            }
+            let applied = timeline.applyPageRead(pageID: targetID, read: read) { card, answer in pageAnswerMatches(answer, card: card) }
+            for item in applied.graded {
+                extra += try unitHomeEvents(result: item.outcome, attempt: item.attempt, timeline: timeline, db: db)
+            }
+            followUp.gradings = applied.toGrade
         case .timelineReview:
             guard timeline.attempts[targetID] != nil else { return ([], followUp) }
             guard outcome.status == .completed else {
@@ -1072,6 +1152,7 @@ nonisolated enum TimelineTurns {
         switch kind {
         case .timelineBatch, .timelineGraph: timeline.failBatch(id: targetID, error: error)
         case .timelineGrading, .timelineAnswer: timeline.failGrading(attemptID: targetID)
+        case .timelinePageRead: timeline.failPage(pageID: targetID, status: "failed", feedback: gradingFailureMessage(capturePath: timeline.pages[targetID]?.capturePath))
         default: break
         }
         return timeline.events
@@ -1079,7 +1160,7 @@ nonisolated enum TimelineTurns {
 
     static func isTimeline(_ kind: TurnPlan.Kind) -> Bool {
         kind == .timelineBatch || kind == .timelineGrading || kind == .timelineGraph || kind == .timelineReview
-            || kind == .timelineAnswer
+            || kind == .timelineAnswer || kind == .timelinePageRead
     }
 }
 
