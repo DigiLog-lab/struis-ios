@@ -91,7 +91,12 @@ final class TimelinePageCaptureUITests: XCTestCase {
         XCTAssertTrue(element("timeline-page-detail-close").waitForNonExistence(timeout: 5), "結果のシートが閉じない")
         app.buttons["timeline-page-next"].tap()
         if app.buttons["timeline-goal-next"].waitForExistence(timeout: 3) { app.buttons["timeline-goal-next"].tap() }
-        let advanced = vessel.appears(timeout: 30)
+        // タップで答えるカード(ページの外)が先に出たら飛ばす。
+        var advanced = false
+        for _ in 0..<8 {
+            if vessel.appears(timeout: 5) { advanced = true; break }
+            if app.buttons["timeline-skip"].exists { app.buttons["timeline-skip"].tap() }
+        }
         if !advanced {
             shot("6-next-page-failed")
             if let out { try? app.debugDescription.write(toFile: out + "/6-tree.txt", atomically: true, encoding: .utf8) }
