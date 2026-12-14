@@ -346,7 +346,7 @@ struct TimelineGoalResultScreen: View {
             HStack(alignment: .firstTextBaseline) {
                 Text((unitTitle ?? "この単元") + "のスキル").font(Typography.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
                 Spacer(minLength: 12)
-                (Text("\(step >= 1 ? goal.passedCount : max(0, goal.passedCount - 1))").font(Typography.sans(size: 20, weight: .bold)).foregroundStyle(Theme.primaryText)
+                (Text("\(step >= 1 || goal.kind == .settled ? goal.passedCount : max(0, goal.passedCount - 1))").font(Typography.sans(size: 20, weight: .bold)).foregroundStyle(Theme.primaryText)
                     + Text(" / \(goal.unit.count)").font(Typography.sans(size: 14, weight: .medium)).foregroundStyle(Theme.secondaryText))
                     .monospacedDigit()
                     .contentTransition(.numericText())
