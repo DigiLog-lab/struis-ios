@@ -1110,7 +1110,11 @@ struct LearningTimelineView: View {
                     // TurnLiveLine は横いっぱいに広がるので、幅に上限を付けて右に寄せる。上限が無いと、この列が画面の
                     // 幅いっぱいに広がり、文が画面の左端(iPad では問題のカードの下)に出ていた(2026-12-11)。
                     if let attemptID = store.lastAttemptID ?? store.phase.pageGradingID {
-                        TurnLiveLine(keys: [TurnActivityKey.target(attemptID)], onStop: { Task { await store.stopGrading() } },
+                        // ページは、読み取りの後に答案ごとの採点へ分かれる。その採点の動きも拾う(止めるもそこから出す)。
+                        let pageAttempts: [String] = store.phase.pageGradingID.map { id in
+                            store.machine.pageAttempts(id).filter { $0.verdict == "grading" }.map(\.id)
+                        } ?? []
+                        TurnLiveLine(keys: ([attemptID] + pageAttempts).map(TurnActivityKey.target), onStop: { Task { await store.stopGrading() } },
                                      font: Typography.micro, alignment: .trailing)
                             .multilineTextAlignment(.trailing)
                             .frame(width: layout.isPad ? 280 : 220)

@@ -1599,6 +1599,10 @@ final class TimelineStore {
         await ensurePageOpen(for: card)
         guard let page, page.status == "open", let number = pageNumber else { return }
         if page.returnCardId == card.id {
+            // 解き方(無ければ解説)を見せる: 答えも見えるので、この問題は「やり方を見た」にする(`openHowto` と同じ)。
+            // 不意打ちの問題で、見た後に写した答えで定着にしないため。
+            assisted = true
+            assistedIDs.insert(card.id)
             shortcutRequest = TimelineShortcutRequest(cardID: card.id, source: .later)
             return
         }
@@ -1855,6 +1859,8 @@ final class TimelineStore {
         let ids: [String] = [phase.pageGradingID, warmupPageID].compactMap { $0 }
         for pageID in ids {
             guard let page = machine.pages[pageID], page.status == "captured", !machine.isPageSettled(pageID) else { continue }
+            // 別の端末で撮ったページは失敗にしない(その端末で読み取り・採点が続いている)。
+            guard await isLocalPage(pageID) else { continue }
             if await turns.isWorking(on: pageID, excluding: finishing) { continue }
             var working = false
             for attempt in machine.pageAttempts(pageID) where attempt.verdict == "grading" {
@@ -1875,6 +1881,13 @@ final class TimelineStore {
         }
     }
 
+    /// この端末で撮った(作った)ページか。別の端末のページは、読み取り・採点を始め直したり失敗にしたりしない
+    /// (`settleGradingIfAbandoned` と同じ。写真がまだ届いていないと、始め直した読み取りが失敗して、元の端末の結果を消していた)。
+    private func isLocalPage(_ pageID: String) async -> Bool {
+        let deviceID = ledger.deviceID
+        return (try? await ledger.read { db in try Ledger.isLocal(.timelinePages, pageID, deviceID: deviceID, db) }) ?? false
+    }
+
     /// 起動した時: 途中のページに戻す。戻したら true。
     private func resumePage() async -> Bool {
         // 撮っていないウォームアップは、起動をまたいで持ち越す(シートで出し直す)。
@@ -1883,7 +1896,7 @@ final class TimelineStore {
             isWarmupSheetPresented = true
         } else if let warmup = machine.orderedPages.last(where: { $0.isWarmup && $0.status == "captured" }) {
             warmupPageID = warmup.id
-            if !machine.isPageSettled(warmup.id) { await turns.startTimeline(kind: .timelinePageRead, targetID: warmup.id) }
+            if !machine.isPageSettled(warmup.id), await isLocalPage(warmup.id) { await turns.startTimeline(kind: .timelinePageRead, targetID: warmup.id) }
         }
         guard let page = machine.openPage else {
             // 結果の画面のまま閉じた: 結果の画面に戻す(次のページはまだ開いていない)。
@@ -1899,6 +1912,8 @@ final class TimelineStore {
             phase = .grading(page.id)
             if machine.isPageSettled(page.id) {
                 await settlePage(page.id)
+            } else if !(await isLocalPage(page.id)) {
+                // 別の端末で撮ったページ: その端末の結果が届くのを待つ(ここでは始め直さない)。
             } else if !machine.pageCaptureAttempts(page.id).contains(where: { $0.verdict != "grading" }) {
                 // 読み取りの前に閉じた: 読み取りからやり直す。
                 await turns.startTimeline(kind: .timelinePageRead, targetID: page.id)
@@ -1916,6 +1931,9 @@ final class TimelineStore {
             let placed = Set(page.slots.map(\.cardId))
             if let shown = machine.cards.values.filter({ $0.status == "shown" && !placed.contains($0.id) && isPageCard($0) }).max(by: { $0.updatedAt < $1.updatedAt }) {
                 show(shown.id)
+            } else if page.slots.count >= TimelinePageRules.size, let last = page.slots.last {
+                // ⑸ まで記録した(⑸ を「あとで」にした)まま閉じた: ⑸ に戻して、撮れる状態にする。
+                show(last.cardId)
             } else if let next = nextPageCardID() {
                 show(next)
             } else {

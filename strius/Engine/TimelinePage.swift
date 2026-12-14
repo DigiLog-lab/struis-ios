@@ -361,13 +361,16 @@ nonisolated extension TimelineMachine {
         return attemptID
     }
 
-    /// 撮った: 写真を残し、あとで以外の問題ごとに採点中の答案を作る(写真は 5 問とも同じ)。撮り直しは前の答案を置き換える。
+    /// 撮った: 写真を残し、あとで以外の問題ごとに採点中の答案を作る(写真は 5 問とも同じ)。撮り直しは、採点の済んでいない問題の
+    /// 答案だけを置き換える(済んだ ○× は残す)。
     mutating func capturePage(pageID: String, capturePath: String, assisted: Set<String>) {
         guard var page = pages[pageID] else { return }
         page.capturePath = capturePath
         page.status = "captured"
         for index in page.slots.indices where !page.slots[index].postponed {
             let slot = page.slots[index]
+            // もう一度・撮り直しでも、採点が済んだ答案(○×)はそのまま残す。作り直すと、同じ問題の正解を 2 回数えていた。
+            if let done = slot.attemptId.flatMap({ attempts[$0] }), done.verdict == "correct" || done.verdict == "wrong" { continue }
             let id = recordCapture(cardID: slot.cardId, capturePath: capturePath, seconds: slot.seconds, assisted: assisted.contains(slot.cardId))
             if var row = attempts[id] {
                 row.pageId = pageID

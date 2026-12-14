@@ -80,6 +80,32 @@ final class TimelinePageTests: XCTestCase {
         XCTAssertTrue(TimelineTurns.usesReaderTranscript(attempts[1]))
     }
 
+    /// 止めた後の「もう一度」: 採点の済んだ答案(○)は残し、済んでいない問題だけ答案を作り直す(同じ正解を 2 回数えない)。
+    func testRetryKeepsGradedAttemptsAndRecapturesOnlyTheRest() {
+        var timeline = F.machine()
+        for id in ["c1", "c2"] {
+            var card = F.card(id, status: "shown")
+            card.answerExpr = "16"
+            card.answerKey = "16"
+            timeline.put("test", card)
+        }
+        let pageID = timeline.openPage(returnCardID: nil, priorityIDs: [])
+        for id in ["c1", "c2"] { timeline.recordPageSlot(pageID: pageID, cardID: id, seconds: 10, postponed: false) }
+        timeline.capturePage(pageID: pageID, capturePath: "p.jpg", assisted: [])
+        let read = PageRead(pageReadable: true, answers: [
+            .init(number: 1, readable: true, learnerAnswer: "16", transcript: "= 16"),
+            .init(number: 2, readable: true, learnerAnswer: "15", transcript: "= 15"),
+        ])
+        _ = timeline.applyPageRead(pageID: pageID, read: read) { card, answer in TimelineTurns.pageAnswerMatches(answer, card: card) }
+        let graded = timeline.pages[pageID]?.slots[0].attemptId
+        timeline.failPage(pageID: pageID, status: "failed", feedback: "止めました")
+        timeline.reopenPage(pageID: pageID)
+        timeline.capturePage(pageID: pageID, capturePath: "p.jpg", assisted: [])
+        XCTAssertEqual(timeline.pages[pageID]?.slots[0].attemptId, graded, "済んだ ○ の答案はそのまま")
+        XCTAssertEqual(timeline.attempts.values.filter { $0.cardId == "c1" }.count, 1, "c1 の答案を作り直さない")
+        XCTAssertEqual(timeline.pageCaptureAttempts(pageID).map(\.verdict), ["correct", "grading"])
+    }
+
     // MARK: 次の問題
 
     /// ⑴ から先に出すカード → 手元の先頭の順。⑸ は前のページの「あとで」。
