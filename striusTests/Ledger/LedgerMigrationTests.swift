@@ -53,7 +53,7 @@ final class LedgerMigrationTests: XCTestCase {
         guard event.entity == .timelineAttempts, !event.isDeletion else { return try event.apply(to: db) }
         let record = try LedgerEvent.decode(TimelineAttemptRecord.self, from: event.payload)
         let columns = Set(try db.columns(in: "timeline_attempts").map(\.name))
-        let values = record.databaseDictionary.filter { columns.contains($0.key) }
+        let values = try record.databaseDictionary.filter { columns.contains($0.key) }
         let names = values.keys.sorted()
         try db.execute(sql: "INSERT OR REPLACE INTO timeline_attempts (\(names.map { "\"\($0)\"" }.joined(separator: ", "))) VALUES (\(names.map { _ in "?" }.joined(separator: ", ")))",
                        arguments: StatementArguments(names.map { values[$0]! }))
