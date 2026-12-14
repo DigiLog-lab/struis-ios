@@ -1590,7 +1590,16 @@ final class TimelineStore {
             return queue.first
         }
         guard page.status == "open", page.slots.count < TimelinePageRules.size else { return nil }
-        return TimelinePageRules.nextCard(page: page, number: page.slots.count + 1, queue: queue, usable: { machine.isFreshForPage($0) })
+        // ⑸ に戻すと決めていた問題が、後で選んだ単元の外になった: 戻さない(ふつうの問題を出す)。
+        var shown = page
+        if let back = page.returnCardId, !isInScope(back) { shown.returnCardId = nil }
+        return TimelinePageRules.nextCard(page: shown, number: page.slots.count + 1, queue: queue, usable: { machine.isFreshForPage($0) })
+    }
+
+    /// 今の解く範囲の中の問題か(範囲が「おまかせ」なら全部)。
+    private func isInScope(_ cardID: String) -> Bool {
+        guard let unitID = scopeUnitID, workbook.units[unitID] != nil, let card = machine.cards[cardID] else { return true }
+        return !TimelineScope.isOutside(card, unitID: unitID, workbook: workbook, timeline: machine)
     }
 
     /// 下の帯を上に送った(⑴〜⑷): この番号を記録して、次の番号の問題を出す。⑸ では進まない(撮るまで)。
@@ -1703,7 +1712,8 @@ final class TimelineStore {
         let priority = pagePriority(after: pageID)
         let usable: Set<String> = Set(priority.filter { machine.isFreshForPage($0) })
         let ordered = priority.filter { usable.contains($0) }
-        let pending = TimelinePageRules.pendingReturns(pages: machine.orderedPages, usable: { machine.isUsableForPage($0) })
+        // 戻す問題も、今の解く範囲(単元を選んでいればその単元)の中だけから選ぶ。
+        let pending = TimelinePageRules.pendingReturns(pages: machine.orderedPages, usable: { machine.isUsableForPage($0) && isInScope($0) })
         let counted = machine.orderedAttempts.filter { machine.cards[$0.cardId]?.origin != TimelineWarmup.origin && TimelineRules.countsTowardWrongStreak($0) }
         let wantsBatch: Bool = pageWantsBatch || TimelineRules.twoWrongInARow(counted)
         pageWantsBatch = false
@@ -1786,6 +1796,15 @@ final class TimelineStore {
         switch page.status {
         case "captured":
             guard machine.isPageSettled(page.id) else { return }
+            // 読み取りの後の採点が通信の失敗・時間切れで終わった問題がある: ページを失敗にして、⑸ で「もう一度」を出す
+            // (`05_grading.md` の「失敗の時」。済んだ ○× は残り、もう一度では済んでいない問題だけ採点し直す)。
+            // 結果の画面に進めると、その問題をやり直す道が無かった。
+            if machine.pageCaptureAttempts(page.id).contains(where: { $0.verdict == "failed" }) {
+                let feedback = machine.pageCaptureAttempts(page.id).last { $0.verdict == "failed" }?.feedback ?? ""
+                await commit { machine in machine.failPage(pageID: page.id, status: "failed", feedback: feedback) }
+                if let updated = machine.pages[page.id] { await pageGradingChanged(updated) }
+                return
+            }
             await settlePage(page.id)
         case "unreadable", "failed":
             // 読めなかった・採点できなかった: ⑸ に戻して撮り直す(採点できなかった時は「もう一度」も出す)。
