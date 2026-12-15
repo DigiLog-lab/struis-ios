@@ -1397,6 +1397,20 @@ struct LearningTimelineView: View {
                     // 問題は TimelineResultView が上に出す(ここでも出すと 2 回並んだ。2026-12-14 の Dev Box の画面)。
                     TimelineResultView(card: card, attempt: attempt, store: store)
                     .padding(.horizontal, 24).padding(.vertical, 16)
+                    // 撮った答案の判定に納得できない: 見直しに回す(1 問ずつの結果の画面の「判定に納得できない」と同じ)。
+                    if attempt.capturePath != nil, attempt.dispute == nil, attempt.verdict == "correct" || attempt.verdict == "wrong" {
+                        Button("判定に納得できない") { disputeDraft = ""; isDisputePresented = true }
+                            .font(.subheadline)
+                            .padding(.bottom, 24)
+                            .accessibilityIdentifier("timeline-page-detail-dispute")
+                    }
+                }
+                .alert("判定に納得できない", isPresented: $isDisputePresented) {
+                    TextField("どこが違うと思うか(書かなくてもよい)", text: $disputeDraft)
+                    Button("見直してもらう") { let text = disputeDraft; Task { await store.dispute(text, attemptID: attemptID) } }
+                    Button("やめる", role: .cancel) {}
+                } message: {
+                    Text("この答案を見直します。見直した結果は、区切りのよいところでお知らせします。")
                 }
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
