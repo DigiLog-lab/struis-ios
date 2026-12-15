@@ -842,9 +842,9 @@ final class TimelineStore {
     }
 
     /// 結果の画面の「質問」から、判定に納得できないと伝える。その答案を見直しに回す。
-    func dispute(_ text: String) async {
-        guard let attempt = lastAttempt else { return }
-        let attemptID = attempt.id
+    /// 判定に納得できない: 答案を見直しに回す。`attemptID` を渡さなければ、今の結果の答案(iPhone のページでは結果の行の答案を渡す)。
+    func dispute(_ text: String, attemptID given: String? = nil) async {
+        guard let attemptID = given ?? lastAttempt?.id else { return }
         await commit { machine in machine.recordDispute(attemptID: attemptID, text: text) }
         await turns.startTimeline(kind: .timelineReview, targetID: attemptID, prefetch: true)
     }
@@ -1610,6 +1610,15 @@ final class TimelineStore {
         let seconds = elapsed
         let pageID = page.id
         _ = await commitValue { machine in machine.recordPageSlot(pageID: pageID, cardID: card.id, seconds: seconds, postponed: false) }
+        // やり方を見た後の「同じ形」を解いた: 次の番号で元の問題に戻る(紙ではその場で採点しないので、○ を待たない)。
+        // ⑸ が戻す問題で埋まっているなら、元の問題はふつうの順で後に出る。
+        if card.origin == "easier", let back = returnToID, machine.cards[back]?.status == "shown",
+           !page.slots.contains(where: { $0.cardId == back }),
+           number + 1 < TimelinePageRules.size || page.returnCardId == nil {
+            returnToID = nil
+            show(back)
+            return
+        }
         showNextInPage()
     }
 
