@@ -25,6 +25,8 @@ nonisolated struct TimelineSkillDrop: Identifiable, Equatable, Sendable {
     let row: Int
     /// 定着した後の復習(不意打ち)で ○ になった回数。定着した粒の色の濃さに使う(× でも減らさない)。
     var reviews: Int = 0
+    /// ツリーのラベルだけで使う元の数式。短い見出し・読み上げには name を使う。
+    var mathLabel: String? = nil
 }
 
 /// 粒と区切りの玉の、液体の量と色の濃さ(2026-12-14 に持ち主が決めた)。
@@ -201,9 +203,12 @@ extension TimelineMachine {
         }
         let drops: [TimelineSkillDrop] = chosen.compactMap { id in
             guard let skill: TimelineSkillRecord = active[id] else { return nil }
-            // 名前の LaTeX(`$\sin kx$` など)は記法が見えないよう、読める文字にして持つ(ノード名と見出しの両方で使う)。
-            return TimelineSkillDrop(id: id, name: MathPlainText.preview(skill.name), state: state(skill), isFocus: focus.contains(id), layer: layers[id] ?? 0, row: rows[id] ?? 0,
-                                     reviews: skill.status == "mastered" ? reviewsPassed(id) : 0)
+            let mathLabel = MathPlainText.skillLabelSource(skill.name)
+            // 名前の LaTeX は記法が見えないよう、読める文字にして name に持つ(見出し・読み上げ用)。ツリーのラベルは mathLabel で数式として描く。
+            return TimelineSkillDrop(id: id, name: MathPlainText.preview(mathLabel), state: state(skill),
+                                     isFocus: focus.contains(id), layer: layers[id] ?? 0, row: rows[id] ?? 0,
+                                     reviews: skill.status == "mastered" ? reviewsPassed(id) : 0,
+                                     mathLabel: mathLabel)
         }
         return TimelineSkillDropGraph(drops: drops, links: links, caption: TimelineSkillDropGraph.caption(for: drops))
     }
@@ -437,7 +442,7 @@ extension TimelineMachine {
         let stateBefore: TimelineSkillDropState = before.isEmpty ? TimelineSkillDropState.closed : TimelineSkillDropState.open(TimelineSkillDropGraph.fill(before))
         let dropsBefore: [TimelineSkillDrop] = wide.drops.map { drop in
             TimelineSkillDrop(id: drop.id, name: drop.name, state: drop.id == skillID ? stateBefore : drop.state,
-                              isFocus: drop.id == skillID, layer: drop.layer, row: drop.row)
+                              isFocus: drop.id == skillID, layer: drop.layer, row: drop.row, mathLabel: drop.mathLabel)
         }
         return TimelineGoalReached(
             skillID: skillID, skillName: skill.name, dots: dots, solvedCount: marks.count, seconds: seconds,
@@ -458,7 +463,8 @@ extension TimelineMachine {
         // 今の答案の前は確かめ待ち(半分)。
         let dropsBefore: [TimelineSkillDrop] = wide.drops.map { drop in
             TimelineSkillDrop(id: drop.id, name: drop.name, state: drop.id == skillID ? .waiting : drop.state,
-                              isFocus: drop.id == skillID, layer: drop.layer, row: drop.row, reviews: drop.reviews)
+                              isFocus: drop.id == skillID, layer: drop.layer, row: drop.row, reviews: drop.reviews,
+                              mathLabel: drop.mathLabel)
         }
         return TimelineGoalReached(
             kind: .settled, skillID: skillID, skillName: skill.name, dots: [.correct], solvedCount: marks.count, seconds: seconds,
