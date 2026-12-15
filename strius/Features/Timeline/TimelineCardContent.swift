@@ -12,6 +12,10 @@ struct TimelineProblemView: View {
     /// 問題の列の見えている高さ。図はこの中に収まるように縮める(問題文が長い時に、図が下の帯に隠れてスクロールしないと
     /// 見えなかった。2026-11-19 の画面の確かめ)。nil なら縮めない。
     var figureAvailableHeight: CGFloat? = nil
+    /// iPhone のページの間: このページでの番号(1...5)。
+    var pageNumber: Int? = nil
+    /// 前のページで「あとで」にして、このページの ⑸ に戻ってきた問題: 前のページでの番号。
+    var returnedFrom: Int? = nil
     @State private var measuredTotal: CGFloat = 0
     @State private var measuredFigure: CGFloat = 0
 
@@ -77,7 +81,7 @@ struct TimelineProblemView: View {
             }
             if !compact, card.kind == "solve" {
                 if card.level >= 3, card.skills.count > 1 { TimelineProcedureList(card: card, store: store) }
-                Label(selfGrades ? "解いたら答えを見る" : (card.level <= 1 || card.origin == "rapid" ? "答えだけでOK" : (card.level >= 3 ? "途中まででOK" : "書いて撮る")), systemImage: TimelineSymbol.pencil)
+                Label(pageNumber.map { "紙に \(TimelinePageRules.numeral($0)) と書いて解く" } ?? (selfGrades ? "解いたら答えを見る" : (card.level <= 1 || card.origin == "rapid" ? "答えだけでOK" : (card.level >= 3 ? "途中まででOK" : "書いて撮る"))), systemImage: TimelineSymbol.pencil)
                     .font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
             }
         }
@@ -88,7 +92,15 @@ struct TimelineProblemView: View {
     @ViewBuilder
     private var chips: some View {
         HStack(spacing: 8) {
-            if store.badge == .resume, store.currentID == card.id {
+            if let pageNumber {
+                TimelineChip(text: TimelinePageRules.numeral(pageNumber), tinted: true)
+                    .accessibilityLabel("このページの \(pageNumber) 問目")
+                    .accessibilityIdentifier("timeline-page-number")
+            }
+            if let returnedFrom {
+                TimelineChip(text: "前のページの \(TimelinePageRules.numeral(returnedFrom))", symbol: TimelineSymbol.past, tinted: true)
+                    .accessibilityIdentifier("timeline-page-returned")
+            } else if store.badge == .resume, store.currentID == card.id {
                 TimelineChip(text: "昨日", symbol: TimelineSymbol.past, tinted: true)
             } else if let chain, chain.position > 1 {
                 // 続きの何問目かは、このチップの中に入れる(前は右に 3 本線と「3 / 3」を別に出していて、同じことを 2 か所で言っていた)。

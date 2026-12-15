@@ -17,6 +17,9 @@ nonisolated struct TurnPlan: Codable, Hashable, Sendable {
         /// 写真の答案の最後の答えだけを読む短いターン(Issue #101)。正しい答えの式と一致すれば、途中は読まずに ○ にする。
         /// 一致しなければ `timelineGrading` に回す。
         case timelineAnswer = "timeline_answer"
+        /// ページ単位の撮影(iPhone、2026-12-14): 1 枚の写真から、ページの問題の答えを番号で割り当てて読む短いターン。
+        /// 正しい答えの式と一致した問題はそこで ○、残りだけ `timelineGrading` に回す。対象はページ(`timeline_pages`)。
+        case timelinePageRead = "timeline_page_read"
         case timelineGraph = "timeline_graph"
         case timelineReview = "timeline_review"
         /// オンボーディング(#40): お試しの1問の採点と、最初の計画。

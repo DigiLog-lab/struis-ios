@@ -46,7 +46,6 @@ nonisolated enum TimelineRules {
     static let dailyWrongLimit = 3
     /// 上位モデルの見直し: アプリの修正が3つ溜まった。
     static let reviewAfterChanges = 3
-    static let rapidCount = 3
 
     // MARK: 日付
 
@@ -279,8 +278,6 @@ nonisolated enum TimelineRules {
     nonisolated enum FirstCard: Equatable, Sendable {
         /// 前の日の「さっきの続き」の残り(「↺ 昨日」、解けている分は ○)。
         case resume(cardID: String)
-        /// 手元の速攻用の問題(定着済みの前提の段1)。「時計 30秒」「答えだけでOK」。
-        case rapid(cardID: String)
         /// 前に解けた形(保存済みの過去の問題)。
         case history(cardID: String)
         /// 使い始め: 「単元を作る」へ案内する1枚(オンボーディングの最初の1問の流れ #40 ができるまで)。
@@ -290,7 +287,6 @@ nonisolated enum TimelineRules {
     /// その日の1枚目(AI を待たせない)。`cards` は手元の全カード、`today` は今日(yyyy-MM-dd)。
     static func firstCard(cards: [TimelineCardRecord], attempts: [TimelineAttemptRecord], history: [TimelineCardRecord], today: String) -> FirstCard {
         if let resume = resumeCard(cards: cards, attempts: attempts, today: today) { return .resume(cardID: resume.id) }
-        if let rapid = cards.first(where: { $0.origin == "rapid" && $0.status == "unused" }) { return .rapid(cardID: rapid.id) }
         if let past = history.first { return .history(cardID: past.id) }
         return .guide
     }

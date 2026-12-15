@@ -264,13 +264,15 @@ final class TimelineWarmupStoreTests: XCTestCase {
         XCTAssertEqual(store.currentID, "c2")
     }
 
-    func testWithoutATemplateARapidCardStandsInOnReturnButNotOnLaunch() async throws {
+    /// 型が無い時は、ウォームアップを出さない。速攻は 2026-12-14 に外したので、手元に残っていた速攻の問題を代わりに出すことも無い
+    /// (開いた時に捨てる)。
+    func testWithoutATemplateNoWarmupEvenWithLeftoverRapidCards() async throws {
         let store = try await setUp(template: false, rapid: true)
         await store.warmupOnReturn(awaySeconds: 1900, launch: true)
-        XCTAssertEqual(store.currentID, "c1", "開き直した時は、型が無ければ出さない(開いた時はもともと速攻から始まる)")
+        XCTAssertEqual(store.currentID, "c1")
         await store.warmupOnReturn(awaySeconds: 1900)
-        XCTAssertEqual(store.currentID, "r1")
-        XCTAssertEqual(store.current?.origin, TimelineWarmup.origin)
+        XCTAssertEqual(store.currentID, "c1")
+        XCTAssertNotEqual(store.current?.origin, TimelineWarmup.origin)
     }
 
     /// 開き直した時: 40 分前に解いている途中だった。型があれば練習を先に出し、終えたら途中の問題に戻る。

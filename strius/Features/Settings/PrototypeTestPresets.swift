@@ -327,6 +327,15 @@ actor PrototypeTurnRunnerProxy: TurnRunning {
             return mockOutcome(plan: plan, request: [:], json: ["readable": false, "learner_answer": ""])
         case .timelineReview:
             return mockOutcome(plan: plan, request: [:], json: ["skill_results": [], "notes": ""])
+        case .timelinePageRead:
+            // ページの読み取り: どの番号も読めなかったことにして、下のいつもの採点のモックに回す。
+            try? await Task.sleep(for: .milliseconds(650))
+            let request = Self.requestObject(from: plan)
+            let numbers: [Int] = ((request["problems"] as? [[String: Any]]) ?? []).compactMap { ($0["number"] as? NSNumber)?.intValue }
+            return mockOutcome(plan: plan, request: request, json: [
+                "page_readable": true,
+                "answers": numbers.map { ["number": $0, "readable": false, "learner_answer": "", "transcript": "", "route": "unknown"] },
+            ])
         case .timelineGrading:
             // 提出シマーや採点カプセルの手触りを確認できるよう、ごく短い待ちを挟む。
             try? await Task.sleep(for: .milliseconds(650))

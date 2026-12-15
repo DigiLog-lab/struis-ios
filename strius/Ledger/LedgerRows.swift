@@ -40,6 +40,8 @@ nonisolated enum LedgerEntity: String, Codable, Sendable, CaseIterable {
     case timelineAttempts = "timeline_attempts"
     case timelineDips = "timeline_dips"
     case timelineLog = "timeline_log"
+    /// ページ単位の撮影(iPhone、2026-12-14)のページと、戻った時のウォームアップの回。
+    case timelinePages = "timeline_pages"
 }
 
 // MARK: - Workbook

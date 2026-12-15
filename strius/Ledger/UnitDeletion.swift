@@ -94,7 +94,7 @@ nonisolated enum UnitDeletion {
         try add(ThreadBranchRecord.self); try add(BranchForkAttemptRecord.self)
         try add(TimelineSkillRecord.self); try add(TimelineSkillEdgeRecord.self); try add(TimelineMapChangeRecord.self)
         try add(TimelineBatchRecord.self); try add(TimelineCardRecord.self); try add(TimelineAttemptRecord.self)
-        try add(TimelineDipRecord.self); try add(TimelineLogRecord.self)
+        try add(TimelineDipRecord.self); try add(TimelineLogRecord.self); try add(TimelinePageRecord.self)
         return result
     }
     static func scope(db: Database, unitID: String) throws -> Scope {
@@ -137,6 +137,11 @@ nonisolated enum UnitDeletion {
             if e.payload["subunit_id"]?.stringValue.map({ scope.contains(.workbookSubunits, $0) }) == true || e.payload["unit_id"]?.stringValue == unitID { scope.add(e.entity, e.entityID) }
         }
         for e in snapshots where e.entity == .timelineAttempts && e.payload["card_id"]?.stringValue.map({ scope.contains(.timelineCards, $0) }) == true { scope.add(e.entity, e.entityID) }
+        // ページ(iPhone の 5 問・ウォームアップ): 消す単元の問題を 1 つでも含むページは消す。残すと、起動した時に答案の無い
+        // ページへ戻そうとしていた。ほかの単元の問題の答案と写真は、答案の側で残る(ページは画面の進みを持つだけ)。
+        for e in snapshots where e.entity == .timelinePages {
+            if references(e.payload).contains(where: { scope.contains(.timelineCards, $0) || scope.contains(.timelineAttempts, $0) }) { scope.add(e.entity, e.entityID) }
+        }
         // 今日の記録: その単元の一覧と、その解答の文。
         for e in snapshots where e.entity == .timelineLog {
             if e.payload["unit_id"]?.stringValue == unitID || e.payload["attempt_id"]?.stringValue.map({ scope.contains(.timelineAttempts, $0) }) == true { scope.add(e.entity, e.entityID) }

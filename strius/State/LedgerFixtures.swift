@@ -78,6 +78,9 @@ nonisolated enum LedgerFixtures {
             if arguments.contains("-timeline-order-demo") {
                 timelineEvents += try seedOrderDemo(db)
             }
+            if arguments.contains("-timeline-shortcut-demo") {
+                timelineEvents += try seedShortcutDemo(db)
+            }
             if arguments.contains("-timeline-panel-demo") {
                 timelineEvents += try seedPanelDemo(db, solveFirst: arguments.contains("-timeline-panel-solve"))
             }
@@ -175,6 +178,44 @@ nonisolated enum LedgerFixtures {
             prompt: "$x$ 軸上の $x = 0$ に $+1\\,\\mathrm{nC}$、$x = 2\\,\\mathrm{m}$ に $-1\\,\\mathrm{nC}$ の点電荷があります。$x = 1\\,\\mathrm{m}$ の電場の $x$ 成分を求めなさい。",
             math: "", question: "", answerKey: "", answerExpr: "", checkpoints: [], commonMistakes: [], estimatedSeconds: 60, chain: nil,
             easierOf: nil, subunitId: nil, unitId: nil, payload: .emptyObject, origin: "batch", status: "unused", createdAt: at, updatedAt: at))
+        return timeline.events
+    }
+
+    /// 解き方のステップ(ページ単位の撮影、2026-12-14)の確かめ用: 仕様の試作の ⑶(偶関数・奇関数で短く解ける定積分)。
+    /// 出したままのカードにして、`TimelineStore` が起動の後に解き方のステップを開く(`-timeline-shortcut-demo`)。
+    private static func seedShortcutDemo(_ db: Database) throws -> [LedgerEvent] {
+        var timeline = try TimelineMachine(loading: db)
+        let at: String = LedgerClock.now()
+        func window(_ x: [Double], _ y: [Double]) -> LedgerJSON { .object(["x": .array(x.map(LedgerJSON.number)), "y": .array(y.map(LedgerJSON.number))]) }
+        func plot(curves: [String], band: (Double, Double)? = nil, areas: [(String, Double, Double, String, Bool)] = [], ticks: [Double] = [-2, 0, 2]) -> LedgerJSON {
+            .object([
+                "curves": .array(curves.map { .object(["expr": .string($0)]) }),
+                "window": window([-2.6, 2.6], [-14, 14]),
+                "band": band.map { .object(["from": .number($0.0), "to": .number($0.1)]) } ?? .null,
+                "areas": .array(areas.map { .object(["expr": .string($0.0), "from": .number($0.1), "to": .number($0.2), "label": .string($0.3), "faint": .bool($0.4)]) }),
+                "ticks": .array(ticks.map(LedgerJSON.number)),
+            ])
+        }
+        func step(_ text: String, _ focus: [String], _ plot: LedgerJSON) -> LedgerJSON {
+            .object(["text": .string(text), "focus": .array(focus.map(LedgerJSON.string)), "plot": plot])
+        }
+        let shortcut: LedgerJSON = .object([
+            "steps": .array([
+                step("範囲が左右対称です", ["-2", "2"], plot(curves: [], band: (-2, 2))),
+                step("この2つは奇関数です", ["x^3", "-5x"], plot(curves: ["x^3-5*x"])),
+                step("奇関数の分は0になります", ["x^3", "-5x"], plot(curves: ["x^3-5*x"], areas: [("x^3-5*x", -2, 0, "＋", false), ("x^3-5*x", 0, 2, "−", false)])),
+                step("残るのは偶関数だけです", ["3x^2"], plot(curves: ["3*x^2"], areas: [("3*x^2", -2, 0, "8", false), ("3*x^2", 0, 2, "8", false)])),
+                step("片側を2倍して終わりです", ["3x^2"], plot(curves: ["3*x^2"], areas: [("3*x^2", -2, 0, "8", true), ("3*x^2", 0, 2, "8 ×2", false)])),
+            ]),
+            "result_math": .string("= 2\\int_0^2 3x^2\\,dx = 2\\times 8 = 16"),
+            "practice": .object(["prompt": .string("次の定積分を求めなさい。"), "math": .string("\\int_{-1}^{1} (x^5 + 2x^2 - x)\\,dx"),
+                                 "answer_key": .string("4/3"), "answer_expr": .string("4/3")]),
+        ])
+        timeline.put("fixture", TimelineCardRecord(
+            id: "shortcut-demo", batchId: nil, position: 0, kind: "solve", level: 3, skills: [], typeName: "定積分",
+            prompt: "次の定積分を求めなさい。", math: "\\int_{-2}^{2} (x^3 + 3x^2 - 5x)\\,dx", question: "", answerKey: "16", answerExpr: "16",
+            checkpoints: [], commonMistakes: [], estimatedSeconds: 90, chain: nil, easierOf: nil, subunitId: nil, unitId: nil,
+            payload: .object(["shortcut": shortcut]), origin: "batch", status: "shown", createdAt: at, updatedAt: at))
         return timeline.events
     }
 

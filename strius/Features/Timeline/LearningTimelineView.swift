@@ -72,6 +72,10 @@ struct LearningTimelineView: View {
     @State private var errorBannerFrame: CGRect?
     /// 単元の一覧の中身の高さ(一覧の形の高さに使う)。
     @State private var scopeContentHeight: CGFloat?
+    /// このページの結果・ウォームアップのカプセルから開いた、1 問の結果(シート)。
+    @State private var pageDetailAttemptID: String?
+    /// ウォームアップのシートの中のカメラ。
+    @State private var isWarmupCameraPresented = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -160,10 +164,27 @@ struct LearningTimelineView: View {
             }
             // iPad は縦向きも横向きも、問題のパネルの右に書いた線を残す(#176。前は縦向きの結果の画面で書く面を隠し、
             // 書いた答案を全幅の結果の列の中に出していた)。
-            if showsInk { placedInkLayer }
+            // iPhone の並びでは指で書かない(2026-12-14。答えは紙に書いて撮る)。書く面は木から外さず、見えなく・触れなくする
+            // (iPad を Split View で狭めた時に、Apple Pencil で書いた線が消えないように。`placedInkLayer`)。
+            if showsInk {
+                placedInkLayer
+                    .opacity(layout.isPad ? 1 : 0)
+                    .allowsHitTesting(layout.isPad)
+                    .accessibilityHidden(!layout.isPad)
+            }
             // 撮るを引いている間の形と、単元のチップから伸びる一覧(書いた線や下の帯の上にも重ねる)。
             // 質問の画面は、iPad で右の欄になるので、タイムラインの外(AppRootView)で出す。
-            TimelinePullGlassLayer(pullOut: pullOut, cameraIsProminent: !layout.isPad && !hasInk)
+            // 撮った後のウォームアップ(iPhone): 左下の小さなカプセル。
+            if !layout.isPad, let pill = store.warmupPillState {
+                TimelineWarmupPill(state: pill, onOpen: { pageDetailAttemptID = $0 }, onRetake: { store.retakeWarmup() })
+                    .padding(.leading, TimelineWarmupPill.leading)
+                    .padding(.bottom, TimelineWarmupPill.bottom)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .ignoresSafeArea(edges: .bottom)
+                    .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+                    .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8), value: pill)
+            }
+            TimelinePullGlassLayer(pullOut: pullOut, cameraIsProminent: !layout.isPad)
             TimelinePullPanel(pullOut: pullOut, kind: .scope, closesOnOutsideTap: true, tintOpacity: 0.9) {
                 TimelineScopeSheet(store: store, asDropdown: true)
             }
@@ -196,8 +217,41 @@ struct LearningTimelineView: View {
         .animation(.easeInOut(duration: 0.3), value: softensBehindGoalCard)
         // iPhone は全画面。iPad は、中身の大きさのカードをタイムラインの上の真ん中に出す(全画面にすると、iPhone 1 画面分の
         // 中身のまわりに余白が大きく残った。2026-12-04)。カードの中の並びは iPhone と同じにする。カードの外を押しても閉じない。
-        .fullScreenCover(item: Binding<TimelineGoalReached?>(get: { layout.isPad ? nil : presentedGoal }, set: { _ in })) { goal in
+        .fullScreenCover(item: Binding<TimelineGoalReached?>(get: { layout.isPad || pageResultID != nil ? nil : presentedGoal }, set: { _ in })) { goal in
             goalResultScreen(goal)
+        }
+        // このページの結果(iPhone): 全画面。区切りに届いた時の結果の画面と、解き方のステップも、この上で入れ替えて出す。
+        .fullScreenCover(item: Binding<TimelinePageResultID?>(get: { pageResultID.map(TimelinePageResultID.init) }, set: { _ in })) { item in
+            pageResultCover(item.id)
+        }
+        // 戻ってきた問題で 2 回目の「あとで」: 解き方のステップ(無ければ解説)。
+        .fullScreenCover(item: Binding<TimelineShortcutRequest?>(get: { pageResultID == nil ? shortcutForCover : nil },
+                                                                 set: { if $0 == nil { store.shortcutRequest = nil } })) { request in
+            shortcutScreen(request)
+        }
+        .onChange(of: store.shortcutRequest) { _, request in
+            // 近道の無い問題: 今の解説(質問の画面)を開く。
+            guard let request, request.source == .later, let card = store.machine.cards[request.cardID],
+                  TimelineShortcut(card.payload["shortcut"]) == nil else { return }
+            store.shortcutRequest = nil
+            explain(card)
+        }
+        .sheet(item: Binding<TimelinePageDetail?>(get: { pageResultID == nil ? pageDetailAttemptID.map(TimelinePageDetail.init) : nil },
+                                                  set: { if $0 == nil { pageDetailAttemptID = nil } })) { item in
+            pageDetailSheet(item.id)
+        }
+        // 戻った時のウォームアップ(iPhone): 大きなシート。下へ払っても閉じない。撮ったら左下のカプセルへ縮む。
+        .sheet(isPresented: Binding(get: { !layout.isPad && store.isWarmupSheetPresented }, set: { store.isWarmupSheetPresented = $0 })) {
+            TimelineWarmupSheet(cards: store.warmupCards) { isWarmupCameraPresented = true }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.hidden)
+                .interactiveDismissDisabled(true)
+                .presentationBackground(Theme.ground)
+                .background {
+                    ChatCameraPresentation(isPresented: $isWarmupCameraPresented, hint: "2問とも写るように撮ってください") { data in
+                        Task { await store.submitWarmup(image: data) }
+                    }
+                }
         }
         .sheet(item: Binding<TimelineGoalReached?>(get: { layout.isPad ? presentedGoal : nil }, set: { _ in })) { goal in
             goalResultScreen(goal)
@@ -211,6 +265,8 @@ struct LearningTimelineView: View {
         // 保護者の同意を待っている間は始めない。同意すると id が変わり、ここで始める。
         .task(id: needsGuardianConsent) {
             guard !needsGuardianConsent else { return }
+            // iPhone は 1 ページ(5 問)ずつ撮る。iPad は 1 問ずつのまま(2026-12-14)。
+            store.usesPages = !layout.isPad
             await store.start()
         }
         #if DEBUG || STRUIS_INTERNAL
@@ -316,8 +372,12 @@ struct LearningTimelineView: View {
             expandPanel()
         }
         .background {
-            ChatCameraPresentation(isPresented: $isCameraPresented) { data in
-                Task { await store.submit(image: data) }
+            ChatCameraPresentation(isPresented: $isCameraPresented, hint: isPageCapture ? "1ページ全体を撮ってください" : nil) { data in
+                if let card = store.current, store.isPageCard(card) {
+                    Task { await store.submitPage(image: data) }
+                } else {
+                    Task { await store.submit(image: data) }
+                }
             }
         }
         .background {
@@ -640,7 +700,7 @@ struct LearningTimelineView: View {
     /// iPad の右上の書く道具は、書ける間だけ出す(採点中・結果では書き足せない)。
     private var showsInkTools: Bool {
         guard showsInk else { return false }
-        return store.phase == .solving || isRapid
+        return store.phase == .solving
     }
 
     /// iPad の右上の書く道具: 「1つ戻す」・「全部消す」(書くまでは薄く押せない)。縮めた時は「元の大きさ」。
@@ -767,22 +827,10 @@ struct LearningTimelineView: View {
         .accessibilityIdentifier("timeline-finished")
         case .dip(_, let trigger):
             TimelineDipChoiceView(store: store, trigger: trigger)
-        case .rapidDone:
-            TimelineRapidDoneView(store: store)
         case .toy:
             TimelineToyView(store: store)
         case .howto:
             if let card = store.current { TimelineHowtoView(card: card, store: store) { ask(card) } }
-        case .rapid(let index):
-            if let card = store.current {
-                VStack(alignment: .leading, spacing: 18) {
-                    TimelineRapidHeader(store: store, index: index)
-                    // 式が無い速攻は問題文だけ(問題文を式として組んで二度出さない)。
-                    if !card.math.isEmpty { TimelineMath(latex: card.math, size: 30) }
-                    TimelineRichText(text: card.prompt, size: card.math.isEmpty ? 24 : 17, weight: .bold)
-                    Spacer(minLength: 0)
-                }
-            }
         case .result:
             if let card = store.current, let attempt = store.lastAttempt {
                 ScrollView {
@@ -816,6 +864,12 @@ struct LearningTimelineView: View {
                 // 結果の画面では書き足せないので、Apple Pencil も列に通してよい。書いた線が文に重なった時は、列を動かしてずらせる。
                 .timelineInkPassThrough(isEnabled: isResultScrolling)
             }
+        case .pageResult:
+            // 全画面のカバー(`pageResultCover`)で出す。後ろは空けておく。
+            Color.clear
+        case .grading(let id) where store.machine.pages[id] != nil:
+            TimelineCapturedPageView(capturePath: store.machine.pages[id]?.capturePath)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         case .solving, .grading:
             if let card = store.current {
                 // 問題の列は、上の帯と下の帯の間にだけ置く(2026-11-10)。前は列が画面より高いと縦の並び全体がはみ出し、
@@ -878,7 +932,7 @@ struct LearningTimelineView: View {
         return store.canSelfGrade(card)
     }
 
-    private var showsReviewChip: Bool { !store.reviewPendingIDs.isEmpty && !isReviewing && !store.isInReview }
+    private var showsReviewChip: Bool { !store.usesPages && !store.reviewPendingIDs.isEmpty && !isReviewing && !store.isInReview }
 
     private var reviewChip: some View {
         TimelineReviewChip(count: store.reviewPendingIDs.count) { store.openReview() }
@@ -891,7 +945,8 @@ struct LearningTimelineView: View {
         VStack(alignment: .leading, spacing: 14) {
             // 図は右下のボタンの列(質問・飛ばす・答え・撮る)と重なる高さに来るので、その幅を空ける(2026-11-19 の画面の確かめ)。
             TimelineProblemView(card: card, store: store, selfGrades: !layout.isPad && store.canSelfGrade(card),
-                                figureTrailing: layout.isPad ? 0 : 64, figureAvailableHeight: height)
+                                figureTrailing: layout.isPad ? 0 : 64, figureAvailableHeight: height,
+                                pageNumber: store.pageNumber, returnedFrom: store.returnedFromNumber)
             if !layout.isPad, store.isAnswerRevealed, store.canSelfGrade(card) {
                 TimelineAnswerCard(text: store.answerText(card))
                     .padding(.top, 10)
@@ -927,8 +982,6 @@ struct LearningTimelineView: View {
         .foregroundStyle(Theme.secondaryText)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.trailing, layout.isPad ? 0 : 90)
-        // 書いた後は、同じ場所に「1つ戻す」「全部消す」を出す(iPad は右上に出すので消さない)。
-        .opacity(!layout.isPad && (hasInk || isInkZoomed) ? 0 : 1)
     }
 
     /// 指で書く面を出すか(読み取りで採点するカードを解いている間と、速攻)。
@@ -938,8 +991,6 @@ struct LearningTimelineView: View {
         case .solving, .grading:
             guard let card = store.current else { return false }
             return TimelineCards.Kind(rawValue: card.kind)?.needsReading ?? true
-        case .rapid:
-            return store.current != nil
         case .result:
             // iPad は、送った手書きを結果の右にそのまま残す(書き足しはできない)。撮って送った時は書いた線が無いので出さない。
             guard layout.isPad, hasInk, let card = store.current else { return false }
@@ -967,7 +1018,7 @@ struct LearningTimelineView: View {
         .ignoresSafeArea(edges: layout.isPad ? .all : [])
     }
 
-    /// 書く面(枠は置かない)。iPhone は左下に鉛筆と「1つ戻す」「全部消す」。
+    /// 書く面(枠は置かない)。iPhone の並びでは見えなく・触れなくしてある(2026-12-14)。
     private var inkLayer: some View {
         ZStack(alignment: .bottomLeading) {
             TimelineInkCanvas(hasInk: $hasInk, isDrawing: $isDrawing, isZoomed: $isInkZoomed, controller: ink,
@@ -983,24 +1034,6 @@ struct LearningTimelineView: View {
             // 結果の画面: 書く面の上に赤ペンの層(生徒の線とは別の層)。
             if isResult, let attempt = store.lastAttempt {
                 TimelineRedPenLayer(marks: store.redPen(attempt.id), viewport: ink.viewport)
-            }
-            if !layout.isPad, hasInk || isInkZoomed {
-                HStack(spacing: 14) {
-                    Image(systemName: TimelineSymbol.pencil).foregroundStyle(Theme.tertiaryText)
-                    if hasInk {
-                        Button("1つ戻す") { ink.undo() }.accessibilityIdentifier("timeline-ink-undo")
-                        Button("全部消す") { ink.clear() }.accessibilityIdentifier("timeline-ink-clear")
-                    }
-                    if isInkZoomed {
-                        Button("元の大きさ") { ink.resetZoom() }.accessibilityIdentifier("timeline-ink-zoom-reset")
-                    }
-                }
-                .font(Typography.sans(size: 13, weight: .bold))
-                .foregroundStyle(Theme.secondaryText)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Theme.card.opacity(0.92), in: Capsule())
-                .padding(.leading, 16).padding(.bottom, 16)
-                .opacity(isDrawing ? 0.35 : 1)
             }
         }
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(TimelineInkSpace.name)).origin } action: { inkOrigin = $0 }
@@ -1044,12 +1077,11 @@ struct LearningTimelineView: View {
                         }
                         cameraPullButton(prominent: false)
                         TimelineSendButton(liquid: liquid, diameter: TimelineLayout.sendDiameter, isEnabled: hasInk) { sendInk() }
+                    } else if store.isPageCard(card) {
+                        pageColumn(card)
                     } else if TimelineCards.Kind(rawValue: card.kind)?.needsReading ?? true {
                         askPullButton
-                        if hasInk {
-                            cameraPullButton(prominent: false)
-                            TimelineSendButton(liquid: liquid) { sendInk() }
-                        } else if store.canSelfGrade(card) {
+                        if store.canSelfGrade(card) {
                             // 自分で丸付け: 答えを見るのが先。撮るのは、合っていても解説を見たい時に残す。
                             // 銅色の「答え」は列のいちばん下に置く(前は「撮る」の上で、主なボタンが列の途中に来ていた。結果の画面の
                             // 「次へ」や、撮るのが先のカードの「撮る」と同じ、いちばん下に揃える)。
@@ -1071,21 +1103,18 @@ struct LearningTimelineView: View {
                         TimelineActionButton(symbol: TimelineSymbol.skip, label: "飛ばす", identifier: "timeline-skip") { Task { await store.skip() } }
                     }
                 }
-            case .rapid:
-                if layout.isPad {
-                    TimelineActionButton(symbol: TimelineSymbol.send, label: "送る", prominent: true, isEnabled: hasInk,
-                                         diameter: TimelineLayout.sendDiameter, identifier: "timeline-send") { sendRapid() }
-                } else {
-                    TimelineActionButton(symbol: TimelineSymbol.send, label: "送る", prominent: true, identifier: "timeline-send") { sendRapid() }
-                }
             case .grading:
                 VStack(alignment: .trailing, spacing: 14) {
                     // AI が今考えていることの見出し(チャットと同じ仕組み)。1 分を超えたら「止める」を出す。
                     // 高さを固定すると、止めるボタンが 44pt の中に入らず押せない(2026-12-08)。
                     // TurnLiveLine は横いっぱいに広がるので、幅に上限を付けて右に寄せる。上限が無いと、この列が画面の
                     // 幅いっぱいに広がり、文が画面の左端(iPad では問題のカードの下)に出ていた(2026-12-11)。
-                    if let attemptID = store.lastAttemptID {
-                        TurnLiveLine(keys: [TurnActivityKey.target(attemptID)], onStop: { Task { await store.stopGrading() } },
+                    if let attemptID = store.lastAttemptID ?? store.phase.pageGradingID {
+                        // ページは、読み取りの後に答案ごとの採点へ分かれる。その採点の動きも拾う(止めるもそこから出す)。
+                        let pageAttempts: [String] = store.phase.pageGradingID.map { id in
+                            store.machine.pageAttempts(id).filter { $0.verdict == "grading" }.map(\.id)
+                        } ?? []
+                        TurnLiveLine(keys: ([attemptID] + pageAttempts).map(TurnActivityKey.target), onStop: { Task { await store.stopGrading() } },
                                      font: Typography.micro, alignment: .trailing)
                             .multilineTextAlignment(.trailing)
                             .frame(width: layout.isPad ? 280 : 220)
@@ -1134,8 +1163,6 @@ struct LearningTimelineView: View {
                     TimelineActionButton(symbol: TimelineSymbol.next, label: "次へ", prominent: true, liquidSlot: true,
                                          hidesDisc: liquid.isActive, identifier: "timeline-next") { Task { await store.goNext() } }
                 }
-            case .rapidDone:
-                TimelineActionButton(symbol: TimelineSymbol.next, label: "次へ", prominent: true, identifier: "timeline-next") { store.finishRapid() }
             default:
                 EmptyView()
             }
@@ -1147,7 +1174,11 @@ struct LearningTimelineView: View {
     private var nextStrip: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                if let next = store.upcoming {
+                if isPageLast {
+                    // ⑸: 撮ると次のページへ。1 行は次のページの ⑴ の問題。上に送っても進まない。
+                    Label("撮ると次のページ", systemImage: TimelineSymbol.camera).font(Typography.sans(size: 13, weight: .bold))
+                        .accessibilityIdentifier("timeline-strip-capture-next")
+                } else if let next = store.upcoming {
                     if let name: String = stepUpSkillName(next) {
                         // 区切りの直後の 1 枚: 新しく使うスキルの名前を、まだ空の粒と一緒に出す(言葉での誘いは足さない)。
                         HStack(spacing: 6) {
@@ -1180,6 +1211,7 @@ struct LearningTimelineView: View {
                 .ignoresSafeArea(edges: .bottom)
         }
         .shadow(color: .black.opacity(0.06), radius: 8, y: -2)
+        .opacity(isPageLast ? 0.5 : 1)
         .contentShape(Rectangle())
         // 帯を上に送るのは「次へ」だけ(答えは送るボタンを上に引いて送る。帯で送ると、送る方法が2つになり誤って送りやすい)。
         .gesture(swipeUp, isEnabled: canAdvance)
@@ -1198,7 +1230,6 @@ struct LearningTimelineView: View {
         !stripSource.isEmpty
     }
 
-    private var isRapid: Bool { if case .rapid = store.phase { true } else { false } }
     private var isGrading: Bool { if case .grading = store.phase { true } else { false } }
     private var isResult: Bool { if case .result = store.phase { true } else { false } }
 
@@ -1259,7 +1290,9 @@ struct LearningTimelineView: View {
     /// 帯を上に送って次の問題へ進める時(結果の後だけ)。
     private var canAdvance: Bool {
         switch store.phase {
-        case .result, .rapidDone: true
+        case .result: true
+        // iPhone のページの間は、⑴〜⑷ は帯を上に送って次の番号へ(採点を待たない)。⑸ は撮るまで進まない。
+        case .solving: isPageCardShown && !isPageLast
         default: false
         }
     }
@@ -1268,11 +1301,122 @@ struct LearningTimelineView: View {
         switch store.phase {
         case .result:
             await store.goNext()
-        case .rapidDone:
-            store.finishRapid()
+        case .solving where isPageCardShown && !isPageLast:
+            await store.advanceInPage()
         default:
             break
         }
+    }
+
+    // MARK: ページ単位の撮影(iPhone)
+
+    private var isPageCardShown: Bool { store.current.map { store.isPageCard($0) } ?? false }
+    /// ⑸(撮る)を出している。撮り直し・もう一度の時も。
+    private var isPageLast: Bool { isPageCardShown && store.isPageReadyToCapture }
+    private var isPageCapture: Bool { isPageCardShown && store.phase == .solving }
+    private var pageResultID: String? { if case .pageResult(let id) = store.phase, !layout.isPad { id } else { nil } }
+    private var shortcutForCover: TimelineShortcutRequest? {
+        guard let request = store.shortcutRequest, let card = store.machine.cards[request.cardID],
+              TimelineShortcut(card.payload["shortcut"]) != nil else { return nil }
+        return request
+    }
+
+    /// 右下の縦並び(iPhone のページの間): 質問・あとで・ページの器(⑸ では銅色の「撮る」)。
+    @ViewBuilder
+    private func pageColumn(_ card: TimelineCardRecord) -> some View {
+        askPullButton
+        if let status = store.pageRetryStatus, status == "failed" {
+            TimelineActionButton(symbol: "arrow.clockwise", label: "もう一度", identifier: "timeline-page-retry") { Task { await store.retryPage() } }
+        } else {
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                TimelineLaterButton(showsNudge: store.showsNudge(card)) { Task { await store.postponeInPage() } }
+            }
+        }
+        ZStack {
+            if isPageLast {
+                cameraPullButton(prominent: true)
+                    .transition(.scale(scale: TimelineLayout.buttonDiameter / TimelineLayout.prominentDiameter).combined(with: .opacity))
+            } else {
+                TimelinePageVessel(number: store.pageNumber ?? 1)
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.6), value: isPageLast)
+    }
+
+    @ViewBuilder
+    private func pageResultCover(_ pageID: String) -> some View {
+        Group {
+            if let request = store.shortcutRequest, let card = store.machine.cards[request.cardID],
+               let shortcut = TimelineShortcut(card.payload["shortcut"]) {
+                TimelineShortcutScreen(card: card, shortcut: shortcut, source: request.source,
+                                       onClose: { store.shortcutRequest = nil },
+                                       onFinish: { Task { await store.finishShortcut(request) } })
+                    .transition(.opacity)
+            } else if let goal = presentedGoal {
+                goalResultScreen(goal)
+                    .transition(.opacity)
+            } else {
+                TimelinePageResultScreen(
+                    rows: store.pageRows(pageID),
+                    onOpen: { row in
+                        // 採点の出た問題だけ、その問題の結果(答案・赤ペン・解き方)を開く。
+                        guard let attempt = row.attempt, attempt.verdict == "correct" || attempt.verdict == "wrong" else { return }
+                        pageDetailAttemptID = attempt.id
+                    },
+                    onShortcut: { row in store.openShortcut(cardID: row.card.id, source: .result) },
+                    onNext: { Task { await store.goNext() } }
+                )
+                .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: store.shortcutRequest)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: store.isGoalScreenPresented)
+        .sheet(item: Binding<TimelinePageDetail?>(get: { pageDetailAttemptID.map(TimelinePageDetail.init) },
+                                                  set: { if $0 == nil { pageDetailAttemptID = nil } })) { item in
+            pageDetailSheet(item.id)
+        }
+    }
+
+    private func shortcutScreen(_ request: TimelineShortcutRequest) -> some View {
+        Group {
+            if let card = store.machine.cards[request.cardID], let shortcut = TimelineShortcut(card.payload["shortcut"]) {
+                TimelineShortcutScreen(card: card, shortcut: shortcut, source: request.source,
+                                       onClose: { store.shortcutRequest = nil },
+                                       onFinish: { Task { await store.finishShortcut(request) } })
+            }
+        }
+    }
+
+    /// このページの結果の行・ウォームアップのカプセルから開く、1 問の結果。
+    @ViewBuilder
+    private func pageDetailSheet(_ attemptID: String) -> some View {
+        if let attempt = store.attempt(attemptID), let card = store.machine.cards[attempt.cardId] {
+            NavigationStack {
+                ScrollView {
+                    // 問題は TimelineResultView が上に出す(ここでも出すと 2 回並んだ。2026-12-14 の Dev Box の画面)。
+                    TimelineResultView(card: card, attempt: attempt, store: store)
+                    .padding(.horizontal, 24).padding(.vertical, 16)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        let isWarmup = card.origin == TimelineWarmup.origin
+                        Button(isWarmup ? backLabel : "閉じる") {
+                            pageDetailAttemptID = nil
+                            if isWarmup { store.dismissWarmupPill() }
+                        }
+                        .accessibilityIdentifier("timeline-page-detail-close")
+                    }
+                }
+            }
+            .presentationDetents([.large])
+            .presentationBackground(Theme.ground)
+        }
+    }
+
+    /// ウォームアップの判定のシートの、問題へ戻るボタン(「⑵ に戻る」)。
+    private var backLabel: String {
+        (store.warmupPage?.returnNumber).map { "\(TimelinePageRules.numeral($0)) に戻る" } ?? "戻る"
     }
 
     private var askPullButton: some View {
@@ -1297,12 +1441,6 @@ struct LearningTimelineView: View {
         }
         Task { await store.submit(image: answer.data, ink: answer) }
         return true
-    }
-
-    private func sendRapid() {
-        guard let data = ink.image() else { return }
-        clearInk()
-        Task { await store.submitRapid(image: data) }
     }
 
     private func clearInk() {
@@ -1467,4 +1605,14 @@ struct TimelineStopSheet: View {
         .struisSecondaryButton()
         .accessibilityIdentifier("timeline-stop-today")
     }
+}
+
+/// このページの結果の全画面に渡す ID。
+private struct TimelinePageResultID: Identifiable {
+    let id: String
+}
+
+/// このページの結果の行から開く、1 問の結果(答案の ID)。
+private struct TimelinePageDetail: Identifiable {
+    let id: String
 }

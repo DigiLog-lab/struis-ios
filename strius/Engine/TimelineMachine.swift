@@ -13,6 +13,8 @@ nonisolated struct TimelineMachine {
     var attempts: [String: TimelineAttemptRecord] = [:]
     var dips: [String: TimelineDipRecord] = [:]
     var log: [String: TimelineLogRecord] = [:]
+    /// ページ単位の撮影のページと、戻った時のウォームアップの回(`TimelinePage.swift`)。
+    var pages: [String: TimelinePageRecord] = [:]
     /// 今日の記録の各行が、この端末の台帳に入った順(`ledger_events.seq`)と、この端末で書いた行か (Issue #57)。
     /// 他の端末から届いた行は、この端末の記録の最後に足す(`todayLog`)。
     var logArrival: [String: (order: Int64, local: Bool)] = [:]
@@ -33,6 +35,7 @@ nonisolated struct TimelineMachine {
         attempts = Dictionary(uniqueKeysWithValues: try TimelineAttemptRecord.fetchAll(db).map { ($0.id, $0) })
         dips = Dictionary(uniqueKeysWithValues: try TimelineDipRecord.fetchAll(db).map { ($0.id, $0) })
         log = Dictionary(uniqueKeysWithValues: try TimelineLogRecord.fetchAll(db).map { ($0.id, $0) })
+        pages = Dictionary(uniqueKeysWithValues: try TimelinePageRecord.fetchAll(db).map { ($0.id, $0) })
         let deviceID = try String.fetchOne(db, sql: "SELECT value FROM ledger_meta WHERE key = 'device_id'")
         for row in try Row.fetchAll(db, sql: """
             SELECT entity_id, MIN(seq) AS arrival, origin_device_id FROM ledger_events WHERE entity = ? GROUP BY entity_id
@@ -50,6 +53,7 @@ nonisolated struct TimelineMachine {
     mutating func put(_ kind: String, _ row: TimelineAttemptRecord) { attempts[row.id] = row; events.append(.upsert(kind, row)) }
     mutating func put(_ kind: String, _ row: TimelineDipRecord) { dips[row.id] = row; events.append(.upsert(kind, row)) }
     mutating func put(_ kind: String, _ row: TimelineLogRecord) { log[row.id] = row; events.append(.upsert(kind, row)) }
+    mutating func put(_ kind: String, _ row: TimelinePageRecord) { pages[row.id] = row; events.append(.upsert(kind, row)) }
 
     // MARK: - 読む
 
@@ -316,18 +320,7 @@ nonisolated struct TimelineMachine {
             _ = insertCard(from: draft, batchID: id, position: position, chain: chain, surprise: surprise)
             position += 1
         }
-        // 速攻用の 3 問(手元に置いておく)。古い未使用の速攻は 6 問まで残す。
-        for rapid in batch.rapid.prefix(TimelineRules.rapidCount) where !rapid.prompt.isEmpty {
-            put("timeline.card_added", TimelineCardRecord(
-                id: newID(), batchId: id, position: position, kind: "solve", level: 1, skills: [rapid.skill].filter { allowed.isEmpty || allowed.contains($0) },
-                typeName: "速攻", prompt: rapid.prompt, math: rapid.math ?? "", question: "", answerKey: rapid.answerKey, answerExpr: rapid.answerExpr ?? "",
-                checkpoints: [], commonMistakes: [], estimatedSeconds: 10, chain: nil, easierOf: nil, subunitId: nil,
-                unitId: row.request["scope_unit_id"]?.stringValue,
-                payload: .emptyObject, origin: "rapid", status: "unused", createdAt: now(), updatedAt: now()
-            ))
-            position += 1
-        }
-        for stale in rapidCards.dropLast(6) { discard(ids: [stale.id]) }
+        // 速攻の 3 問(`rapid`)は 2026-12-14 に外した。古い返事に入っていても使わない(`TimelineCards.Batch` は読むだけ)。
         // グラフにない前提の申告は、見直しの材料にする。
         for wanted in batch.wantedPrerequisites where !wanted.name.isEmpty {
             recordChange(kind: "wanted_prerequisite", detail: .object(["name": .string(wanted.name), "kind": .string(wanted.kind), "required_by": .string(wanted.requiredBy)]), attemptIDs: [], source: "batch")
@@ -375,6 +368,8 @@ nonisolated struct TimelineMachine {
         }
         // 図形の問題の図。読めない図は持たない(受け取る前の点検で、図を前提にした問題は断っている)。
         if TimelineFigure(draft.figure) != nil, let figure = draft.figure { payload["figure"] = figure }
+        // 近道の解き方のステップ(ページ単位の撮影の結果画面から開く。読めない形は持たない)。
+        if TimelineShortcut(draft.shortcut) != nil, let shortcut = draft.shortcut { payload["shortcut"] = shortcut }
         // 解く範囲を固定して頼んだ5枚は、その単元のカードとして持つ(グラフがまだ無くても範囲の中だと分かるように)。
         let unitID: String? = batchID.flatMap { batches[$0]?.request["scope_unit_id"]?.stringValue }
         var card = TimelineCardRecord(
@@ -448,6 +443,23 @@ nonisolated struct TimelineMachine {
             payload["figure"] = figure
         }
         return payload
+    }
+
+    /// 解き方のステップを見た後に、同じ近道を使う 1 問(次のページの ⑴ に出す。origin は shortcut)。
+    @discardableResult
+    mutating func insertShortcutPractice(of baseID: String) -> String? {
+        guard let base = cards[baseID], let practice = TimelineShortcut(base.payload["shortcut"])?.practice else { return nil }
+        if let existing = cards.values.first(where: { $0.easierOf == baseID && $0.origin == "shortcut" && $0.status == "unused" }) { return existing.id }
+        let card = TimelineCardRecord(
+            id: newID(), batchId: base.batchId, position: (queue.first?.position ?? nextPosition) - 1, kind: TimelineCards.Kind.solve.rawValue,
+            level: base.level, skills: base.skills, typeName: base.typeName, prompt: practice.prompt, math: practice.math, question: "",
+            answerKey: practice.answerKey, answerExpr: practice.answerExpr, checkpoints: [], commonMistakes: base.commonMistakes,
+            estimatedSeconds: base.estimatedSeconds, chain: nil, easierOf: base.id, subunitId: nil, unitId: base.unitId,
+            payload: .object(["steps": base.payload["steps"] ?? .emptyArray, "shortcut_of": .string(base.id)]), origin: "shortcut", status: "unused",
+            createdAt: now(), updatedAt: now()
+        )
+        put("timeline.card_shortcut_practice", card)
+        return card.id
     }
 
     /// 前に解けた問題(単元ホームの ○)を、1枚目の候補として置く。
@@ -1490,10 +1502,5 @@ nonisolated struct TimelineMachine {
         last.cardsAfter = attempts.values.filter { $0.createdAt > last.createdAt && $0.verdict != "skipped" }.count
         last.updatedAt = now()
         put("timeline.dip_counted", last)
-    }
-
-    /// 速攻の自己ベスト(○ だった速攻の秒数の最小)。
-    var rapidBest: Double? {
-        attempts.values.filter { $0.verdict == "correct" && cards[$0.cardId]?.origin == "rapid" }.map(\.seconds).min()
     }
 }

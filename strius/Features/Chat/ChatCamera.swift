@@ -65,6 +65,8 @@ struct ChatCameraPresentation: UIViewRepresentable {
     @Binding var isPresented: Bool
     /// まとめて撮る(一括採点)。シャッターの後もカメラを閉じずに撮った写真を束ね、「採点する」で全部を渡す。
     var batch: ChatCameraBatch? = nil
+    /// 1 枚だけ撮る時に、上に出す案内(ページ単位の撮影の「1ページ全体を撮ってください」)。
+    var hint: String? = nil
     var onPhoto: (Data) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -79,6 +81,7 @@ struct ChatCameraPresentation: UIViewRepresentable {
         let window = UIWindow(windowScene: scene)
         let controller = ChatCameraController()
         controller.onClose = { isPresented = false }
+        controller.hint = hint
         controller.onPhoto = { data in
             onPhoto(data)
             isPresented = false
@@ -287,6 +290,7 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
     var onClose: (() -> Void)?
     var onPhoto: ((Data) -> Void)?
     var batch: ChatCameraBatch?
+    var hint: String?
     var onPhotos: (([Data]) -> Void)?
     private var shots: [Data] = []
     private let strip = UIStackView()
@@ -406,11 +410,32 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
             message.leadingAnchor.constraint(equalTo: previewView.leadingAnchor, constant: 12),
             message.trailingAnchor.constraint(equalTo: previewView.trailingAnchor, constant: -12)
         ])
-        if batch != nil { layoutBatchControls() }
+        if batch != nil { layoutBatchControls() } else if let hint, !hint.isEmpty { layoutHint(hint) }
         ChatCameraWarmup.shared.isInUse = true
         NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground),
             name: UIApplication.didEnterBackgroundNotification, object: nil)
         Task { await authorize() }
+    }
+
+    /// 1 枚だけ撮る時の案内(写真の上に、まとめて撮る時の何枚目かと同じ形で出す)。
+    private func layoutHint(_ hint: String) {
+        let label = UILabel()
+        label.text = "  \(hint)  "
+        label.font = .preferredFont(forTextStyle: .footnote)
+        label.textColor = .white
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        label.textAlignment = .center
+        label.layer.cornerRadius = 14
+        label.clipsToBounds = true
+        label.accessibilityIdentifier = "chat-camera-hint"
+        label.translatesAutoresizingMaskIntoConstraints = false
+        panel.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: previewView.topAnchor, constant: 14),
+            label.centerXAnchor.constraint(equalTo: previewView.centerXAnchor),
+            label.heightAnchor.constraint(equalToConstant: 28),
+            label.widthAnchor.constraint(lessThanOrEqualTo: previewView.widthAnchor, constant: -32),
+        ])
     }
 
     /// まとめて撮る時の、撮った写真の列・「採点する N」・何枚目かの表示。

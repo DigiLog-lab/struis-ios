@@ -86,15 +86,15 @@ final class TimelineRulesTests: XCTestCase {
 
     // MARK: その日の1枚目
 
-    func testFirstCardPrefersYesterdaysChainThenRapidThenHistoryThenGuide() {
+    func testFirstCardPrefersYesterdaysChainThenHistoryThenGuide() {
         let yesterday = "2026-10-22T06:00:00.000000Z"
         let cards = [F.card("c1", status: "answered", chain: ("ch", 1, 3), createdAt: yesterday), F.card("c2", status: "discarded", chain: ("ch", 2, 3), createdAt: yesterday),
                      F.card("r1", level: 1, origin: "rapid")]
         let attempts = [F.attempt("a1", card: "c1", verdict: "correct", createdAt: yesterday)]
         XCTAssertEqual(TimelineRules.firstCard(cards: cards, attempts: attempts, history: [], today: "2026-10-23"), .resume(cardID: "c2"))
-        // 今日解いた続きは「昨日の続き」ではない。
+        // 今日解いた続きは「昨日の続き」ではない。速攻(2026-12-14 に外した)は手元に残っていても 1 枚目にしない。
         let today = [F.attempt("a1", card: "c1", verdict: "correct")]
-        XCTAssertEqual(TimelineRules.firstCard(cards: cards, attempts: today, history: [], today: "2026-10-23"), .rapid(cardID: "r1"))
+        XCTAssertEqual(TimelineRules.firstCard(cards: cards, attempts: today, history: [], today: "2026-10-23"), .guide)
         XCTAssertEqual(TimelineRules.firstCard(cards: [], attempts: [], history: [F.card("h", origin: "history")], today: "2026-10-23"), .history(cardID: "h"))
         XCTAssertEqual(TimelineRules.firstCard(cards: [], attempts: [], history: [], today: "2026-10-23"), .guide)
     }

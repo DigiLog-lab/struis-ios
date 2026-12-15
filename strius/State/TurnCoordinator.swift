@@ -82,6 +82,8 @@ actor TurnCoordinator {
         TurnPlan.Kind.timelineGrading.rawValue: .seconds(120),
         // 答えの読み取り(#101)。超えたら失敗として、いつもの採点に回す。
         TurnPlan.Kind.timelineAnswer.rawValue: .seconds(45),
+        // ページの読み取り(5 問分を書き写す)。超えたら失敗として、撮り直すか「もう一度」。
+        TurnPlan.Kind.timelinePageRead.rawValue: .seconds(90),
         TurnPlan.Kind.timelineBatch.rawValue: .seconds(180),
         TurnPlan.Kind.timelineGraph.rawValue: .seconds(180),
         TurnPlan.Kind.timelineReview.rawValue: .seconds(180),
@@ -348,6 +350,9 @@ actor TurnCoordinator {
             // 答えの読み取りは今日の記録を使わない(先頭を共有しない短い依頼)。
             let timeline: TimelineMachine = try await ledger.read { db in try TimelineMachine(loading: db) }
             return (try await TimelineTurns.answer(composer: composer, planID: turnID, attemptID: targetID, timeline: timeline), nil)
+        case .timelinePageRead:
+            let timeline: TimelineMachine = try await ledger.read { db in try TimelineMachine(loading: db) }
+            return (try await TimelineTurns.pageRead(composer: composer, planID: turnID, pageID: targetID, timeline: timeline), nil)
         case .timelineBatch, .timelineGrading, .timelineGraph, .timelineReview:
             // 採点・出題・見直しは、組む前に今日の記録の足りない分(その日最初の単元とスキルの一覧・変わった分)を書く。
             let timeline: TimelineMachine = kind == .timelineGraph
@@ -467,7 +472,7 @@ actor TurnCoordinator {
         switch kind {
         case .timelineGraph: return "学ぶ順番の地図づくり"
         case .timelineReview: return "前の答案の見直し"
-        case .timelineGrading, .timelineAnswer, .workbookGrading: return "答案の採点"
+        case .timelineGrading, .timelineAnswer, .timelinePageRead, .workbookGrading: return "答案の採点"
         case .timelineBatch: return "別の問題づくり"
         case .workbookSet: return "単元の問題づくり"
         case .workbookUnit: return "単元づくり"
@@ -659,7 +664,8 @@ actor TurnCoordinator {
                         events.append(.upsert("turn.\(outcome.status.rawValue)", turn))
                     }
                     return (events, TurnApplier.FollowUp(retryTimeline: applied.followUp.retry, timelineRepair: applied.followUp.repair, nextTimelineGraph: applied.followUp.nextGraph,
-                                                         nextTimelineReview: applied.followUp.review, nextTimelineGrading: applied.followUp.grading))
+                                                         nextTimelineReview: applied.followUp.review, nextTimelineGrading: applied.followUp.grading,
+                                                         nextTimelineGradings: applied.followUp.gradings))
                 }
                 var machine = try WorkbookMachine(loading: db)
                 switch plan.kind {
@@ -705,6 +711,13 @@ actor TurnCoordinator {
                     return (machine.events, ())
                 }
             }
+            if plan.kind == .timelinePageRead, let targetID {
+                try? await ledger.commit { db in
+                    var machine = try TimelineMachine(loading: db)
+                    machine.failPage(pageID: targetID, status: "failed", feedback: TimelineTurns.gradingFailureMessage(capturePath: machine.pages[targetID]?.capturePath))
+                    return (machine.events, ())
+                }
+            }
         }
         WorkspaceStager.cleanup(plan: plan)
         if TimelineTurns.isTimeline(plan.kind) {
@@ -714,6 +727,8 @@ actor TurnCoordinator {
             if followUp.retryTimeline, let targetID { await start(kind: plan.kind, targetID: targetID, prefetch: wasPrefetch, repair: followUp.timelineRepair) }
             // 答えの読み取りで ○ にできなかった: いつもの採点に回す(終わりを知らせる前に行を書き、採点中の表示を途切れさせない)。
             if let next = followUp.nextTimelineGrading { await start(kind: .timelineGrading, targetID: next, prefetch: wasPrefetch) }
+            // ページの読み取りで ○ にできなかった問題: 1 問ずつ、いつもの採点に回す(枠は採点の枠の数まで同時に動く)。
+            for next in followUp.nextTimelineGradings { await start(kind: .timelineGrading, targetID: next, prefetch: wasPrefetch) }
             notify(Notice(turnID: turnID, kind: plan.kind, targetID: targetID, status: outcome.status.rawValue))
             // 次の段・よくある勘違い・1段下りる: 学習者が待っていない先回りとして続けて頼む。
             if let next = followUp.nextTimelineGraph { await start(kind: .timelineGraph, targetID: next, prefetch: true) }
@@ -872,6 +887,9 @@ actor TurnCoordinator {
         case .timelineGrading, .timelineAnswer:
             let verdict: String? = try? await ledger.read { db in try TimelineAttemptRecord.fetchOne(db, key: targetID)?.verdict }
             return verdict == "grading"
+        case .timelinePageRead:
+            let status: String? = try? await ledger.read { db in try TimelinePageRecord.fetchOne(db, key: targetID)?.status }
+            return status == "captured"
         default:
             return false
         }
