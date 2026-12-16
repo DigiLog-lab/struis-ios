@@ -358,6 +358,7 @@ struct DeveloperSettingsView: View {
 }
 
 #if DEBUG || STRUIS_INTERNAL
+import Vision
 import VisionKit
 
 private struct WIFProbeSection: View {
