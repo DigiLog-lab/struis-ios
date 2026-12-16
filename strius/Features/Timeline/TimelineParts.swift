@@ -424,7 +424,7 @@ struct TimelineQuestionText: View {
                 .accessibilityIdentifier("timeline-question")
         } else {
             // 文節の途中で折らない(#176)。変えたところに色を付ける時は、元の文で探すので付けない。
-            Text((changed ?? "").isEmpty ? AttributedString(TimelineLineGlue.apply(text)) : attributed)
+            Text(Typography.punctuationKept((changed ?? "").isEmpty ? AttributedString(TimelineLineGlue.apply(text)) : attributed, size: size, weight: .bold))
                 .font(Typography.sans(size: size, weight: .bold))
                 .foregroundStyle(Theme.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
