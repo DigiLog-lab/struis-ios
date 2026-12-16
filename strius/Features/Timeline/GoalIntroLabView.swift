@@ -4,6 +4,7 @@ import SwiftUI
 /// 「頂点の座標」から「最小値」へのつなぎを確かめる見本。起動引数 -goal-intro-lab 専用。
 struct GoalIntroLabView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var step: Step = .tree
 
     private enum Step: Int {
@@ -62,7 +63,10 @@ struct GoalIntroLabView: View {
                 if !reached(.node) { step = .node }
             }
 
-            if step != .exercise { nextButton }
+            nextButton
+                .opacity(step == .exercise ? 0 : 1)
+                .allowsHitTesting(step != .exercise)
+                .accessibilityHidden(step == .exercise)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 12)
@@ -71,13 +75,15 @@ struct GoalIntroLabView: View {
         .foregroundStyle(Theme.primaryText)
         .background(Theme.ground.ignoresSafeArea())
         .task(id: step) {
-            guard let transition = step.transition else { return }
+            let current = step
+            guard let transition = current.transition else { return }
             if reduceMotion {
                 step = isIntro ? .explanation : .node
                 return
             }
             do {
                 try await Task.sleep(for: .seconds(transition.after))
+                guard step == current else { return }
                 withAnimation(transition.motion) { step = transition.next }
             } catch { /* タップで場面を変えたら、前の場面の予約は取り消す。 */ }
         }
@@ -94,7 +100,7 @@ struct GoalIntroLabView: View {
             }
         } label: {
             Text(isIntro ? "続ける" : "次へ")
-                .font(Typography.sans(size: 18, weight: .bold))
+                .font(Typography.sans(size: 19, weight: .bold))
                 .foregroundStyle(Theme.onAccent)
                 .frame(maxWidth: .infinity, minHeight: 30)
         }
@@ -115,7 +121,7 @@ struct GoalIntroLabView: View {
                 .offset(y: 24)
 
             HStack(alignment: .center) {
-                Text("頂点の座標")
+                Text("頂点の座標").lineLimit(1).minimumScaleFactor(0.72)
                 Spacer()
                 Text("𝑦 = (𝑥 − 2)² − 1")
                     .font(.system(size: 19, design: .serif))
@@ -128,22 +134,29 @@ struct GoalIntroLabView: View {
                 PracticeExample().offset(y: 112)
             } else {
                 result.offset(y: 68)
-                if !reached(.curve) { tree.offset(y: 68) }
+                if !reached(.curve) {
+                    tree.frame(width: 342, height: 468, alignment: .topLeading).clipped().offset(y: 68)
+                }
                 nextOrb.offset(y: 68)
                 Text("次は、頂点の座標を使って\n二次関数の最小値を求めます。")
                     .font(Typography.sans(size: 18, weight: .medium))
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
                     .lineSpacing(9)
                     .frame(width: 342)
                     .offset(y: 388)
                     .opacity(step == .explanation ? 1 : 0)
+                    .accessibilityHidden(step != .explanation)
                     .accessibilityIdentifier("goal-lab-description")
             }
 
             // 次の粒の下の名前が、そのまま次の見出しになる。
             Text("最小値")
                 .scaleEffect(isIntro ? 1 : 0.5, anchor: .topLeading)
-                .offset(x: isIntro ? 0 : 237, y: isIntro ? 24 : 379)
+                .offset(x: isIntro ? 0 : 237)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.56), value: isIntro)
+                .offset(y: isIntro ? 24 : 379)
                 .opacity(reached(.node) ? 1 : 0)
         }
         .font(Typography.sans(size: 30, weight: .bold))
@@ -180,7 +193,7 @@ struct GoalIntroLabView: View {
         ZStack(alignment: .topLeading) {
             vertexGraph
                 .opacity(reached(.point) ? 0 : 1)
-            TimelineGoalLiquid(level: TimelineSkillFill.level(reached(.splash) ? .waiting : .open(0.75)),
+            TimelineGoalLiquid(level: 0.82 * TimelineSkillFill.level(reached(.splash) ? .waiting : .open(0.75)),
                                amplitude: step == .splash ? 9 : 0)
                 .fill(Theme.accentColor.opacity(TimelineSkillFill.opacity(reached(.splash) ? .waiting : .open(0.75))))
                 .frame(width: 150, height: 150)
@@ -206,6 +219,7 @@ struct GoalIntroLabView: View {
             summary.offset(y: 350)
         }
         .opacity(reached(.result) && !isIntro ? 1 : 0)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: isIntro)
         .accessibilityHidden(!reached(.result) || isIntro)
     }
 
@@ -237,7 +251,7 @@ struct GoalIntroLabView: View {
                 .stroke(Theme.accentColor.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                 Text("2").position(x: 171, y: 44)
                 Text("−1").position(x: 83, y: 75)
-                Text("(2, −1)").font(Typography.body).foregroundStyle(Theme.accentColor)
+                Text("(2, −1)").font(Typography.body).foregroundStyle(Theme.primaryText)
                     .position(x: 229, y: 77)
             }
             .opacity(reached(.vertex) ? 1 : 0)
@@ -255,12 +269,35 @@ struct GoalIntroLabView: View {
     }
 
     private func orb(diameter: CGFloat) -> some View {
-        Circle()
-            .fill(LinearGradient(colors: [.white.opacity(0.16), .clear, Theme.accentColor.opacity(0.09)],
-                                 startPoint: .top, endPoint: .bottom))
-            .frame(width: diameter, height: diameter)
-            .glassEffect(.clear, in: Circle())
-            .overlay(Circle().strokeBorder(Theme.accentColor.opacity(0.28), lineWidth: 1))
+        // 単色の背景でも透明な玉の厚みが読めるよう、縁の内側に光と銅色を残す。
+        let copper = Theme.accentColor
+        let light = Color.white.opacity(scheme == .light ? 0.92 : 0.42)
+        let shade = Theme.primaryText.opacity(scheme == .light ? 0.14 : 0.06)
+        return ZStack {
+            Color.clear.glassEffect(.clear, in: Circle()).opacity(0.24)
+            Circle().fill(LinearGradient(stops: [
+                .init(color: light.opacity(0.38), location: 0),
+                .init(color: .clear, location: 0.58),
+                .init(color: copper.opacity(0.19), location: 1),
+            ], startPoint: .top, endPoint: .bottom))
+            Circle().fill(RadialGradient(stops: [
+                .init(color: .clear, location: 0.75),
+                .init(color: copper.opacity(0.06), location: 0.9),
+                .init(color: shade, location: 0.95),
+                .init(color: light.opacity(0.8), location: 0.975),
+                .init(color: copper.opacity(0.22), location: 1),
+            ], center: .center, startRadius: 0, endRadius: diameter / 2))
+            Circle().strokeBorder(copper.opacity(0.44), lineWidth: 1)
+            Circle().inset(by: diameter * 0.036)
+                .stroke(LinearGradient(colors: [light, .clear, light.opacity(0.75)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: diameter * 0.011)
+            Ellipse().fill(light)
+                .frame(width: diameter * 0.225, height: diameter * 0.05)
+                .rotationEffect(.degrees(-41))
+                .offset(x: -diameter * 0.26, y: -diameter * 0.29)
+        }
+        .frame(width: diameter, height: diameter)
             .background(alignment: .bottom) {
                 Ellipse().fill(Theme.primaryText.opacity(0.12))
                     .frame(width: diameter * 0.58, height: diameter * 0.044)
@@ -340,15 +377,21 @@ private struct PracticeExample: View {
                 Button("確かめる") {
                     editing = false
                     let value = answer.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? answer
+                    guard !value.isEmpty else {
+                        feedback = "答えを入力してください。"
+                        editing = true
+                        return
+                    }
                     feedback = Int(value) == 4 ? "正解です。最小値は 4 です。" : "もう一度考えてみましょう。"
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
+                .font(Typography.sans(size: 19, weight: .bold))
+                .foregroundStyle(Theme.onAccent)
                 .tint(Theme.accentColor)
-                .disabled(answer.isEmpty)
                 .accessibilityIdentifier("goal-lab-check")
             }
-            Text(feedback).foregroundStyle(Theme.accentColor)
+            Text(feedback).font(Typography.sans(size: 16, weight: .bold))
         }
         .font(Typography.body)
     }
