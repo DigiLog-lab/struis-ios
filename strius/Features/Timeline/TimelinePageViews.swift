@@ -136,14 +136,28 @@ struct TimelinePageResultScreen: View {
                     .foregroundStyle(Theme.primaryText)
                     .monospacedDigit()
                     .accessibilityIdentifier("timeline-page-score")
+                // 5 問の判定を色の帯で一目に(行が上から出るのに合わせて左から色が付く)。前は数字と行の文字だけで、
+                // のっぺりして見えた(2026-12-16)。
+                HStack(spacing: 6) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        Capsule()
+                            .fill(index < shownRows ? tone(row) : Theme.hairline)
+                            .frame(height: 8)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: shownRows)
+                    }
+                }
+                .padding(.top, 10)
+                .accessibilityHidden(true)
             }
             .padding(.top, 28)
-            .padding(.bottom, 22)
+            .padding(.bottom, 20)
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                GlassEffectContainer(spacing: 10) {
+                VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
                         rowView(row, shown: index < shownRows)
+                            .opacity(index < shownRows ? 1 : 0)
+                            .offset(y: index < shownRows ? 0 : 12)
                     }
                     let shortcuts = rows.filter(\.offersShortcut)
                     if !shortcuts.isEmpty {
@@ -154,7 +168,13 @@ struct TimelinePageResultScreen: View {
                         .opacity(shownRows >= rows.count ? 1 : 0)
                     }
                 }
+                }
+                // カードの影が切れないよう、スクロールの範囲を画面の端まで広げて中で余白を取る(範囲の縁で影が切れて、
+                // 灰色の四角が透けていた)。
+                .padding(.horizontal, 24)
+                .padding(.vertical, 8)
             }
+            .padding(.horizontal, -24)
             .scrollBounceBehavior(.basedOnSize)
             nextButton.padding(.top, 12).padding(.bottom, 12)
         }
@@ -176,49 +196,73 @@ struct TimelinePageResultScreen: View {
         .accessibilityIdentifier("timeline-page-result")
     }
 
+    private func rowTitle(_ row: TimelinePageRow) -> String {
+        if let answer = row.attempt?.learnerAnswer.trimmingCharacters(in: .whitespacesAndNewlines), !answer.isEmpty { return answer }
+        if !row.card.question.isEmpty { return row.card.question }
+        return row.skillName
+    }
+
     private func rowView(_ row: TimelinePageRow, shown: Bool) -> some View {
         Button { if row.attempt?.capturePath != nil || row.postponed { onOpen(row) } } label: {
-            HStack(spacing: 14) {
-                Text(TimelinePageRules.numeral(row.number))
-                    .font(Typography.sans(size: 17, weight: .bold))
-                    .foregroundStyle(Theme.primaryText)
-                    .frame(width: 26, alignment: .leading)
-                Text(row.skillName)
-                    .font(Typography.sans(size: 15, weight: .medium))
-                    .foregroundStyle(Theme.primaryText)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                verdict(row, shown: shown)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.tertiaryText)
+            // 1 行は「番号・答え・判定の印」だけ。前は番号・印・「正解」の字・答え・矢印を 2 段に詰め、ごちゃついていた
+            // (2026-12-16)。正解の時は ○ だけ、そうでない時だけ答えの下に短く理由を出す。面は Liquid Glass。
+            HStack(alignment: .center, spacing: 14) {
+                Text("\(row.number)")
+                    .font(Typography.sans(size: 15, weight: .bold))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .monospacedDigit()
+                    .frame(width: 16, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    // 行の名前は、その問題に自分が書いた答え(読めた時)。前は単元の名前(「平方完成」)で、同じ単元の 5 問が
+                    // 同じ文言で並び、どれがどの問題か分からなかった(2026-12-16)。答えが無い時は問い、それも無ければ単元の名前。
+                    TimelineRichText(text: rowTitle(row), size: 17, color: Theme.primaryText, plainMath: !(row.attempt?.learnerAnswer ?? "").isEmpty)
+                    if let note = verdictNote(row) {
+                        Text(note)
+                            .font(Typography.sans(size: 13, weight: .bold))
+                            .foregroundStyle(tone(row))
+                            .opacity(shown ? 1 : 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                verdictMark(row, shown: shown)
             }
-            .frame(height: 56)
-            .contentShape(Rectangle())
+            .padding(.vertical, 16)
+            .padding(.horizontal, 18)
+            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
         // 判定の文字は行が出るまで見えない(不透明度 0)ので、読み上げの文は動きと関係なく決める。
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(TimelinePageRules.numeral(row.number)) \(row.skillName) \(verdictWord(row))")
+        .accessibilityLabel("\(TimelinePageRules.numeral(row.number)) \(rowTitle(row)) \(verdictWord(row))")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("timeline-page-row-\(row.number)")
     }
 
+    /// 行の右の印: ○・×。あとで・採点できなかった時は印を出さない(理由は答えの下の字で)。
     @ViewBuilder
-    private func verdict(_ row: TimelinePageRow, shown: Bool) -> some View {
-        if row.postponed {
-            Text("あとで").font(Typography.sans(size: 15, weight: .medium)).foregroundStyle(Theme.secondaryText)
-                .opacity(shown ? 1 : 0)
-        } else if let attempt = row.attempt, attempt.verdict == "correct" || attempt.verdict == "wrong" {
-            let correct = attempt.verdict == "correct"
-            HStack(spacing: 8) {
-                TimelinePageMark(correct: correct, shown: shown)
-                Text(correct ? "正解" : (attempt.grade == "partial" ? "途中に誤り" : "誤答"))
-                    .font(Typography.sans(size: 15, weight: .bold))
-                    .foregroundStyle(correct ? Theme.growthColor : Theme.regressColor)
-                    .opacity(shown ? 1 : 0)
-            }
-        } else {
-            Text("採点できませんでした").font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
-                .opacity(shown ? 1 : 0)
+    private func verdictMark(_ row: TimelinePageRow, shown: Bool) -> some View {
+        if !row.postponed, let verdict = row.attempt?.verdict, verdict == "correct" || verdict == "wrong" {
+            TimelinePageMark(correct: verdict == "correct", shown: shown, size: 22)
+        }
+    }
+
+    /// 答えの下の短い理由。正解の時は出さない(○ で足りる)。
+    private func verdictNote(_ row: TimelinePageRow) -> String? {
+        if row.postponed { return "あとで" }
+        switch row.attempt?.verdict {
+        case "correct": return nil
+        case "wrong": return row.attempt?.grade == "partial" ? "途中に誤り" : "誤答"
+        default: return "採点できませんでした"
+        }
+    }
+
+    /// 行の判定の色: 正解は緑、誤り(途中の誤りも)は赤、あとで・採点できなかったは控えめな灰。
+    private func tone(_ row: TimelinePageRow) -> Color {
+        switch row.attempt?.verdict {
+        case "correct" where !row.postponed: return Theme.growthColor
+        case "wrong" where !row.postponed: return Theme.regressColor
+        default: return Theme.tertiaryText
         }
     }
 
@@ -269,8 +313,8 @@ struct TimelinePageResultScreen: View {
 struct TimelinePageMark: View {
     let correct: Bool
     let shown: Bool
+    var size: CGFloat = 17
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let size: CGFloat = 17
 
     var body: some View {
         Group {

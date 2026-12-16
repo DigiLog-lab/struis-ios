@@ -652,6 +652,16 @@ nonisolated enum TimelineTurns {
         ])
     }
 
+    /// 判定に納得できない時に生徒が添えた画像(見直しの依頼に、答案の写真の後に付ける)。
+    static func disputeImageRefs(_ attempt: TimelineAttemptRecord) -> [TurnPlan.ImageRef] {
+        (attempt.disputeImagePaths ?? []).enumerated().map { index, path in
+            let ext = (path as NSString).pathExtension.isEmpty ? "jpg" : (path as NSString).pathExtension
+            return TurnPlan.ImageRef(path: "tutor_desk/inbox/timeline/\(attempt.id)-dispute-\(index + 1).\(ext)",
+                                     hostPath: StruisPaths.captures.appendingPathComponent(path).path,
+                                     maxDimension: TimelineCaptureImage.requestMaxDimension)
+        }
+    }
+
     static func review(composer: TurnComposer, planID: String, attemptID: String, workbook: WorkbookMachine, timeline: TimelineMachine, repair: String? = nil) async throws -> TurnPlan {
         guard timeline.attempts[attemptID] != nil else { throw LedgerError.notFound("timeline attempt") }
         var images: [TurnPlan.ImageRef] = []
@@ -660,6 +670,7 @@ nonisolated enum TimelineTurns {
             images.append(TurnPlan.ImageRef(path: "tutor_desk/inbox/timeline/\(attemptID).\(ext)", hostPath: StruisPaths.captures.appendingPathComponent(path).path,
                                             maxDimension: TimelineCaptureImage.requestMaxDimension))
         }
+        if let attempt = timeline.attempts[attemptID] { images += disputeImageRefs(attempt) }
         return TurnPlan(
             id: planID, kind: .timelineReview, round: repair == nil ? 1 : 2,
             thread: try await tutorThread(composer: composer, planID: planID, workbook: workbook, timeline: timeline),
@@ -1224,7 +1235,12 @@ nonisolated enum TimelineLogText {
     }
 
     static func dispute(_ attempt: TimelineAttemptRecord) -> String {
-        "## \(clock(attempt.disputedAt ?? attempt.createdAt)) 生徒からの申し出(答案 \(attempt.id)、判定に納得できない)\n" + (attempt.dispute ?? "")
+        var text = "## \(clock(attempt.disputedAt ?? attempt.createdAt)) 生徒からの申し出(答案 \(attempt.id)、判定に納得できない)\n" + (attempt.dispute ?? "")
+        let images = TimelineTurns.disputeImageRefs(attempt)
+        if !images.isEmpty {
+            text += "\n生徒が画像を\(images.count)枚添えました(この答案の見直しの依頼に付けます): " + images.map(\.path).joined(separator: "、")
+        }
+        return text
     }
 
     /// 見直しの結果: 見直しメモと、確定したスキルの ○×。何も決めず、メモも無ければ書かない。

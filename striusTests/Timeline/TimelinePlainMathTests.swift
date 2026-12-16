@@ -26,4 +26,34 @@ final class TimelinePlainMathTests: XCTestCase {
         XCTAssertNil(TimelinePlainMath.latex("Yes"))
         XCTAssertNil(TimelinePlainMath.latex("(1/2"))
     }
+
+    /// 簡単な式は数式の書体にせず、UI の書体の文字に直す(2026-12-16、数字だけ書体が違って浮いていた)。
+    func testDecimalExponentsFallBackToMath() {
+        XCTAssertNil(TimelinePlainMath.simplePlain("x^2.5"))
+        XCTAssertNil(TimelinePlainMath.simplePlain("10^-3.5"))
+        XCTAssertNotEqual(TimelineRichText.answerSource("x^2.5"), "x².5")
+    }
+
+    func testSimpleFormulasStayInTheUIFont() {
+        let mixed = TimelineRichText.answerSource("0 < a < 2 のとき 2a^2 - 8a + 3、2 ≤ a のとき -5")
+        XCTAssertEqual(mixed.replacingOccurrences(of: "\u{00A0}", with: " "), "0 < a < 2 のとき 2a² − 8a + 3、2 ≤ a のとき −5")
+        // 式の中の空白は折らない空白(`2 ≤ a` を行の途中で割らない)。
+        XCTAssertTrue(mixed.contains("2\u{00A0}≤\u{00A0}a"), mixed)
+        XCTAssertEqual(TimelineRichText.answerSource("2x^2-8x+3"), "2x²−8x+3")
+        XCTAssertEqual(TimelinePlainMath.simplePlain("x^-1"), "x⁻¹")
+        XCTAssertFalse(TimelineRichText.answerSource("2a^2 - 8a + 3").containsCatalogLaTeX)
+        // 関数名・分数は数式のまま。
+        XCTAssertNil(TimelinePlainMath.simplePlain("pi^2/8+1"))
+        XCTAssertNil(TimelinePlainMath.simplePlain("sin^2 x"))
+        XCTAssertEqual(TimelineRichText.answerSource("pi^2/8+1"), "$\\frac{\\pi^{2}}{8}+1$")
+    }
+
+    /// 日本語の間に分数のある答えは、その式だけを数式にする。
+    func testMixedAnswerWrapsOnlyTheHardFormulas() throws {
+        let mixed = try XCTUnwrap(TimelinePlainMath.mixed("x = 1/2 のとき 最小値 -3"))
+        XCTAssertTrue(mixed.contains("\\frac{1}{2}"), mixed)
+        XCTAssertTrue(mixed.contains("のとき"))
+        XCTAssertTrue(mixed.hasSuffix("−3"), mixed)
+        XCTAssertNil(TimelinePlainMath.mixed("わかりません"))
+    }
 }

@@ -11,6 +11,9 @@ final class TimelinePageCaptureUITests: XCTestCase {
         // 起動の画面はタイムライン(ほかの UI テストは単元のホームから始める)。
         app.launchEnvironment["STRUIS_START_SCREEN"] = nil
         app.launchEnvironment["STRUIS_TEST_CAPTURE_FINISH_SECONDS"] = UITestSupport.captureFinishSecondsWithoutRace
+        // 番号ごとの判定(`TEST_RUNNER_STRUIS_MOCK_TIMELINE_PAGE_GRADES=correct,wrong,partial,...`)。結果の行の × と途中に誤りを撮る時。
+        let grades: String? = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_PAGE_GRADES"].flatMap { $0.isEmpty ? nil : $0 }
+        if let grades { app.launchEnvironment["STRUIS_MOCK_TIMELINE_PAGE_GRADES"] = grades }
         app.launch()
         let out: String? = ProcessInfo.processInfo.environment["STRUIS_PAGE_SHOTS"].flatMap { $0.isEmpty ? nil : $0 }
         if let out { try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true) }
@@ -94,6 +97,18 @@ final class TimelinePageCaptureUITests: XCTestCase {
         XCTAssertTrue(element("timeline-page-detail-close").appears(timeout: 5), "行から結果が開かない")
         shot("5-row-detail")
         app.buttons["timeline-page-detail-close"].tap()
+        // 判定を混ぜた時は、○ でない行の結果のシートも撮る。
+        if grades != nil {
+            XCTAssertTrue(element("timeline-page-detail-close").waitForNonExistence(timeout: 5), "結果のシートが閉じない")
+            for number in [3, 4] where app.buttons["timeline-page-row-\(number)"].exists {
+                app.buttons["timeline-page-row-\(number)"].tap()
+                XCTAssertTrue(element("timeline-page-detail-close").appears(timeout: 5), "行から結果が開かない")
+                sleep(1)
+                shot("5-row-detail-\(number)")
+                app.buttons["timeline-page-detail-close"].tap()
+                XCTAssertTrue(element("timeline-page-detail-close").waitForNonExistence(timeout: 5), "結果のシートが閉じない")
+            }
+        }
 
         // 次へ: 次のページの ⑴(区切りの画面が出たら、その「次へ」も押す)。
         // シートが閉じ切る前に押すと、押したことにならない。

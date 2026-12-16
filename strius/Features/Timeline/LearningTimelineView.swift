@@ -1,4 +1,5 @@
 import PencilKit
+import PhotosUI
 import SwiftUI
 
 /// 起動したら最初に出る、1問ずつの全画面の「タイムライン」(Issue #46)。ブランド名は出さない。
@@ -56,6 +57,10 @@ struct LearningTimelineView: View {
     @State private var timeAttack: TimeAttackSession?
     #endif
     @State private var dragOffset: CGFloat = 0
+    /// iPhone: 問題の欄の高さ(上に送る時、次の問題をこの高さだけ下から指に付けて上げる)。
+    @State private var problemAreaHeight: CGFloat = 0
+    /// 上に送りきって、次へ進めている間の次の問題(進めた後の問題と入れ替わるまで、下から上がった位置に出しておく)。
+    @State private var turningToID: String?
     @State private var isResultAskPresented = false
     @State private var isDisputePresented = false
     @State private var disputeDraft = ""
@@ -74,6 +79,8 @@ struct LearningTimelineView: View {
     @State private var scopeContentHeight: CGFloat?
     /// このページの結果・ウォームアップのカプセルから開いた、1 問の結果(シート)。
     @State private var pageDetailAttemptID: String?
+    /// 1 問の結果のシートの中身の高さ。シートをこの高さに合わせ、下半分が空かないようにする(2026-12-16、画面がもったいないとの指摘)。
+    @State private var pageDetailContentHeight: CGFloat = 0
     /// ウォームアップのシートの中のカメラ。
     @State private var isWarmupCameraPresented = false
 
@@ -148,7 +155,7 @@ struct LearningTimelineView: View {
                     liquid.markCenter = frame.map { CGPoint(x: $0.midX, y: $0.midY) }
                     if let frame { liquid.markRadius = frame.width / 2 }
                 }
-                .offset(y: min(0, dragOffset) * 0.35)
+                .offset(y: layout.isPad ? followOffset : 0)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TimelineInkSpace.name)) } action: { inkArea = $0 }
                 if !layout.isPad && showsNextStrip { nextStrip }
             }
@@ -261,7 +268,7 @@ struct LearningTimelineView: View {
                 .interactiveDismissDisabled()
         }
         .animation(.easeInOut(duration: Theme.Duration.standard), value: store.phase)
-        .animation(.easeInOut(duration: Theme.Duration.standard), value: store.currentID)
+        .animation(problemTurnAnimation, value: store.currentID)
         // 保護者の同意を待っている間は始めない。同意すると id が変わり、ここで始める。
         .task(id: needsGuardianConsent) {
             guard !needsGuardianConsent else { return }
@@ -457,11 +464,20 @@ struct LearningTimelineView: View {
             .padding(.bottom, layout.isPad ? stripHeight + 8 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         } else {
-            content
-                .padding(.leading, 24)
-                .padding(.trailing, contentTrailing)
-                .padding(.top, 16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // 目印を上に送っている間は、問題の中身だけが指に付いて上がる。問題が替わる時に上へ抜ける問題と一緒に、
+            // 上の帯(単元・解く範囲)に重ならないように、問題の欄の外は描かない(前は欄ごと上がって帯に重なっていた)。
+            ZStack(alignment: .topLeading) {
+                problemColumn { content }
+                    .offset(y: turnOffset)
+                if let next = turnPreview {
+                    problemColumn { nextProblemPreview(next) }
+                        .offset(y: problemAreaHeight + turnOffset)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { problemAreaHeight = $0 }
+            .clipped()
         }
     }
 
@@ -630,9 +646,11 @@ struct LearningTimelineView: View {
             .timelineInkPassThrough()
         } else {
             HStack(spacing: 4) {
-                Text("おまかせ")
+                Text("おまかせ").lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
             }
+            // 上の帯が詰まっても縮めない。縮むと「おま/かせ」と 2 行に折れた(2026-12-16)。
+            .fixedSize()
             .font(Typography.sans(size: 15, weight: .medium))
             .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 14)
@@ -898,6 +916,10 @@ struct LearningTimelineView: View {
                     }
                 }
                 .timelineInkFingerPassThrough(isEnabled: isProblemScrolling)
+                // 問題が替わったら、前の問題は上へ抜け、次の問題は下から上がる(上に送ったと分かるように。2026-12-16、
+                // 前は同じ場所で薄く入れ替わるだけで、送ったのか分かりにくかった)。動きを減らす設定では入れ替えるだけ。
+                .id(card.id)
+                .transition(problemTurn)
                 .overlay {
                     if case .grading = store.phase {
                         Color.clear.contentShape(Rectangle())
@@ -938,6 +960,55 @@ struct LearningTimelineView: View {
         TimelineReviewChip(count: store.reviewPendingIDs.count) { store.openReview() }
             // iPad では書く面が上の帯まで覆うので、チップは指を通す。
             .timelineInkPassThrough()
+    }
+
+    /// 目印を上に送っている間、指に付いて上がる量(iPad)。
+    private var followOffset: CGFloat { min(0, dragOffset) * 0.35 }
+
+    /// iPhone の問題の欄の余白と置き方(今の問題と、下から上がってくる次の問題で同じにする)。
+    private func problemColumn<Content: View>(@ViewBuilder _ column: () -> Content) -> some View {
+        column()
+            .padding(.leading, 24)
+            .padding(.trailing, contentTrailing)
+            .padding(.top, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// 下から指に付いて上がってくる次の問題(進めている間は、進める先として決めた問題)。次が無い時は出さない。
+    private var turnPreview: TimelineCardRecord? {
+        if let turningToID { return store.machine.cards[turningToID] }
+        guard dragOffset < 0, canAdvance, let next = store.upcoming, next.id != store.currentID else { return nil }
+        return next
+    }
+
+    /// iPhone: 今の問題が上がる量。次の問題がある時は指にそのまま付ける。無い時は少しだけ動かす(進めない手応え)。
+    private var turnOffset: CGFloat {
+        turnPreview == nil ? followOffset : min(0, dragOffset)
+    }
+
+    /// 下から上がってくる次の問題(解く時と同じ並び。押せない)。ページの間は次の番号を付ける。
+    private func nextProblemPreview(_ next: TimelineCardRecord) -> some View {
+        let number: Int? = isPageCardShown && !isPageLast ? (store.pageNumber ?? 0) + 1 : nil
+        return VStack(alignment: .leading, spacing: 14) {
+            TimelineProblemView(card: next, store: store, figureTrailing: 64, figureAvailableHeight: problemAreaHeight,
+                                pageNumber: number, returnedFrom: nil)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// 問題が替わる時の動き(上へ送る向き)。
+    private var problemTurn: AnyTransition {
+        // 指で送りきった時は、次の問題はもう上がりきっているので、入れ替えるだけ。
+        if turningToID != nil { return .identity }
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(insertion: .offset(y: 160).combined(with: .opacity),
+                           removal: .offset(y: -160).combined(with: .opacity))
+    }
+
+    private var problemTurnAnimation: Animation? {
+        // 指で送りきった時は、入れ替えを動かさない(動かすと、前の問題が動きの間だけ残り、上がってきた問題に重なって見えた)。
+        if turningToID != nil { return nil }
+        return reduceMotion ? .easeInOut(duration: Theme.Duration.standard) : .spring(response: 0.42, dampingFraction: 0.88)
     }
 
     /// 解いている間の問題の列。
@@ -1148,12 +1219,8 @@ struct LearningTimelineView: View {
                             }
                             Button("やめる", role: .cancel) {}
                         }
-                        .alert("判定に納得できない", isPresented: $isDisputePresented) {
-                            TextField("どこが違うと思うか(書かなくてもよい)", text: $disputeDraft)
-                            Button("見直してもらう") { let text = disputeDraft; Task { await store.dispute(text) } }
-                            Button("やめる", role: .cancel) {}
-                        } message: {
-                            Text("この答案を見直します。見直した結果は、区切りのよいところでお知らせします。")
+                        .sheet(isPresented: $isDisputePresented) {
+                            TimelineDisputeSheet(draft: $disputeDraft) { text, images in Task { await store.dispute(text, images: images) } }
                         }
                     // 撮る・書くカードはいつでも、選ぶ・並べる・仕分けるカードは間違えた時に「解説」を出す。
                     if showsExplain(card) {
@@ -1171,47 +1238,26 @@ struct LearningTimelineView: View {
 
     // MARK: 下の帯
 
+    /// 下の目印: 上にスワイプすると次へ進めることを示す。2026-12-16 から次の問題の中身は出さない(持ち主の判断。1 行に
+    /// 押し込んだ式が崩れやすく、先の問題が見えているのも邪魔だった)。ここを上に送ると進む(結果の後と、⑴〜⑷)。
     private var nextStrip: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                if isPageLast {
-                    // ⑸: 撮ると次のページへ。1 行は次のページの ⑴ の問題。上に送っても進まない。
-                    Label("撮ると次のページ", systemImage: TimelineSymbol.camera).font(Typography.sans(size: 13, weight: .bold))
-                        .accessibilityIdentifier("timeline-strip-capture-next")
-                } else if let next = store.upcoming {
-                    if let name: String = stepUpSkillName(next) {
-                        // 区切りの直後の 1 枚: 新しく使うスキルの名前を、まだ空の粒と一緒に出す(言葉での誘いは足さない)。
-                        HStack(spacing: 6) {
-                            Circle().strokeBorder(Theme.accentColor, lineWidth: 1.5).frame(width: 12, height: 12)
-                            Text(name).font(Typography.sans(size: 13, weight: .bold)).lineLimit(1)
-                        }
-                        .accessibilityIdentifier("timeline-step-up-label")
-                    } else {
-                        Label(stripLabel(next), systemImage: stripSymbol(next)).font(Typography.sans(size: 13, weight: .bold))
-                    }
-                }
-                Spacer()
+        VStack(spacing: 4) {
+            if isPageLast {
+                // ⑸: 撮ると次のページへ。上に送っても進まない。
+                Label("撮ると次のページ", systemImage: TimelineSymbol.camera)
+                    .accessibilityIdentifier("timeline-strip-capture-next")
+            } else if canAdvance {
+                TimelineSwipeHint(animated: !reduceMotion)
+                Text(store.phase == .result ? "上にスワイプで次へ" : "上にスワイプで次の問題")
+            } else {
+                Text("用意しています")
             }
-            .foregroundStyle(Theme.secondaryText)
-            // 高さは決めておく(上下に高い式で帯の高さが変わらないように)。積分の上下の端まで入る高さにする(前は 26pt で下が切れた)。
-            ProblemCatalogRichText(text: stripLine, font: Typography.sans(size: 16, weight: .medium), katexFontSize: 15,
-                                   color: UIColor(Theme.primaryText), lineLimit: 1, maxKatexHeight: 44)
-                .foregroundStyle(Theme.primaryText)
-                .frame(height: 44, alignment: .leading)
-                .clipped()
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 16)
-        .padding(.bottom, 22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // 面はホームインジケータの下(画面の下端)まで伸ばす。前の「高さ 40 の面を下へずらす」形は描かれず、帯の下に地の色の隙間が残っていた。
-        .background {
-            UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
-                .fill(Theme.card)
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .shadow(color: .black.opacity(0.06), radius: 8, y: -2)
-        .opacity(isPageLast ? 0.5 : 1)
+        .font(Typography.sans(size: 13, weight: .bold))
+        .foregroundStyle(Theme.secondaryText)
+        .padding(.top, 10)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         // 帯を上に送るのは「次へ」だけ(答えは送るボタンを上に引いて送る。帯で送ると、送る方法が2つになり誤って送りやすい)。
         .gesture(swipeUp, isEnabled: canAdvance)
@@ -1224,16 +1270,15 @@ struct LearningTimelineView: View {
         }
     }
 
-    /// 下の帯に出すものがある(次の問題か「用意しています」)。無い時は帯を出さない(2026-12-07: iPad で次の問題がまだ無い時、
-    /// 中身の無い帯の面だけが問題のパネルの下に残っていた)。iPad の問題のパネルは、帯が無ければ画面の下まで伸ばす。
+    /// 下の目印を出す時: 上に送って進める時、⑸(撮ると次のページ)、次の問題を用意している間。
     private var showsNextStrip: Bool {
-        !stripSource.isEmpty
+        canAdvance || isPageLast || store.phase == .waiting
     }
 
     private var isGrading: Bool { if case .grading = store.phase { true } else { false } }
     private var isResult: Bool { if case .result = store.phase { true } else { false } }
 
-    /// 下の帯の 1 行。問題文の改行(条件ごとの改行、#176)は空白にして 1 行に続ける(改行のままだと帯の中で 2 行目が切れる)。
+    /// 次の問題の 1 行(ゴールの結果の画面で使う)。問題文の改行(条件ごとの改行、#176)は空白にして 1 行に続ける(改行のままだと帯の中で 2 行目が切れる)。
     private var stripLine: String {
         stripSource.replacingOccurrences(of: "\n", with: " ")
     }
@@ -1258,31 +1303,51 @@ struct LearningTimelineView: View {
         return store.machine.skills[step.skillID].map { MathPlainText.preview($0.name) }
     }
 
-    private func stripLabel(_ next: TimelineCardRecord) -> String {
-        if next.origin == "easier" { return "一段戻す" }
-        if next.origin == "variant" { return "数値を変えて" }
-        if next.kind == TimelineCards.Kind.ask.rawValue || next.kind == TimelineCards.Kind.notice.rawValue { return TimelineCards.Kind(rawValue: next.kind)?.title ?? "" }
-        if let current = store.current, let chain = TimelineRules.chainID(next), chain == TimelineRules.chainID(current) { return "続き" }
-        if next.origin == "rapid" || next.level <= 1 { return "\(next.estimatedSeconds)秒" }
-        if let kind = TimelineCards.Kind(rawValue: next.kind), kind != .solve { return kind.title }
-        return TimelineRules.chainPosition(next) != nil ? "続き" : "次"
-    }
-
-    private func stripSymbol(_ next: TimelineCardRecord) -> String {
-        if next.origin == "easier" { return TimelineSymbol.back }
-        if next.origin == "variant" { return TimelineSymbol.variant }
-        if next.origin == "rapid" || next.level <= 1 { return TimelineSymbol.clock }
-        return TimelineSymbol.chain
-    }
-
     private var swipeUp: some Gesture {
         DragGesture(minimumDistance: 24)
-            .onChanged { value in dragOffset = value.translation.height }
-            .onEnded { value in
-                defer { withAnimation(.spring) { dragOffset = 0 } }
-                guard value.translation.height < -70 else { return }
-                Task { await advance() }
+            .onChanged { value in
+                guard turningToID == nil else { return }
+                dragOffset = value.translation.height
             }
+            .onEnded { value in
+                guard turningToID == nil else { return }
+                let turns: Bool = value.translation.height < -70 || value.predictedEndTranslation.height < -240
+                // iPhone で次の問題が指に付いて上がっている時: 上まで送りきってから進める(進めた後の問題は、上がってきた問題と
+                // 同じ位置に出るので、入れ替わりは見えない)。
+                if turns, !layout.isPad, let next = turnPreview, problemAreaHeight > 0 {
+                    turningToID = next.id
+                    Task {
+                        await slideDrag(to: -problemAreaHeight, seconds: reduceMotion ? 0.12 : 0.24)
+                        await advance()
+                        var settle = Transaction()
+                        settle.disablesAnimations = true
+                        withTransaction(settle) {
+                            dragOffset = 0
+                            turningToID = nil
+                        }
+                    }
+                    return
+                }
+                if layout.isPad {
+                    withAnimation(.spring) { dragOffset = 0 }
+                } else {
+                    Task { await slideDrag(to: 0, seconds: 0.2) }
+                }
+                if turns { Task { await advance() } }
+            }
+    }
+
+    /// 指を離した後の残りを、コマごとに動かす(SwiftUI の動きにすると、式(KaTeX の UIKit の面)だけが先に行き先へ飛んで、
+    /// ほかの文とずれて見えた)。
+    private func slideDrag(to target: CGFloat, seconds: Double) async {
+        let start: CGFloat = dragOffset
+        let frames: Int = max(1, Int(seconds * 60))
+        for frame in 1...frames {
+            try? await Task.sleep(for: .milliseconds(16))
+            let t: CGFloat = CGFloat(frame) / CGFloat(frames)
+            let eased: CGFloat = 1 - pow(1 - t, 3)
+            dragOffset = start + (target - start) * eased
+        }
     }
 
     // MARK: 動作
@@ -1392,38 +1457,50 @@ struct LearningTimelineView: View {
     @ViewBuilder
     private func pageDetailSheet(_ attemptID: String) -> some View {
         if let attempt = store.attempt(attemptID), let card = store.machine.cards[attempt.cardId] {
-            NavigationStack {
-                ScrollView {
-                    // 問題は TimelineResultView が上に出す(ここでも出すと 2 回並んだ。2026-12-14 の Dev Box の画面)。
-                    TimelineResultView(card: card, attempt: attempt, store: store)
-                    .padding(.horizontal, 24).padding(.vertical, 16)
-                    // 撮った答案の判定に納得できない: 見直しに回す(1 問ずつの結果の画面の「判定に納得できない」と同じ)。
-                    if attempt.capturePath != nil, attempt.dispute == nil, attempt.verdict == "correct" || attempt.verdict == "wrong" {
-                        Button("判定に納得できない") { disputeDraft = ""; isDisputePresented = true }
-                            .font(.subheadline)
-                            .padding(.bottom, 24)
-                            .accessibilityIdentifier("timeline-page-detail-dispute")
-                    }
-                }
-                .alert("判定に納得できない", isPresented: $isDisputePresented) {
-                    TextField("どこが違うと思うか(書かなくてもよい)", text: $disputeDraft)
-                    Button("見直してもらう") { let text = disputeDraft; Task { await store.dispute(text, attemptID: attemptID) } }
-                    Button("やめる", role: .cancel) {}
-                } message: {
-                    Text("この答案を見直します。見直した結果は、区切りのよいところでお知らせします。")
-                }
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        let isWarmup = card.origin == TimelineWarmup.origin
+            let isWarmup = card.origin == TimelineWarmup.origin
+            // ナビゲーションの帯は使わず、「閉じる」は中身の一番上の行に置く。前は帯の高さの分だけ問題の上が空き、帯の高さを
+            // 見込んで足した分が下にも余っていた(2026-12-16 の Dev Box の画面)。
+            ScrollView {
+                VStack(spacing: 0) {
+                    HStack {
+                        Spacer(minLength: 0)
                         Button(isWarmup ? backLabel : "閉じる") {
                             pageDetailAttemptID = nil
                             if isWarmup { store.dismissWarmupPill() }
                         }
+                        .font(Typography.sans(size: 16, weight: .bold))
+                        .buttonStyle(.glass)
                         .accessibilityIdentifier("timeline-page-detail-close")
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 20)
+                    // 問題は TimelineResultView が上に出す(ここでも出すと 2 回並んだ。2026-12-14 の Dev Box の画面)。
+                    TimelineResultView(card: card, attempt: attempt, store: store)
+                        .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 16)
+                    // 撮った答案の判定に納得できない: 見直しに回す(1 問ずつの結果の画面の「判定に納得できない」と同じ)。
+                    if attempt.capturePath != nil, attempt.dispute == nil, attempt.verdict == "correct" || attempt.verdict == "wrong" {
+                        Button { disputeDraft = ""; isDisputePresented = true } label: {
+                            Label("判定に納得できない", systemImage: "exclamationmark.bubble")
+                                .font(Typography.sans(size: 16, weight: .bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                        }
+                        .struisSecondaryButton()
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 8)
+                        .accessibilityIdentifier("timeline-page-detail-dispute")
+                    }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageDetailContentHeight = $0 }
             }
-            .presentationDetents([.large])
+            .scrollBounceBehavior(.basedOnSize)
+            .sheet(isPresented: $isDisputePresented) {
+                TimelineDisputeSheet(draft: $disputeDraft) { text, images in Task { await store.dispute(text, images: images, attemptID: attemptID) } }
+            }
+            // 中身の高さ + 少しの余白(シートは下の安全域を自分で足す。34pt 足すと下が 68pt 空いた)。長い時はシステムが画面の
+            // 高さで止め、中はスクロールする。
+            .presentationDetents([.height(max(200, pageDetailContentHeight + 12))])
+            .presentationDragIndicator(.visible)
             .presentationBackground(Theme.ground)
         }
     }
@@ -1629,4 +1706,185 @@ private struct TimelinePageResultID: Identifiable {
 /// このページの結果の行から開く、1 問の結果(答案の ID)。
 private struct TimelinePageDetail: Identifiable {
     let id: String
+}
+
+/// 上にスワイプできることを示す、上向きの山形 2 つ。動きを減らす設定の時は止めておく。
+private struct TimelineSwipeHint: View {
+    let animated: Bool
+    @State private var raised = false
+
+    var body: some View {
+        VStack(spacing: -6) {
+            Image(systemName: "chevron.compact.up").opacity(0.45)
+            Image(systemName: "chevron.compact.up")
+        }
+        .font(.system(size: 22, weight: .semibold))
+        .offset(y: raised ? -5 : 0)
+        .onAppear {
+            guard animated else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { raised = true }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 判定に納得できない時に、答案を見直しに回す画面。前は通知(alert)の 1 行の欄で、字も欄も小さく書きにくかった(2026-12-16、
+/// 持ち主の指摘)。シートも入力欄も Liquid Glass で、後ろの結果がうっすら透ける。どこが違うと思うかは書かなくても送れる。
+/// 書き直した紙や参考書の解答などの画像も添えられる(見直しの依頼に付く)。
+struct TimelineDisputeSheet: View {
+    @Binding var draft: String
+    let onSend: (String, [Data]) -> Void
+    static let maxImages = 4
+
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var images: [DisputeImage] = []
+    @State private var isLoadingImages = false
+
+    struct DisputeImage: Identifiable {
+        let id = UUID()
+        let preview: UIImage
+        let jpeg: Data
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("判定に納得できない")
+                    .font(Typography.sans(size: 22, weight: .bold))
+                    .foregroundStyle(Theme.primaryText)
+                Text("この答案を見直します。見直した結果は、区切りのよいところでお知らせします。")
+                    .font(Typography.sans(size: 16))
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                editor
+                attachments
+                // 2 つのボタンは同じ大きさで並べる。文字サイズが大きくて入らない時は縦に並べる。
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { buttons }
+                    VStack(spacing: 10) { buttons }
+                }
+                .font(Typography.sans(size: 17, weight: .bold))
+            }
+            .padding(24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        // シートの面は Liquid Glass にして、後ろの結果をうっすら透かす。iOS 26 のシートは、高さいっぱいに広げると
+        // (キーボードを出すと広がる)不透明な面になるので、面は自分で敷く。
+        .presentationBackground {
+            Rectangle().fill(.clear)
+                .glassEffect(.clear.tint(Theme.ground.opacity(0.18)), in: .rect(cornerRadius: 34, style: .continuous))
+                .ignoresSafeArea()
+        }
+        // 高さは半分で止める(高さいっぱいにすると、後ろの結果が隠れて透ける意味が無い)。キーボードが出ても広げない。
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+        .presentationBackgroundInteraction(.disabled)
+        .onChange(of: pickerItems) { _, items in Task { await load(items) } }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("timeline-dispute-sheet")
+    }
+
+    private var editor: some View {
+        ZStack(alignment: .topLeading) {
+            TextEditor(text: $draft)
+                .font(Typography.sans(size: 17))
+                .scrollContentBackground(.hidden)
+                .focused($focused)
+                .padding(10)
+                .accessibilityIdentifier("timeline-dispute-text")
+            if draft.isEmpty {
+                Text("どこが違うと思うか(書かなくても送れます)")
+                    .font(Typography.sans(size: 17))
+                    .foregroundStyle(Theme.secondaryText.opacity(0.7))
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 18)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(minHeight: 130, maxHeight: 200)
+        .glassEffect(.clear.tint(Color.white.opacity(0.12)).interactive(), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    /// 添えた画像の小さな絵と、画像を足すボタン。
+    private var attachments: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(images) { image in
+                    Image(uiImage: image.preview)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(alignment: .topTrailing) {
+                            Button { images.removeAll { $0.id == image.id } } label: {
+                                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).frame(width: 24, height: 24)
+                            }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                            .offset(x: 6, y: -6)
+                            .accessibilityLabel("この画像を外す")
+                        }
+                        .padding(.top, 6)
+                }
+                if images.count < Self.maxImages {
+                    PhotosPicker(selection: $pickerItems, maxSelectionCount: Self.maxImages - images.count, matching: .images) {
+                        Label(images.isEmpty ? "画像を添える" : "足す", systemImage: isLoadingImages ? "hourglass" : "photo.badge.plus")
+                            .font(Typography.sans(size: 15, weight: .bold))
+                            .padding(.horizontal, 16)
+                            .frame(height: 48)
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(isLoadingImages)
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("timeline-dispute-add-image")
+                }
+            }
+            .padding(.trailing, 8)
+        }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        Button { dismiss() } label: {
+            Text("やめる").lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 14)
+        }
+        .struisSecondaryButton()
+        .accessibilityIdentifier("timeline-dispute-cancel")
+        Button {
+            let text = draft
+            let data = images.map(\.jpeg)
+            dismiss()
+            onSend(text, data)
+        } label: {
+            Text("見直してもらう").lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 14)
+        }
+        .struisPrimaryButton()
+        .disabled(isLoadingImages)
+        .accessibilityIdentifier("timeline-dispute-send")
+    }
+
+    /// 選んだ写真を読み、長い辺を縮めた JPEG にする(見直しの依頼でも同じ大きさに縮める)。
+    private func load(_ items: [PhotosPickerItem]) async {
+        guard !items.isEmpty else { return }
+        isLoadingImages = true
+        defer { isLoadingImages = false; pickerItems = [] }
+        for item in items where images.count < Self.maxImages {
+            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { continue }
+            let scaled = Self.downscaled(image, maxDimension: CGFloat(TimelineCaptureImage.requestMaxDimension))
+            guard let jpeg = scaled.jpegData(compressionQuality: 0.85) else { continue }
+            images.append(DisputeImage(preview: scaled, jpeg: jpeg))
+        }
+    }
+
+    static func downscaled(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
+        let longest = max(image.size.width, image.size.height)
+        guard longest > maxDimension, longest > 0 else { return image }
+        let scale = maxDimension / longest
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+    }
 }

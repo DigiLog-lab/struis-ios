@@ -45,7 +45,7 @@ final class LedgerMigrationTests: XCTestCase {
     }
 
     func testTheRegistrationOrderPutsTheTimelineBeforeTheSync() {
-        XCTAssertEqual(LedgerSchema.migrations.map(\.id), timelineOnly + ["sync-v1", "v6-claude-conversations", "v7-drill-templates", "v8-timeline-pages"])
+        XCTAssertEqual(LedgerSchema.migrations.map(\.id), timelineOnly + ["sync-v1", "v6-claude-conversations", "v7-drill-templates", "v8-timeline-pages", "v9-dispute-images"])
     }
 
     /// 前の版の表に行を書く。後の版で足した列(`v8-timeline-pages` の答案の `page_id` など)は、前の版の表には無いので外す。

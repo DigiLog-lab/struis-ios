@@ -395,16 +395,22 @@ actor MockTurnRunner: TurnRunning {
             card("solve", level: 3, skillIDs: ["quad.vertex_form", "quad.axis_vs_range"], prompt: "", math: "y = 2x^2 - 8x + 3",
                  question: "0 ≤ x ≤ a（a > 0）のとき、最小値は？", answer: "0 < a < 2 のとき 2a^2 - 8a + 3、2 ≤ a のとき -5", answerExpr: "",
                  checks: [["left": "2*2^2-8*2+3", "right": "-5"]], chain: ["position": 2, "total": 3, "changed": "a", "previous": "0 ≤ x ≤ \(k + 1)"], easier: easier, seconds: 180),
-            card("sort", level: 2, skillIDs: ["quad.axis_vs_range"], prompt: "", math: "", question: "", answer: "", answerExpr: "", checks: [],
-                 chain: NSNull(), easier: NSNull(), seconds: 20),
             card("solve", level: 4, skillIDs: ["quad.vertex_form", "quad.axis_vs_range", "quad.case_split"], prompt: "", math: "y = 2x^2 - 8x + 3",
                  question: "a ≤ x ≤ a + 1 のとき、最小値は？（a の式で）", answer: "a < 1 のとき 2a^2 - 4a - 3、1 ≤ a ≤ 2 のとき -5、2 < a のとき 2a^2 - 8a + 3", answerExpr: "",
                  checks: [["left": "2*(1+1)^2-8*(1+1)+3", "right": "-5"]], chain: ["position": 3, "total": 3, "changed": "a ≤ x ≤ a + 1", "previous": "0 ≤ x ≤ a"],
                  easier: easier, howto: howto, seconds: 300),
-            card("order", level: 2, skillIDs: ["quad.vertex_form"], prompt: "y = 2x^2 - 8x + 3 の最小値", math: "", question: "", answer: "", answerExpr: "", checks: [],
-                 chain: NSNull(), easier: NSNull(), seconds: 30),
         ]
-        return ["reason": "平方完成が定着しているので、範囲つきの最大最小を続きで上げる", "cards": cards, "rapid": [], "wanted_prerequisites": [], "graph_ops": []]
+        // 段の上限(全体の `level_cap` と、スキルごとの `skill_level_caps`)を守る。本物のモデルは指示で守る。守らないと、
+        // 間が空いて上限が 1 になった人(`-persona-returning`)の5枚が全部断られ、タイムラインが行き止まりになる。
+        let levelCap = (request["level_cap"] as? NSNumber)?.intValue
+        let skillCaps = (request["skill_level_caps"] as? JSONObject ?? [:]).compactMapValues { ($0 as? NSNumber)?.intValue }
+        let capped = cards.map { card -> JSONObject in
+            var card = card
+            let limits = (card["skills"] as? [String] ?? []).compactMap { skillCaps[$0] } + [levelCap].compactMap { $0 }
+            if let limit = limits.min(), let level = card["level"] as? Int, level > limit { card["level"] = max(1, limit) }
+            return card
+        }
+        return ["reason": "平方完成が定着しているので、範囲つきの最大最小を続きで上げる", "cards": capped, "rapid": [], "wanted_prerequisites": [], "graph_ops": []]
     }
 
     /// 画面の確かめ用: `STRUIS_MOCK_TIMELINE_BATCH_FILE`(`cards` を持つ JSON。`TimelineFigureLiveTests` の figure_live.json など)の
@@ -576,7 +582,27 @@ actor MockTurnRunner: TurnRunning {
     }
 
     nonisolated static func timelineGrading(_ request: JSONObject, redPen: Bool = false) -> JSONObject {
-        let wrong = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_WRONG"] == "1"
+        // ページの番号ごとの判定(`STRUIS_MOCK_TIMELINE_PAGE_GRADES=correct,wrong,partial,...`。⑴ から順に。ページの結果の画面で、
+        // ○・×・途中に誤りの行が並んだ形を確かめる)。番号の無い採点と、並びより後ろの番号は、いつもの判定。
+        let pageGrade: String? = {
+            guard let list = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_PAGE_GRADES"], !list.isEmpty,
+                  let label = request["page_number"] as? String,
+                  let number = (1...9).first(where: { TimelinePageRules.numeral($0) == label }) else { return nil }
+            let grades = list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            return number <= grades.count ? grades[number - 1] : nil
+        }()
+        if let pageGrade, pageGrade != "correct" {
+            let key = request["answer_key"] as? String ?? ""
+            let partial = pageGrade == "partial"
+            return [
+                "readable": true, "grade": partial ? "partial" : "wrong",
+                "learner_answer": partial ? key : "-3", "skill_ids": [String](),
+                "transcript": partial ? key : "最小値 -3", "notes": partial ? "途中の平方完成で符号を間違えています。" : "a ≥ 2 の場合を書いていません。",
+                "comment": partial ? "答えは合っていますが、途中の平方完成で符号を間違えています。" : "a ≥ 2 の場合が抜けています。",
+                "key_suspect": false, "marks": [],
+            ]
+        }
+        let wrong = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_WRONG"] == "1" && pageGrade == nil
         // 結果の列が画面に入りきらない長さの講評(`STRUIS_MOCK_TIMELINE_LONG_COMMENT=1`。結果の列のスクロールを確かめる)。
         let longComment = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_LONG_COMMENT"] == "1"
         let key = request["answer_key"] as? String ?? ""
