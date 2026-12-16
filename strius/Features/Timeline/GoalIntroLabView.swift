@@ -59,6 +59,7 @@ private struct GoalIntroSequence: View {
 
     private static let ballDiameter: CGFloat = 150
     private static let ballCenter = CGPoint(x: 171, y: 170)
+    private static let introCenter = CGPoint(x: 171, y: 151)
     private static let initialState: TimelineSkillDropState = .open(0.75)
     private static let fullLevel = 0.82
 
@@ -186,7 +187,12 @@ private struct GoalIntroSequence: View {
             .offset(y: 24)
 
             result(inset: inset).offset(y: 68)
-            glassOrbs.offset(x: inset, y: 68)
+            ZStack {
+                minimumBackdrop
+                glassOrbs
+            }
+            .frame(width: 342, height: 320)
+            .offset(x: inset, y: 68)
             if !reached(.curve) {
                 tree.frame(width: 342, height: 468, alignment: .topLeading).clipped().offset(x: inset, y: 68)
             }
@@ -272,14 +278,6 @@ private struct GoalIntroSequence: View {
                 .frame(width: 14, height: 14)
                 .position(x: center.x, y: reached(.drop) ? surfaceY + 10 : 75)
                 .opacity(reached(.vertex) && !reached(.splash) ? 1 : 0)
-
-            Path { path in
-                path.move(to: CGPoint(x: 219, y: 227))
-                path.addCurve(to: CGPoint(x: 259, y: 256),
-                              control1: CGPoint(x: 239, y: 244), control2: CGPoint(x: 259, y: 231))
-            }
-            .trim(from: 0, to: reached(.link) ? 1 : 0)
-            .stroke(Theme.accentColor.opacity(0.8), lineWidth: 1.7)
         }
         .frame(width: 342)
         .accessibilityHidden(true)
@@ -323,6 +321,63 @@ private struct GoalIntroSequence: View {
         .accessibilityHidden(true)
     }
 
+    private static let dotGrid = Path { paper in
+        for row in -4...4 {
+            for column in -5...5 {
+                let x = introCenter.x + CGFloat(column) * 28
+                let y = introCenter.y + CGFloat(row) * 28
+                paper.addEllipse(in: CGRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2))
+            }
+        }
+    }
+
+    /// 方眼も曲線も玉の外まで続く一枚の背景。屈折は手前のガラスに任せる。
+    private var minimumBackdrop: some View {
+        ZStack(alignment: .topLeading) {
+            Self.dotGrid
+                .fill(Theme.accentColor.opacity(0.36))
+                .opacity(isIntro ? 1 : 0)
+
+            SkillLink(expansion: isIntro ? 1 : 0)
+                .trim(from: 0, to: reached(.link) ? 1 : 0)
+                .stroke(Theme.accentColor.opacity(isIntro ? 1 : 0.8),
+                        style: StrokeStyle(lineWidth: isIntro ? 4 : 1.7, lineCap: .round))
+
+            Circle()
+                .fill(Theme.accentColor)
+                .frame(width: 16, height: 16)
+                .position(SkillLink.minimum)
+                .opacity(step == .explanation ? 1 : 0)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// 「次へ」で、スキルを結ぶ線を左右対称の放物線に開く。
+    private nonisolated struct SkillLink: Shape {
+        static let minimum = CGPoint(x: 171, y: 191)
+        var expansion: CGFloat
+
+        var animatableData: CGFloat {
+            get { expansion }
+            set { expansion = newValue }
+        }
+
+        func path(in rect: CGRect) -> Path {
+            func point(_ x: CGFloat, _ y: CGFloat, dx: CGFloat, dy: CGFloat) -> CGPoint {
+                CGPoint(x: x + (Self.minimum.x + dx - x) * expansion,
+                        y: y + (Self.minimum.y + dy - y) * expansion)
+            }
+            // 頂点からの高さを両端で 138、制御点で逆向きに 46 とし、中点を minimum に合わせる。
+            var path = Path()
+            path.move(to: point(219, 227, dx: -162, dy: -138))
+            path.addCurve(to: point(259, 256, dx: 162, dy: -138),
+                          control1: point(239, 244, dx: -54, dy: 46),
+                          control2: point(259, 231, dx: 54, dy: 46))
+            return path
+        }
+    }
+
     /// 現行のリザルトと同じ順で、単色の液体と点の手前に透明なガラスを置く。
     /// 「次へ」で小さい玉をそのまま拡大し、光沢と屈折はどちらもシステムに任せる。
     private var glassOrbs: some View {
@@ -341,10 +396,9 @@ private struct GoalIntroSequence: View {
                         .frame(width: diameter, height: diameter)
                         .glassEffect(Glass.clear, in: Circle())
                         .glassEffectID("minimum", in: glassNamespace)
-                        .position(x: isIntro ? 171 : 259, y: isIntro ? 151 : 280)
+                        .position(isIntro ? Self.introCenter : CGPoint(x: 259, y: 280))
                 }
             }
-            .frame(width: 342, height: 320)
         }
         .accessibilityHidden(true)
     }
