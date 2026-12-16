@@ -5,6 +5,7 @@ import SwiftUI
 struct GoalIntroLabView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var step: Step = .tree
 
     private enum Step: Int {
@@ -326,14 +327,17 @@ struct GoalIntroLabView: View {
                 }
             }
             .frame(height: 8)
-            HStack(spacing: 14) {
+            HStack(spacing: typeSize > .large ? 8 : 14) {
                 statistic("5問", "解いた問題")
                 Divider()
                 statistic("7分19秒", "かかった時間")
+                    .frame(width: typeSize > .large ? 118 : nil)
                 Divider()
                 statistic("2日", "解いた日")
             }
-            .frame(height: 52)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(height: typeSize > .large ? 64 : 52)
             .padding(.top, 9)
         }
         .frame(width: 342)
