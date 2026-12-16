@@ -3,6 +3,55 @@ import SwiftUI
 
 /// 「頂点の座標」から「最小値」へのつなぎを確かめる見本。起動引数 -goal-intro-lab 専用。
 struct GoalIntroLabView: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        if TimelineLayout.isPad(sizeClass) {
+            // 区切りの結果と同じシート。ぼかすのはシートの背後だけ。
+            backdrop
+                .saturation(0.35)
+                .blur(radius: 24)
+                .overlay { Theme.ground.opacity(0.65).ignoresSafeArea() }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .sheet(isPresented: .constant(true)) {
+                    GoalIntroSequence()
+                        .frame(minWidth: 480, idealWidth: 560, maxWidth: 560,
+                               minHeight: 520, idealHeight: 680, maxHeight: 680)
+                        .presentationSizing(.fitted)
+                        .presentationBackground(Theme.ground)
+                        .interactiveDismissDisabled()
+                }
+        } else {
+            GoalIntroSequence()
+        }
+    }
+
+    // 既存のパネルと固定の見出しだけを敷く。教材・答案・学習記録は読み込まない。
+    private var backdrop: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                TimelineChip(text: "数学Ⅰ　二次関数", symbol: "book")
+                Spacer()
+                Image(systemName: "pencil.tip")
+            }
+            TimelineProblemPanel(height: .constant(nil), collapsedLine: "頂点の座標") {
+                Text("頂点の座標").font(Typography.title)
+            }
+            HStack {
+                Text("二次関数").font(Typography.body)
+                Spacer()
+                Circle().fill(Theme.accentColor)
+                    .frame(width: TimelineLayout.sendDiameter, height: TimelineLayout.sendDiameter)
+            }
+        }
+        .padding(TimelineLayout.panelLeading)
+        .background(LinearGradient(colors: [Theme.card, Theme.ground], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea())
+    }
+}
+
+private struct GoalIntroSequence: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -20,9 +69,9 @@ struct GoalIntroLabView: View {
             case .result: (0.25, .curve, .easeInOut(duration: 0.76))
             case .curve: (0.73, .vertex, .easeOut(duration: 0.2))
             case .vertex: (0.64, .point, .easeInOut(duration: 0.28))
-            case .point: (0.24, .drop, .easeIn(duration: 0.53))
-            case .drop: (0.53, .splash, .spring(duration: 0.45, bounce: 0.25))
-            case .splash: (0.23, .progress, .spring(duration: 0.75, bounce: 0.55))
+            case .point: (0.24, .drop, .easeIn(duration: 0.64))
+            case .drop: (0.64, .splash, .easeOut(duration: 0.1))
+            case .splash: (0.32, .progress, .smooth(duration: 0.42))
             case .progress: (0.38, .link, .easeInOut(duration: 0.42))
             case .link: (0.38, .node, .spring(duration: 0.55, bounce: 0.2))
             case .intro: (0.86, .explanation, .easeOut(duration: 0.35))
@@ -52,9 +101,10 @@ struct GoalIntroLabView: View {
             .padding(.top, 8)
 
             GeometryReader { area in
-                let scale = min(area.size.width / 342, area.size.height / 536, 1.25)
-                stage
-                    .frame(width: 342, height: 536, alignment: .topLeading)
+                let scale = max(0.01, min(area.size.width / 342, area.size.height / 536, 1.25))
+                let width = max(342, area.size.width / scale)
+                stage(width: width)
+                    .frame(width: width, height: 536, alignment: .topLeading)
                     .scaleEffect(scale)
                     .position(x: area.size.width / 2, y: area.size.height / 2)
             }
@@ -63,15 +113,14 @@ struct GoalIntroLabView: View {
             .onTapGesture {
                 if !reached(.node) { step = .node }
             }
-
-            nextButton
         }
         .padding(.horizontal, 24)
-        .padding(.bottom, 12)
-        .frame(maxWidth: 476, maxHeight: 880)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(Theme.primaryText)
         .background(Theme.ground.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            nextButton.padding(.horizontal, 24).padding(.bottom, 8)
+        }
         .task(id: step) {
             let current = step
             guard let transition = current.transition else { return }
@@ -99,9 +148,9 @@ struct GoalIntroLabView: View {
             }
         } label: {
             Text(isIntro ? "続ける" : "次へ")
-                .font(Typography.sans(size: 19, weight: .bold))
+                .font(Typography.sans(size: 17, weight: .bold))
                 .foregroundStyle(Theme.onAccent)
-                .frame(maxWidth: .infinity, minHeight: 30)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
         .controlSize(.large)
@@ -109,8 +158,10 @@ struct GoalIntroLabView: View {
         .accessibilityIdentifier(isIntro ? "goal-lab-continue" : "goal-lab-next")
     }
 
-    private var stage: some View {
-        ZStack(alignment: .topLeading) {
+    private func stage(width: CGFloat) -> some View {
+        // 図は中央、見出しと成績はカードの左右の余白に揃える。
+        let inset = (width - 342) / 2
+        return ZStack(alignment: .topLeading) {
             Text("数学Ⅰ　二次関数")
                 .font(Typography.sans(size: 13, weight: .medium))
                 .foregroundStyle(Theme.secondaryText)
@@ -129,18 +180,18 @@ struct GoalIntroLabView: View {
             .opacity(reached(.result) && !isIntro ? 1 : 0)
             .offset(y: 24)
 
-            result.offset(y: 68)
+            result(inset: inset).offset(y: 68)
             if !reached(.curve) {
-                tree.frame(width: 342, height: 468, alignment: .topLeading).clipped().offset(y: 68)
+                tree.frame(width: 342, height: 468, alignment: .topLeading).clipped().offset(x: inset, y: 68)
             }
-            nextOrb.offset(y: 68)
+            nextOrb.offset(x: inset, y: 68)
             Text("次は、頂点の座標を使って\n二次関数の最小値を求めます。")
                 .font(Typography.sans(size: 18, weight: .medium))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .lineSpacing(9)
-                .frame(width: 342)
+                .frame(width: width)
                 .offset(y: 388)
                 .opacity(step == .explanation ? 1 : 0)
                 .accessibilityHidden(step != .explanation)
@@ -149,7 +200,7 @@ struct GoalIntroLabView: View {
             // 次の粒の下の名前が、そのまま次の見出しになる。
             Text("最小値")
                 .scaleEffect(isIntro ? 1 : 0.5, anchor: .topLeading)
-                .offset(x: isIntro ? 0 : 237)
+                .offset(x: isIntro ? 0 : inset + 237)
                 .animation(reduceMotion || !isIntro ? nil : .easeOut(duration: 0.56), value: isIntro)
                 .offset(y: isIntro ? 24 : 379)
                 .opacity(reached(.node) ? 1 : 0)
@@ -184,25 +235,33 @@ struct GoalIntroLabView: View {
         .init(from: "max", to: "range"), .init(from: "min", to: "range"),
     ], caption: nil)
 
-    private var result: some View {
+    private func result(inset: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            vertexAndOrb.offset(x: inset)
+            summary.offset(y: 350)
+        }
+        .opacity(reached(.result) && !isIntro ? 1 : 0)
+        .animation(reduceMotion || !isIntro ? nil : .easeOut(duration: 0.3), value: isIntro)
+        .accessibilityHidden(!reached(.result) || isIntro)
+    }
+
+    private var vertexAndOrb: some View {
         ZStack(alignment: .topLeading) {
             vertexGraph
                 .opacity(reached(.point) ? 0 : 1)
-            TimelineGoalLiquid(level: 0.82 * TimelineSkillFill.level(reached(.splash) ? .waiting : .open(0.75)),
-                               amplitude: step == .splash ? 9 : 0)
-                .fill(Theme.accentColor.opacity(TimelineSkillFill.opacity(reached(.splash) ? .waiting : .open(0.75))))
+            liquid
                 .frame(width: 150, height: 150)
                 .clipShape(Circle())
                 .position(x: 171, y: 170)
 
-            Circle()
+            // 頂点の点は玉の外では元の大きさ。中では液面と同じレンズを通す。
+            GoalRefractedDrop(y: reached(.drop) ? 21 : -95, radius: reached(.point) ? 7.5 : 4.7)
                 .fill(Theme.accentColor)
-                .frame(width: 15, height: 15)
-                .scaleEffect(reached(.point) ? 1 : 0.63)
-                .position(x: 171, y: reached(.drop) ? 191 : 75)
+                .frame(width: 150, height: 150)
+                .position(x: 171, y: 170)
                 .opacity(reached(.vertex) && !reached(.splash) ? 1 : 0)
 
-            orb(diameter: 150).position(x: 171, y: 170)
+            orb(diameter: 150, filled: true).position(x: 171, y: 170)
 
             Path { path in
                 path.move(to: CGPoint(x: 219, y: 227))
@@ -211,11 +270,26 @@ struct GoalIntroLabView: View {
             }
             .trim(from: 0, to: reached(.link) ? 1 : 0)
             .stroke(Theme.accentColor.opacity(0.8), lineWidth: 1.7)
-            summary.offset(y: 350)
         }
-        .opacity(reached(.result) && !isIntro ? 1 : 0)
-        .animation(reduceMotion || !isIntro ? nil : .easeOut(duration: 0.3), value: isIntro)
-        .accessibilityHidden(!reached(.result) || isIntro)
+        .frame(width: 342)
+        .accessibilityHidden(true)
+    }
+
+    private var liquid: some View {
+        let time: Double = reached(.splash) ? 1.1 : 0
+        let copper = Theme.accentColor
+        let opacity = TimelineSkillFill.opacity(reached(.splash) ? .waiting : .open(0.75))
+        return ZStack {
+            GoalLiquidProfile(time: time, back: true).fill(copper.opacity(0.22))
+            GoalLiquidProfile(time: time)
+                .fill(LinearGradient(colors: [copper.opacity(opacity * 0.8), copper.opacity(opacity)],
+                                     startPoint: .center, endPoint: .bottom))
+            GoalLiquidProfile(time: time, back: true, lineOnly: true)
+                .stroke(copper.opacity(0.7), lineWidth: 0.9)
+            GoalLiquidProfile(time: time, lineOnly: true)
+                .stroke(.white.opacity(0.84), lineWidth: 1.2)
+        }
+        .animation(step == .splash && !reduceMotion ? .linear(duration: 1.1) : nil, value: time)
     }
 
     /// 放物線の頂点と、落ちていく点の始点を重ねる。
@@ -263,13 +337,13 @@ struct GoalIntroLabView: View {
             .opacity(reached(.node) ? 1 : 0)
     }
 
-    private func orb(diameter: CGFloat) -> some View {
+    private func orb(diameter: CGFloat, filled: Bool = false) -> some View {
         // 単色の背景でも透明な玉の厚みが読めるよう、縁の内側に光と銅色を残す。
         let copper = Theme.accentColor
         let light = Color.white.opacity(scheme == .light ? 0.92 : 0.42)
         let shade = Theme.primaryText.opacity(scheme == .light ? 0.14 : 0.06)
         return ZStack {
-            Color.clear.glassEffect(.clear, in: Circle()).opacity(0.24)
+            Color.clear.glassEffect(.clear, in: Circle()).opacity(filled ? 1 : 0.24)
             Circle().fill(LinearGradient(stops: [
                 .init(color: light.opacity(0.38), location: 0),
                 .init(color: .clear, location: 0.58),
@@ -334,7 +408,6 @@ struct GoalIntroLabView: View {
             .frame(height: typeSize > .large ? 64 : 52)
             .padding(.top, 9)
         }
-        .frame(width: 342)
     }
 
     private func statistic(_ value: String, _ title: String) -> some View {
@@ -343,6 +416,101 @@ struct GoalIntroLabView: View {
             Text(title).font(Typography.caption).foregroundStyle(Theme.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 正面から見た球の中心面にある点を、ガラスを通して見える位置に移す。
+/// スネルの法則で、画面上の半径 r を通る光線が中心面を横切る半径を求め、逆引きする。
+private nonisolated struct GoalLens {
+    let rect: CGRect
+    let index = 1.5
+    var radius: Double { rect.width / 2 }
+
+    func project(x: Double, y: Double) -> CGPoint {
+        let distance = hypot(x, y) / radius
+        guard distance > 0, distance < 1 else {
+            return CGPoint(x: rect.midX + x, y: rect.midY + y)
+        }
+        var low = distance
+        var high = min(1, distance * index)
+        for _ in 0..<12 {
+            let r = (low + high) / 2
+            let square = r * r
+            let source = r / (square + sqrt((1 - square) * (index * index - square)))
+            if source < distance { low = r } else { high = r }
+        }
+        let scale = (low + high) / (2 * distance)
+        return CGPoint(x: rect.midX + x * scale, y: rect.midY + y * scale)
+    }
+}
+
+private struct GoalRefractedDrop: Shape {
+    var y: Double
+    var radius: Double
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(y, radius) }
+        set {
+            y = newValue.first
+            radius = newValue.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let lens = GoalLens(rect: rect)
+        var path = Path()
+        for i in 0..<48 {
+            let angle = 2 * Double.pi * Double(i) / 48
+            let point = lens.project(x: radius * cos(angle), y: y + radius * sin(angle))
+            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// 着水点から両側に減衰する波。水面の奥と手前を別々に屈折させ、縁では重ねる。
+private struct GoalLiquidProfile: Shape {
+    var time: Double
+    var back = false
+    var lineOnly = false
+
+    var animatableData: Double {
+        get { time }
+        set { time = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let lens = GoalLens(rect: rect)
+        let before = TimelineSkillFill.level(.open(0.75))
+        let after = TimelineSkillFill.level(.waiting)
+        let rise = time >= 1.1 ? 1 : 1 - exp(-8 * time) * (cos(10 * time) + 0.8 * sin(10 * time))
+        let level = 0.82 * (before + (after - before) * rise)
+        let midY = lens.radius * (1 - 2 * level) / lens.index
+        let halfWidth = sqrt(lens.radius * lens.radius - midY * midY)
+        var path = Path()
+        for i in -80...80 {
+            let u = Double(i) / 80
+            let x = halfWidth * u
+            let depth = (back ? -2.1 : 1.1) + ripple(at: abs(x)) * (back ? 0.45 : 1)
+            let point = lens.project(x: x, y: midY + depth * (1 - u * u))
+            if i == -80 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        if !lineOnly {
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            path.closeSubpath()
+        }
+        return path
+    }
+
+    private func ripple(at distance: Double) -> Double {
+        guard time > 0, time < 1.1 else { return 0 }
+        let displacement = distance - 115 * time
+        let crest = -7 * exp(-displacement * displacement / 110)
+        let trough = 5 * exp(-pow(displacement + 14, 2) / 150)
+        let rebound = -10 * exp(-pow((time - 0.2) / 0.07, 2) - distance * distance / 54)
+        return (crest + trough + rebound) * (1 - exp(-28 * time)) * exp(-2.2 * time)
     }
 }
 #endif
