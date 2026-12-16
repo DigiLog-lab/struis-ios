@@ -91,3 +91,7 @@ StruisのAPI base URLは`STRUIS_API_BASE_URL`で上書きできます(手元の�
 ## 公開ソースで確認できる範囲
 
 指示文・schema・Skillの本文、ターンへ渡す処理、AI要求の組み立て、応答検証、台帳更新は公開コードから追えます。サーバー・AIサービス内の保存・運用は非公開の範囲です。このリポジトリは、それら閲覧できない内容まで検証できるとするものではありません。
+
+### 内部版の OpenAI 接続テスト
+
+Debug と STRUIS_INTERNAL でだけ、設定の「開発者向け」に[接続テスト](../scripts/wif/README.md)がある。カメラで検証用 QR を端末内で読み取り、確認後に短命 JWT と発行元・サービスアカウントの ID を https://auth.openai.com/oauth/token に送る。交換したトークンで https://api.openai.com/v1/responses に固定の合成問題を1件だけ送る。store は false、ストリームを使用する。リダイレクトは拒否する。カメラ画像、学習履歴、既存アカウントの情報は送らない。認証情報はメモリのみで扱い、学習台帳、iCloud、Keychain に書き込まない。OpenAI の不正利用監視による保持は別途確認が必要。
