@@ -37,6 +37,7 @@ struct DeveloperSettingsView: View {
                 PrototypeTestSection()
             }
             providerSection
+            WIFProbeSection()
             #endif
             modelSection
             planModeSection
@@ -355,3 +356,97 @@ struct DeveloperSettingsView: View {
         }
     }
 }
+
+#if DEBUG || STRUIS_INTERNAL
+import VisionKit
+
+private struct WIFProbeSection: View {
+    @State private var scanning = false
+    @State private var ticket: String?
+    @State private var scanned: String?
+    @State private var result: String?
+    @State private var busy = false
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        SettingsSection(header: "OpenAI 接続テスト", footer: result ?? "検証用のQRコードを読み取った後、OpenAI に「2 + 3」の問題だけを送ります。検証用プロジェクトの利用料が発生する場合があります。") {
+            SettingsButtonRow(title: busy ? "確認しています" : "検証用のQRコードを読み取る",
+                              systemImage: "qrcode.viewfinder", disabled: busy) {
+                result = nil
+                guard DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
+                    result = "カメラを使用できません。端末とカメラの設定を確認してください。"
+                    return
+                }
+                scanning = true
+            }
+        }
+        .sheet(isPresented: $scanning, onDismiss: { ticket = scanned; scanned = nil }) {
+            NavigationStack {
+                ProbeScanner { value in
+                    guard scanning else { return }
+                    scanning = false
+                    if let value, (try? WIFProbe.validate(value, now: Int(Date().timeIntervalSince1970))) != nil {
+                        scanned = value
+                    } else {
+                        result = value == nil ? "カメラを使用できません。" : "検証用のQRコードと有効期限を確認してください。"
+                    }
+                }
+                .navigationTitle("検証用のQRコード")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("閉じる") { scanning = false } }
+            }
+        }
+        .alert("OpenAI に合成問題を送りますか？", isPresented: Binding(get: { ticket != nil && !scanning }, set: { if !$0 { ticket = nil } }), presenting: ticket) { value in
+            Button("1問送る") {
+                ticket = nil
+                busy = true
+                Task {
+                    defer { busy = false }
+                    do { result = try await WIFProbe.live(value) }
+                    catch let failure as WIFProbe.Failure { result = failure.message }
+                    catch { result = "通信を完了できませんでした。利用状況を確認してください。" }
+                }
+            }
+            Button("キャンセル", role: .cancel) { ticket = nil }
+        } message: { _ in
+            Text("「2 + 3」だけを送信します。学習記録は送りません。検証用プロジェクトの利用料が発生する場合があります。")
+        }
+        .onChange(of: phase) { _, next in if next == .background { ticket = nil; scanned = nil; scanning = false } }
+    }
+}
+
+private struct ProbeScanner: UIViewControllerRepresentable {
+    let finish: (String?) -> Void
+
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let finish: (String?) -> Void
+        init(_ finish: @escaping (String?) -> Void) { self.finish = finish }
+        func dataScanner(_ scanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
+            for case .barcode(let barcode) in addedItems {
+                if let value = barcode.payloadStringValue {
+                    scanner.stopScanning()
+                    finish(value)
+                    return
+                }
+            }
+        }
+        func dataScanner(_ scanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
+            finish(nil)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(finish) }
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])])
+        scanner.delegate = context.coordinator
+        Task { @MainActor in
+            do { try scanner.startScanning() } catch { finish(nil) }
+        }
+        return scanner
+    }
+    func updateUIViewController(_ controller: DataScannerViewController, context: Context) {}
+    static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) {
+        controller.stopScanning()
+    }
+}
+#endif

@@ -207,6 +207,7 @@
 		E842E46BC0EB7BCAF413AE44 /* ChatRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E81A6DA88837524D4B9F383A /* ChatRepository.swift */; };
 		E84333F825645308E87163FB /* ChatKickoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = E81DC6F9D6F51FC07EA463C6 /* ChatKickoff.swift */; };
 		E843F116962D38040F28E540 /* ResponsesTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8D08A4B4FFE1144DF084558 /* ResponsesTranslation.swift */; };
+		6AB823E201D6EDB73C42C0A1 /* WIFProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AB823E201D6EDB73C42C0A2 /* WIFProbe.swift */; };
 		E844AD121C357F352A77ACCA /* ThreadedPythonCommandTestOverlay in Resources */ = {isa = PBXBuildFile; fileRef = E89AF7149097D0A60471D315 /* ThreadedPythonCommandTestOverlay */; };
 		E8528AF8130871D3C792CB40 /* ClaudeUsageLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = E855AAC0242A645E161DCF54 /* ClaudeUsageLog.swift */; };
 		E853BBC599FD898D22AF2921 /* TimeAttackSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8C5DD61BE5277E7358E1D8E /* TimeAttackSession.swift */; };
@@ -605,6 +606,7 @@
 		E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSkillDropsView.swift; sourceTree = "<group>"; };
 		E8CF22BD1D8575067561B0FA /* ClaudeUpstream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeUpstream.swift; sourceTree = "<group>"; };
 		E8D08A4B4FFE1144DF084558 /* ResponsesTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponsesTranslation.swift; sourceTree = "<group>"; };
+		6AB823E201D6EDB73C42C0A2 /* WIFProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WIFProbe.swift; sourceTree = "<group>"; };
 		E8D52CF742FF64DE07A34600 /* LedgerJSON.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerJSON.swift; sourceTree = "<group>"; };
 		E8D692CE4E10B309FE9264FD /* LedgerFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerFixtures.swift; sourceTree = "<group>"; };
 		E8D828328353B0A884DC414D /* WorkbookRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbookRules.swift; sourceTree = "<group>"; };
@@ -1406,6 +1408,7 @@
 				E812BBF9B4A870DF6114AEAA /* ChatGPTAccount.swift */,
 				E817F33FEAFDA44594850C68 /* ChatGPTSignIn.swift */,
 				E8D08A4B4FFE1144DF084558 /* ResponsesTranslation.swift */,
+				6AB823E201D6EDB73C42C0A2 /* WIFProbe.swift */,
 				E8E238FA9517CFFB62D827BB /* ChatGPTConnection.swift */,
 			);
 			path = ChatGPT;
@@ -1932,6 +1935,7 @@
 				E8D804369E0D11DD721A81EC /* ChatGPTAccount.swift in Sources */,
 				E80345A365DA38D8BF690F82 /* ChatGPTSignIn.swift in Sources */,
 				E843F116962D38040F28E540 /* ResponsesTranslation.swift in Sources */,
+				6AB823E201D6EDB73C42C0A1 /* WIFProbe.swift in Sources */,
 				E8C0285B7E7CC04DE7028BA9 /* ProgressLabView.swift in Sources */,
 				E87A64491A8BAD41B4CC3BFB /* TimelineSkillDrops.swift in Sources */,
 				E83240CD133059B29514751A /* TimelineSkillDropsView.swift in Sources */,
