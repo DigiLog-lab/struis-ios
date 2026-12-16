@@ -56,6 +56,10 @@ struct LearningTimelineView: View {
     @State private var timeAttack: TimeAttackSession?
     #endif
     @State private var dragOffset: CGFloat = 0
+    /// iPhone: 問題の欄の高さ(上に送る時、次の問題をこの高さだけ下から指に付けて上げる)。
+    @State private var problemAreaHeight: CGFloat = 0
+    /// 上に送りきって、次へ進めている間の次の問題(進めた後の問題と入れ替わるまで、下から上がった位置に出しておく)。
+    @State private var turningToID: String?
     @State private var isResultAskPresented = false
     @State private var isDisputePresented = false
     @State private var disputeDraft = ""
@@ -459,13 +463,18 @@ struct LearningTimelineView: View {
         } else {
             // 目印を上に送っている間は、問題の中身だけが指に付いて上がる。問題が替わる時に上へ抜ける問題と一緒に、
             // 上の帯(単元・解く範囲)に重ならないように、問題の欄の外は描かない(前は欄ごと上がって帯に重なっていた)。
-            content
-                .offset(y: followOffset)
-                .padding(.leading, 24)
-                .padding(.trailing, contentTrailing)
-                .padding(.top, 16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
+            ZStack(alignment: .topLeading) {
+                problemColumn { content }
+                    .offset(y: turnOffset)
+                if let next = turnPreview {
+                    problemColumn { nextProblemPreview(next) }
+                        .offset(y: problemAreaHeight + turnOffset)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { problemAreaHeight = $0 }
+            .clipped()
         }
     }
 
@@ -948,18 +957,53 @@ struct LearningTimelineView: View {
             .timelineInkPassThrough()
     }
 
-    /// 目印を上に送っている間、指に付いて上がる量。
+    /// 目印を上に送っている間、指に付いて上がる量(iPad)。
     private var followOffset: CGFloat { min(0, dragOffset) * 0.35 }
+
+    /// iPhone の問題の欄の余白と置き方(今の問題と、下から上がってくる次の問題で同じにする)。
+    private func problemColumn<Content: View>(@ViewBuilder _ column: () -> Content) -> some View {
+        column()
+            .padding(.leading, 24)
+            .padding(.trailing, contentTrailing)
+            .padding(.top, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// 下から指に付いて上がってくる次の問題(進めている間は、進める先として決めた問題)。次が無い時は出さない。
+    private var turnPreview: TimelineCardRecord? {
+        if let turningToID { return store.machine.cards[turningToID] }
+        guard dragOffset < 0, canAdvance, let next = store.upcoming, next.id != store.currentID else { return nil }
+        return next
+    }
+
+    /// iPhone: 今の問題が上がる量。次の問題がある時は指にそのまま付ける。無い時は少しだけ動かす(進めない手応え)。
+    private var turnOffset: CGFloat {
+        turnPreview == nil ? followOffset : min(0, dragOffset)
+    }
+
+    /// 下から上がってくる次の問題(解く時と同じ並び。押せない)。ページの間は次の番号を付ける。
+    private func nextProblemPreview(_ next: TimelineCardRecord) -> some View {
+        let number: Int? = isPageCardShown && !isPageLast ? (store.pageNumber ?? 0) + 1 : nil
+        return VStack(alignment: .leading, spacing: 14) {
+            TimelineProblemView(card: next, store: store, figureTrailing: 64, figureAvailableHeight: problemAreaHeight,
+                                pageNumber: number, returnedFrom: nil)
+            Spacer(minLength: 0)
+        }
+    }
 
     /// 問題が替わる時の動き(上へ送る向き)。
     private var problemTurn: AnyTransition {
+        // 指で送りきった時は、次の問題はもう上がりきっているので、入れ替えるだけ。
+        if turningToID != nil { return .identity }
         guard !reduceMotion else { return .opacity }
         return .asymmetric(insertion: .offset(y: 160).combined(with: .opacity),
                            removal: .offset(y: -160).combined(with: .opacity))
     }
 
-    private var problemTurnAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: Theme.Duration.standard) : .spring(response: 0.42, dampingFraction: 0.88)
+    private var problemTurnAnimation: Animation? {
+        // 指で送りきった時は、入れ替えを動かさない(動かすと、前の問題が動きの間だけ残り、上がってきた問題に重なって見えた)。
+        if turningToID != nil { return nil }
+        return reduceMotion ? .easeInOut(duration: Theme.Duration.standard) : .spring(response: 0.42, dampingFraction: 0.88)
     }
 
     /// 解いている間の問題の列。
@@ -1260,12 +1304,49 @@ struct LearningTimelineView: View {
 
     private var swipeUp: some Gesture {
         DragGesture(minimumDistance: 24)
-            .onChanged { value in dragOffset = value.translation.height }
-            .onEnded { value in
-                defer { withAnimation(.spring) { dragOffset = 0 } }
-                guard value.translation.height < -70 else { return }
-                Task { await advance() }
+            .onChanged { value in
+                guard turningToID == nil else { return }
+                dragOffset = value.translation.height
             }
+            .onEnded { value in
+                guard turningToID == nil else { return }
+                let turns: Bool = value.translation.height < -70 || value.predictedEndTranslation.height < -240
+                // iPhone で次の問題が指に付いて上がっている時: 上まで送りきってから進める(進めた後の問題は、上がってきた問題と
+                // 同じ位置に出るので、入れ替わりは見えない)。
+                if turns, !layout.isPad, let next = turnPreview, problemAreaHeight > 0 {
+                    turningToID = next.id
+                    Task {
+                        await slideDrag(to: -problemAreaHeight, seconds: reduceMotion ? 0.12 : 0.24)
+                        await advance()
+                        var settle = Transaction()
+                        settle.disablesAnimations = true
+                        withTransaction(settle) {
+                            dragOffset = 0
+                            turningToID = nil
+                        }
+                    }
+                    return
+                }
+                if layout.isPad {
+                    withAnimation(.spring) { dragOffset = 0 }
+                } else {
+                    Task { await slideDrag(to: 0, seconds: 0.2) }
+                }
+                if turns { Task { await advance() } }
+            }
+    }
+
+    /// 指を離した後の残りを、コマごとに動かす(SwiftUI の動きにすると、式(KaTeX の UIKit の面)だけが先に行き先へ飛んで、
+    /// ほかの文とずれて見えた)。
+    private func slideDrag(to target: CGFloat, seconds: Double) async {
+        let start: CGFloat = dragOffset
+        let frames: Int = max(1, Int(seconds * 60))
+        for frame in 1...frames {
+            try? await Task.sleep(for: .milliseconds(16))
+            let t: CGFloat = CGFloat(frame) / CGFloat(frames)
+            let eased: CGFloat = 1 - pow(1 - t, 3)
+            dragOffset = start + (target - start) * eased
+        }
     }
 
     // MARK: 動作
