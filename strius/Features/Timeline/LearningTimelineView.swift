@@ -1497,8 +1497,9 @@ struct LearningTimelineView: View {
             .sheet(isPresented: $isDisputePresented) {
                 TimelineDisputeSheet(draft: $disputeDraft) { text, images in Task { await store.dispute(text, images: images, attemptID: attemptID) } }
             }
-            // 中身の高さ + 下の安全域(ホームインジケータ)の分。長い時はシステムが画面の高さで止め、中はスクロールする。
-            .presentationDetents([.height(max(200, pageDetailContentHeight + 34))])
+            // 中身の高さ + 少しの余白(シートは下の安全域を自分で足す。34pt 足すと下が 68pt 空いた)。長い時はシステムが画面の
+            // 高さで止め、中はスクロールする。
+            .presentationDetents([.height(max(200, pageDetailContentHeight + 12))])
             .presentationDragIndicator(.visible)
             .presentationBackground(Theme.ground)
         }
