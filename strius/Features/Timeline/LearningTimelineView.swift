@@ -79,6 +79,8 @@ struct LearningTimelineView: View {
     @State private var scopeContentHeight: CGFloat?
     /// このページの結果・ウォームアップのカプセルから開いた、1 問の結果(シート)。
     @State private var pageDetailAttemptID: String?
+    /// 1 問の結果のシートの中身の高さ。シートをこの高さに合わせ、下半分が空かないようにする(2026-12-16、画面がもったいないとの指摘)。
+    @State private var pageDetailContentHeight: CGFloat = 0
     /// ウォームアップのシートの中のカメラ。
     @State private var isWarmupCameraPresented = false
 
@@ -1455,6 +1457,7 @@ struct LearningTimelineView: View {
         if let attempt = store.attempt(attemptID), let card = store.machine.cards[attempt.cardId] {
             NavigationStack {
                 ScrollView {
+                  VStack(spacing: 0) {
                     // 問題は TimelineResultView が上に出す(ここでも出すと 2 回並んだ。2026-12-14 の Dev Box の画面)。
                     TimelineResultView(card: card, attempt: attempt, store: store)
                     .padding(.horizontal, 24).padding(.vertical, 16)
@@ -1471,7 +1474,10 @@ struct LearningTimelineView: View {
                         .padding(.bottom, 24)
                         .accessibilityIdentifier("timeline-page-detail-dispute")
                     }
+                  }
+                  .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageDetailContentHeight = $0 }
                 }
+                .scrollBounceBehavior(.basedOnSize)
                 .sheet(isPresented: $isDisputePresented) {
                     TimelineDisputeSheet(draft: $disputeDraft) { text, images in Task { await store.dispute(text, images: images, attemptID: attemptID) } }
                 }
@@ -1486,7 +1492,9 @@ struct LearningTimelineView: View {
                     }
                 }
             }
-            .presentationDetents([.large])
+            // 中身の高さ + 上の「閉じる」の帯。長い時はシステムが画面の高さで止め、中はスクロールする。
+            .presentationDetents([.height(max(240, pageDetailContentHeight + 72))])
+            .presentationDragIndicator(.visible)
             .presentationBackground(Theme.ground)
         }
     }
