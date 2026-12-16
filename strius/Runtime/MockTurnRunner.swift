@@ -582,7 +582,27 @@ actor MockTurnRunner: TurnRunning {
     }
 
     nonisolated static func timelineGrading(_ request: JSONObject, redPen: Bool = false) -> JSONObject {
-        let wrong = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_WRONG"] == "1"
+        // ページの番号ごとの判定(`STRUIS_MOCK_TIMELINE_PAGE_GRADES=correct,wrong,partial,...`。⑴ から順に。ページの結果の画面で、
+        // ○・×・途中に誤りの行が並んだ形を確かめる)。番号の無い採点と、並びより後ろの番号は、いつもの判定。
+        let pageGrade: String? = {
+            guard let list = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_PAGE_GRADES"], !list.isEmpty,
+                  let label = request["page_number"] as? String,
+                  let number = (1...9).first(where: { TimelinePageRules.numeral($0) == label }) else { return nil }
+            let grades = list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            return number <= grades.count ? grades[number - 1] : nil
+        }()
+        if let pageGrade, pageGrade != "correct" {
+            let key = request["answer_key"] as? String ?? ""
+            let partial = pageGrade == "partial"
+            return [
+                "readable": true, "grade": partial ? "partial" : "wrong",
+                "learner_answer": partial ? key : "-3", "skill_ids": [String](),
+                "transcript": partial ? key : "最小値 -3", "notes": partial ? "途中の平方完成で符号を間違えています。" : "a ≥ 2 の場合を書いていません。",
+                "comment": partial ? "答えは合っていますが、途中の平方完成で符号を間違えています。" : "a ≥ 2 の場合が抜けています。",
+                "key_suspect": false, "marks": [],
+            ]
+        }
+        let wrong = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_WRONG"] == "1" && pageGrade == nil
         // 結果の列が画面に入りきらない長さの講評(`STRUIS_MOCK_TIMELINE_LONG_COMMENT=1`。結果の列のスクロールを確かめる)。
         let longComment = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_LONG_COMMENT"] == "1"
         let key = request["answer_key"] as? String ?? ""
