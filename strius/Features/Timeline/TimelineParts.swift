@@ -254,6 +254,7 @@ struct TimelineRichText: View {
     static func answerSource(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let latex = TimelinePlainMath.latex(trimmed) { return "$" + latex + "$" }
+        if let mixed = TimelinePlainMath.mixed(trimmed) { return mixed }
         return source(trimmed)
     }
 }
@@ -1284,6 +1285,44 @@ nonisolated enum TimelinePlainMath {
         // 数字・文字・符号だけ(`0`・`-1`・`x`)は文字のままでよい。
         guard latex.contains("\\") || latex.contains("^") || latex.contains("{") else { return nil }
         return latex
+    }
+
+    /// 日本語の混じった答え(`0 < a < 2 のとき 2a^2 - 8a + 3、2 ≤ a のとき -5`)の、日本語の間の式を数式に直す。
+    /// 前は日本語が混じると全体を文字のまま出し、`a^2` がそのまま見えていた(2026-12-16)。日本語(かな・漢字・全角・句読点)で
+    /// 区切った塊ごとに読み、読めた塊だけ `$…$` で囲む。読めない塊は文字のまま。1 つも直らなければ nil。
+    static func mixed(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\\"), !trimmed.contains("$") else { return nil }
+        var out = ""
+        var run = ""
+        var converted = false
+        func flush() {
+            defer { run = "" }
+            let core = run.trimmingCharacters(in: .whitespaces)
+            guard !core.isEmpty, core.contains(where: { $0.isASCII && ($0.isLetter || $0.isNumber) }),
+                  let tokens = tokenize(core) else { out += run; return }
+            var parser = Parser(tokens: tokens)
+            guard let piece = parser.parseList(), parser.atEnd else { out += run; return }
+            let leading = run.prefix(while: { $0 == " " })
+            let trailing = String(run.reversed().prefix(while: { $0 == " " }))
+            out += leading + "$" + piece.latex + "$" + trailing
+            converted = true
+        }
+        for character in trimmed {
+            if isJapaneseText(character) {
+                flush()
+                out.append(character)
+            } else {
+                run.append(character)
+            }
+        }
+        flush()
+        return converted ? out : nil
+    }
+
+    private static func isJapaneseText(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first?.value else { return false }
+        return (0x3000...0x30FF).contains(scalar) || (0x4E00...0x9FFF).contains(scalar)
     }
 
     // MARK: - 字句

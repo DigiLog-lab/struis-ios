@@ -184,21 +184,26 @@ struct TimelinePageResultScreen: View {
 
     private func rowView(_ row: TimelinePageRow, shown: Bool) -> some View {
         Button { if row.attempt?.capturePath != nil || row.postponed { onOpen(row) } } label: {
-            HStack(spacing: 14) {
-                Text(TimelinePageRules.numeral(row.number))
-                    .font(Typography.sans(size: 17, weight: .bold))
-                    .foregroundStyle(Theme.primaryText)
-                    .frame(width: 26, alignment: .leading)
-                // 行の名前は、その問題に自分が書いた答え(読めた時)。前は単元の名前(「平方完成」)で、同じ単元の 5 問が
-                // 同じ文言で並び、どれがどの問題か分からなかった(2026-12-16)。答えが無い時は問い、それも無ければ単元の名前。
-                TimelineRichText(text: rowTitle(row), size: 15, color: Theme.primaryText, plainMath: !(row.attempt?.learnerAnswer ?? "").isEmpty)
+            HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: .top, spacing: 14) {
+                    Text(TimelinePageRules.numeral(row.number))
+                        .font(Typography.sans(size: 17, weight: .bold))
+                        .foregroundStyle(Theme.primaryText)
+                        .frame(width: 26, alignment: .leading)
+                    // 判定を上、答えをその下に置き、答えに行の幅をほぼ全部使わせる。前は判定と同じ行に詰めていて、長い答えが
+                    // 3 行に折れて窮屈だった(2026-12-16)。
+                    VStack(alignment: .leading, spacing: 8) {
+                        verdict(row, shown: shown)
+                        // 行の名前は、その問題に自分が書いた答え(読めた時)。前は単元の名前(「平方完成」)で、同じ単元の 5 問が
+                        // 同じ文言で並び、どれがどの問題か分からなかった(2026-12-16)。答えが無い時は問い、それも無ければ単元の名前。
+                        TimelineRichText(text: rowTitle(row), size: 17, color: Theme.primaryText, plainMath: !(row.attempt?.learnerAnswer ?? "").isEmpty)
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Spacer(minLength: 8)
-                verdict(row, shown: shown)
+                }
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.tertiaryText)
             }
-            .padding(.vertical, 12)
-            .frame(minHeight: 56)
+            .padding(.vertical, 16)
+            .frame(minHeight: 64)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

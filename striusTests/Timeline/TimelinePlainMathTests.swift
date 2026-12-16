@@ -26,4 +26,17 @@ final class TimelinePlainMathTests: XCTestCase {
         XCTAssertNil(TimelinePlainMath.latex("Yes"))
         XCTAssertNil(TimelinePlainMath.latex("(1/2"))
     }
+
+    /// 日本語の混じった答えは、日本語の間の式だけを数式にする(2026-12-16、`a^2` がそのまま見えていた)。
+    func testMixedAnswerWrapsOnlyTheFormulas() throws {
+        let mixed = try XCTUnwrap(TimelinePlainMath.mixed("0 < a < 2 のとき 2a^2 - 8a + 3、2 ≤ a のとき -5"))
+        XCTAssertTrue(mixed.contains("のとき"))
+        XCTAssertTrue(mixed.contains("、"))
+        XCTAssertTrue(mixed.contains("a^{2}") || mixed.contains("a^2"), mixed)
+        XCTAssertTrue(mixed.contains("\\le"), mixed)
+        XCTAssertEqual(mixed.filter { $0 == "$" }.count, 8, mixed)
+        XCTAssertTrue(TimelineRichText.answerSource("0 < a < 2 のとき 2a^2 - 8a + 3").containsCatalogLaTeX)
+        XCTAssertNil(TimelinePlainMath.mixed("わかりません"))
+        XCTAssertNil(TimelinePlainMath.mixed("$x$ のとき"))
+    }
 }
