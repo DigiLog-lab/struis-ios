@@ -379,6 +379,7 @@ private struct WIFProbeSection: View {
                 }
                 scanning = true
             }
+            .accessibilityIdentifier("settings-wif-scan")
         }
         .sheet(isPresented: $scanning, onDismiss: { ticket = scanned; scanned = nil }) {
             NavigationStack {
