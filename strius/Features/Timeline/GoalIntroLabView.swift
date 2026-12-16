@@ -59,6 +59,7 @@ private struct GoalIntroSequence: View {
 
     private static let ballDiameter: CGFloat = 150
     private static let ballCenter = CGPoint(x: 171, y: 170)
+    private static let nextCenter = CGPoint(x: 259, y: 280)
     private static let introCenter = CGPoint(x: 171, y: 151)
     private static let initialState: TimelineSkillDropState = .open(0.75)
     private static let fullLevel = 0.82
@@ -184,11 +185,12 @@ private struct GoalIntroSequence: View {
                     .foregroundStyle(Theme.secondaryText)
             }
             .opacity(reached(.result) && !isIntro ? 1 : 0)
+            .animation(reduceMotion || !isIntro ? nil : .easeOut(duration: 0.22), value: isIntro)
             .offset(y: 24)
 
             result(inset: inset).offset(y: 68)
             ZStack {
-                minimumBackdrop
+                skillLink
                 glassOrbs
             }
             .frame(width: 342, height: 320)
@@ -321,61 +323,25 @@ private struct GoalIntroSequence: View {
         .accessibilityHidden(true)
     }
 
-    private static let dotGrid = Path { paper in
-        for row in -4...4 {
-            for column in -5...5 {
-                let x = introCenter.x + CGFloat(column) * 28
-                let y = introCenter.y + CGFloat(row) * 28
-                paper.addEllipse(in: CGRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2))
-            }
+    /// 玉に寄るときも同じ接続線を使う。線は玉よりゆっくり拡大し、両端を背景になじませる。
+    private var skillLink: some View {
+        let tip = isIntro ? Self.introCenter : CGPoint(x: Self.nextCenter.x, y: Self.nextCenter.y - 24)
+        let copper = Theme.accentColor
+        let end = copper.opacity(isIntro ? 0 : 0.8)
+        let middle = copper.opacity(isIntro ? 0.48 : 0.8)
+        return Path { path in
+            path.move(to: .zero)
+            path.addCurve(to: CGPoint(x: 40, y: 29),
+                          control1: CGPoint(x: 20, y: 17), control2: CGPoint(x: 40, y: 4))
         }
-    }
-
-    /// 方眼も曲線も玉の外まで続く一枚の背景。屈折は手前のガラスに任せる。
-    private var minimumBackdrop: some View {
-        ZStack(alignment: .topLeading) {
-            Self.dotGrid
-                .fill(Theme.accentColor.opacity(0.36))
-                .opacity(isIntro ? 1 : 0)
-
-            SkillLink(expansion: isIntro ? 1 : 0)
-                .trim(from: 0, to: reached(.link) ? 1 : 0)
-                .stroke(Theme.accentColor.opacity(isIntro ? 1 : 0.8),
-                        style: StrokeStyle(lineWidth: isIntro ? 4 : 1.7, lineCap: .round))
-
-            Circle()
-                .fill(Theme.accentColor)
-                .frame(width: 16, height: 16)
-                .position(SkillLink.minimum)
-                .opacity(step == .explanation ? 1 : 0)
-        }
-        .allowsHitTesting(false)
+        .trim(from: 0, to: reached(.link) ? 1 : 0)
+        .stroke(LinearGradient(colors: [end, middle, end], startPoint: .topLeading, endPoint: .bottomTrailing),
+                style: StrokeStyle(lineWidth: isIntro ? 1 : 1.7, lineCap: .round))
+        .frame(width: 40, height: 29)
+        .scaleEffect(isIntro ? 4 : 1, anchor: .bottomTrailing)
+        .position(x: tip.x - 20, y: tip.y - 14.5)
         .accessibilityHidden(true)
-    }
-
-    /// 「次へ」で、スキルを結ぶ線を左右対称の放物線に開く。
-    private nonisolated struct SkillLink: Shape {
-        static let minimum = CGPoint(x: 171, y: 191)
-        var expansion: CGFloat
-
-        var animatableData: CGFloat {
-            get { expansion }
-            set { expansion = newValue }
-        }
-
-        func path(in rect: CGRect) -> Path {
-            func point(_ x: CGFloat, _ y: CGFloat, dx: CGFloat, dy: CGFloat) -> CGPoint {
-                CGPoint(x: x + (Self.minimum.x + dx - x) * expansion,
-                        y: y + (Self.minimum.y + dy - y) * expansion)
-            }
-            // 頂点からの高さを両端で 138、制御点で逆向きに 46 とし、中点を minimum に合わせる。
-            var path = Path()
-            path.move(to: point(219, 227, dx: -162, dy: -138))
-            path.addCurve(to: point(259, 256, dx: 162, dy: -138),
-                          control1: point(239, 244, dx: -54, dy: 46),
-                          control2: point(259, 231, dx: 54, dy: 46))
-            return path
-        }
+        .allowsHitTesting(false)
     }
 
     /// 現行のリザルトと同じ順で、単色の液体と点の手前に透明なガラスを置く。
@@ -396,7 +362,7 @@ private struct GoalIntroSequence: View {
                         .frame(width: diameter, height: diameter)
                         .glassEffect(Glass.clear, in: Circle())
                         .glassEffectID("minimum", in: glassNamespace)
-                        .position(isIntro ? Self.introCenter : CGPoint(x: 259, y: 280))
+                        .position(isIntro ? Self.introCenter : Self.nextCenter)
                 }
             }
         }
