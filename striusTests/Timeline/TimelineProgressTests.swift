@@ -472,6 +472,26 @@ final class TimelineProgressTests: XCTestCase {
         XCTAssertEqual(goal.dots, dots)
     }
 
+    func testGoalInMiddleOfPageUsesCrossingProblemAndOnlyAnnouncesOnce() throws {
+        var machine = F.machine(now: F.now)
+        machine.put("test", F.skill("vertex"))
+        for i in 0..<6 {
+            answer(&machine, "v\(i)", skill: "vertex", correct: i != 1, at: time("2026-11-15", i))
+        }
+        let card = try XCTUnwrap(machine.cards["c-v4"])
+        XCTAssertNil(machine.goalReached(by: "v4", card: card), "過去の単独の答案を出し直さない")
+        machine.attempts["v4"]?.pageId = "p"
+        machine.attempts["v5"]?.pageId = "p"
+        let goal = try XCTUnwrap(machine.goalReached(by: "v4", card: card))
+        XCTAssertEqual(goal.cardID, card.id)
+        XCTAssertEqual(goal.solvedCount, 6)
+        XCTAssertEqual(goal.dots, [.correct, .wrong, .correct, .correct, .correct])
+        XCTAssertEqual(machine.skillsCleared(by: "v5"), [])
+        machine.attempts["v5"]?.skillMarks = ["vertex": "wrong"]
+        XCTAssertNil(machine.goalReached(by: "v4", card: card), "ページ末に条件を欠いたときは出さない")
+    }
+
+    @MainActor
     func testGoalIntroFollowsActualCardAndProtectsReview() throws {
         var machine = F.machine(now: F.now)
         var minimum = F.skill("min")
@@ -482,6 +502,7 @@ final class TimelineProgressTests: XCTestCase {
                                        solvedCount: 5, seconds: 50, dayCount: 2, unit: [],
                                        graph: .init(drops: [], links: [], caption: nil))
         let step = TimelineStepUp(cardID: "q", skillID: minimum.id, discardIDs: [])
+        @MainActor
         func intro(_ next: TimelineCardRecord?) -> TimelineGoalIntro? {
             TimelineGoalIntro(goal: goal, card: next, step: step, machine: machine, unit: "二次関数")
         }

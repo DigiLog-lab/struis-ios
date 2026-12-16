@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 予告は出題が決まった後で作る。出題順は変更せず、不意打ちの解法や答えは見せない。
-nonisolated struct TimelineGoalIntro: Equatable {
+struct TimelineGoalIntro {
     let unit: String?
     let name: String
     let explanation: String

@@ -431,17 +431,15 @@ extension TimelineMachine {
     /// その答案でカードのスキルが区切りに届いていれば、結果の画面の材料。届いていなければ nil。
     func goalReached(by attemptID: String, card: TimelineCardRecord) -> TimelineGoalReached? {
         if let settled = settledReached(by: attemptID, card: card) { return settled }
-        let cleared: [String] = skillsCleared(by: attemptID)
-        guard let skillID: String = cleared.first(where: { card.skills.contains($0) }), let skill: TimelineSkillRecord = skills[skillID],
-              let wide: TimelineSkillDropGraph = skillDropGraph(for: card, wide: true),
-              let raw: [TimelineGoalDot] = goalDots(for: card, answeredBy: attemptID) else { return nil }
-        // 右の空は、まだ 5 問に足りない分。結果の画面が落とす玉は今の答案(最後の ○×)なので、空は含めない。
-        let dots: [TimelineGoalDot] = Array(raw.reversed().drop(while: { $0 == .empty }).reversed())
-        guard !dots.isEmpty else { return nil }
-        let marks: [CountedMark] = countedMarks[skillID] ?? []
+        let counted = countedMarks
+        guard let skillID = skillsCleared(by: attemptID, counted: counted).first(where: { card.skills.contains($0) }),
+              let skill = skills[skillID], skill.isActive, let marks = counted[skillID],
+              let index = marks.firstIndex(where: { $0.attemptID == attemptID }),
+              let wide = skillDropGraph(for: card, wide: true) else { return nil }
+        // 点とズーム前の液量は区切りに届いた問題の時点。数字にはページの残りの問題も含める。
+        let dots: [TimelineGoalDot] = marks[...index].suffix(TimelineRules.clearWindow).map { $0.correct ? .correct : .wrong }
         let seconds: Double = marks.reduce(0) { $0 + (attempts[$1.attemptID]?.seconds ?? 0) }
-        // 今の答案の前の、このスキルの粒の状態。
-        let before: [Bool] = Array(marks.map(\.correct).dropLast())
+        let before = marks[..<index].map(\.correct)
         let stateBefore: TimelineSkillDropState = before.isEmpty ? TimelineSkillDropState.closed : TimelineSkillDropState.open(TimelineSkillDropGraph.fill(before))
         let dropsBefore: [TimelineSkillDrop] = wide.drops.map { drop in
             TimelineSkillDrop(id: drop.id, name: drop.name, state: drop.id == skillID ? stateBefore : drop.state,
@@ -499,11 +497,17 @@ extension TimelineMachine {
     }
 
     /// その答案で「先へ進んでよい」になったスキル(その答案の前は、まだなっていなかったもの)。
-    func skillsCleared(by attemptID: String) -> [String] {
-        countedMarks.compactMap { id, marks -> String? in
-            guard marks.last?.attemptID == attemptID else { return nil }
-            let list: [Bool] = marks.map(\.correct)
-            return TimelineRules.isCleared(list) && !TimelineRules.isCleared(Array(list.dropLast())) ? id : nil
+    func skillsCleared(by attemptID: String, counted: [String: [CountedMark]]? = nil) -> [String] {
+        let page = attempts[attemptID]?.pageId
+        return (counted ?? countedMarks).compactMap { id, marks -> String? in
+            // iPhone はページをまとめて採点する。同じページの後続の答案があっても、
+            // この問題で区切りに届き、ページの最後まで条件を満たしていれば対象にする。
+            guard let last = marks.last,
+                  last.attemptID == attemptID || (page != nil && attempts[last.attemptID]?.pageId == page),
+                  let index = marks.lastIndex(where: { $0.attemptID == attemptID }),
+                  TimelineRules.isCleared(marks.suffix(TimelineRules.clearWindow).map(\.correct)) else { return nil }
+            let window = marks[...index].suffix(TimelineRules.clearWindow + 1).map(\.correct)
+            return TimelineRules.isCleared(window) && !TimelineRules.isCleared(Array(window.dropLast())) ? id : nil
         }.sorted()
     }
 
