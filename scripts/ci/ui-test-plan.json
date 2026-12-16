@@ -385,7 +385,10 @@
     "striusUITests/testExample": "起動するだけのテンプレート。起動の失敗は選ばれたどのUIテストでも分かる",
     "striusUITestsLaunchTests/testLaunch": "起動画面の撮影だけのテンプレート",
     "striusUITests/testLaunchPerformance": "起動時間の計測。並列や混んだrunnerでは値に意味がない",
-    "E2EDriverUITests/testDrive": "外部からの操作を代行する道具で、回帰テストではない"
+    "E2EDriverUITests/testDrive": "外部からの操作を代行する道具で、回帰テストではない",
+    "ComfortProbeUITests/testFresh": "「待ち」と「手数」の計測の道具で、回帰テストではない(scripts/dev/comfort.sh で手元で流す)",
+    "ComfortProbeUITests/testReturning": "「待ち」と「手数」の計測の道具で、回帰テストではない(scripts/dev/comfort.sh で手元で流す)",
+    "ComfortProbeUITests/testHeavy": "「待ち」と「手数」の計測の道具で、回帰テストではない(scripts/dev/comfort.sh で手元で流す)"
   },
   "durations": {
     "ChatCameraUITests/testCameraAndChatPreservation": 95,

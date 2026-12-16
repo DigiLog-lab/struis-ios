@@ -5,7 +5,8 @@ import GRDB
 /// シミュレータ既定(バックエンド無し)で画面を回すための最小の問題集を台帳に入れる。
 /// 本番経路の代替ではなく、DEBUG + simulator の既定フィクスチャ。空の台帳にだけ入れる。
 nonisolated enum LedgerFixtures {
-    static func seedWorkbookIfEmpty(_ ledger: Ledger) async {
+    /// `persona` は架空の学習者(`-persona-<名前>` から。Xcode のプレビューは直接渡す)。
+    static func seedWorkbookIfEmpty(_ ledger: Ledger, persona: String? = persona(ProcessInfo.processInfo.arguments)) async {
         let empty = (try? await ledger.read { db in try WorkbookUnitRecord.fetchCount(db) == 0 }) ?? false
         // 単元の無い初回(オンボーディング → 単元づくり)を確かめる時は入れない。
         guard empty, !ProcessInfo.processInfo.arguments.contains("-workbook-empty") else { return }
@@ -84,11 +85,153 @@ nonisolated enum LedgerFixtures {
             if arguments.contains("-timeline-panel-demo") {
                 timelineEvents += try seedPanelDemo(db, solveFirst: arguments.contains("-timeline-panel-solve"))
             }
+            if let persona {
+                timelineEvents += try seedPersona(persona, &machine, db)
+            }
             return (machine.events + chatEvents + timelineEvents, ())
         }
         if arguments.contains("-timeline-warmup-demo"), let template = try? DrillTemplate.decode(json: warmupDemoTemplate), let json = try? template.canonicalJSON() {
             try? DrillTemplateStore(queue: ledger.queue).save(skillID: "demo.exp", outcome: .ready(json: json, numericallyChecked: true, problems: 100))
         }
+    }
+
+    // MARK: - 架空の学習者(`-persona-<名前>`)
+
+    /// `ComfortProbeUITests` が「待ち」と「手数」を測るための架空の学習者。既定の単元(二次関数・`unit-1`)に足して入れる。
+    /// - fresh: 既定の単元だけ。記録は無い(足すものは無い)。
+    /// - returning: 3週間ぶり。単元3つ、定着したスキルの復習の期限が過ぎ、3週間前に解きかけた問題が残っている。
+    /// - heavy: 2か月使い込んだ。単元12個(長い名前を含む)、スキル60個、解いた記録400問。
+    /// 特定の人の使い方に寄せないよう、記録は決まった規則で作る(乱数を使わず、毎回同じ台帳になる)。
+    static func persona(_ arguments: [String]) -> String? {
+        arguments.first { $0.hasPrefix("-persona-") }.map { String($0.dropFirst("-persona-".count)) }
+    }
+
+    private static func seedPersona(_ name: String, _ machine: inout WorkbookMachine, _ db: Database) throws -> [LedgerEvent] {
+        switch name {
+        case "returning": return try seedReturning(&machine, db)
+        case "heavy": return try seedHeavy(&machine, db)
+        default: return []
+        }
+    }
+
+    private static func personaUnit(_ machine: inout WorkbookMachine, _ title: String, _ subunits: [String]) -> String {
+        machine.createUnit(
+            title: title, outcome: "\(title)の基本問題が自力で解ける", source: "consult",
+            subunits: subunits.map { WorkbookMachine.SubunitSpec(title: $0, outcome: "\($0)ができる", n: 5, scoringUnit: "1問ごとに正誤") },
+            overview: .object(["unit_title": .string(title), "outcome": .string(title)]),
+            firstStage: 3
+        )
+    }
+
+    private static func day(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    /// スキル 1 つ。`mastered` なら、`reviewDue` に復習の期限を置く(過去なら期限切れ)。
+    private static func personaSkill(_ id: String, _ name: String, unit: String, mastered: Bool, lastDaysAgo: Double,
+                                     reviewDue: Date?, now: Date) -> TimelineSkillRecord {
+        let last = now.addingTimeInterval(-lastDaysAgo * 86_400)
+        let dates: [String] = mastered ? (0..<3).map { day(last.addingTimeInterval(-Double($0) * 2 * 86_400)) }.reversed() : [day(last)]
+        let at = LedgerClock.iso(last)
+        return TimelineSkillRecord(
+            id: id, name: name, kind: "procedure", unitId: unit, status: mastered ? "mastered" : "practicing",
+            correctDates: dates, masteryThreshold: 3, attempts: mastered ? 5 : 3, lastCorrectAt: at,
+            nextReviewAt: reviewDue.map(LedgerClock.iso), reviewCount: mastered ? 1 : 0, replacedBy: [],
+            source: "initial", createdAt: LedgerClock.iso(last.addingTimeInterval(-14 * 86_400)), updatedAt: at
+        )
+    }
+
+    /// 解いた記録を `from` から `to` まで等しい間隔で並べる。`wrongEvery` 問に 1 問を × にする。
+    private static func seedHistory(_ timeline: inout TimelineMachine, prefix: String, skills: [TimelineSkillRecord],
+                                    problems: Int, from start: Date, to end: Date, wrongEvery: Int) {
+        let span = end.timeIntervalSince(start)
+        for i in 0..<problems {
+            let at = LedgerClock.iso(start.addingTimeInterval(span * Double(i) / Double(max(1, problems - 1))))
+            let skill = skills[i % skills.count]
+            let wrong = i % wrongEvery == wrongEvery - 1
+            let cardID = "\(prefix)-c\(i)"
+            timeline.put("fixture", TimelineCardRecord(
+                id: cardID, batchId: nil, position: i, kind: "solve", level: 2, skills: [skill.id], typeName: skill.name,
+                prompt: "\(skill.name)の問題(\(i + 1))", math: "x^2 - \(i % 9 + 2)x + \(i % 7)", question: "", answerKey: "\(i % 5 + 1)",
+                answerExpr: "", checkpoints: [], commonMistakes: [], estimatedSeconds: 60, chain: nil, easierOf: nil, subunitId: nil,
+                unitId: skill.unitId, payload: .emptyObject, origin: "batch", status: "answered", createdAt: at, updatedAt: at))
+            timeline.put("fixture", TimelineAttemptRecord(
+                id: "\(prefix)-a\(i)", cardId: cardID, capturePath: nil, verdict: wrong ? "wrong" : "correct",
+                checkpointResults: .emptyArray, errors: .emptyArray, learnerAnswer: "\(i % 5 + (wrong ? 2 : 1))", cause: wrong ? "practice" : "unknown",
+                seconds: Double(40 + i % 50), firstTry: true, assisted: false, skipReason: nil, keySuspect: false, countsForAccuracy: true,
+                feedback: "", createdAt: at, gradedAt: at))
+        }
+    }
+
+    private static let quadSkills = [
+        ("quad.expand", "展開"), ("quad.vertex_form", "平方完成"), ("quad.axis_vs_range", "軸と範囲の位置"),
+        ("quad.case_split", "場合分け"), ("quad.min_moving_range", "動く範囲の最小値"),
+    ]
+
+    private static func seedReturning(_ machine: inout WorkbookMachine, _ db: Database) throws -> [LedgerEvent] {
+        TimelineScope.unitID = nil
+        let now = Date()
+        let diff = personaUnit(&machine, "微分法", ["導関数の計算", "合成関数の微分", "接線と法線"])
+        let prob = personaUnit(&machine, "確率", ["場合の数", "条件付き確率"])
+        var timeline = try TimelineMachine(loading: db)
+        var skills: [TimelineSkillRecord] = []
+        for (index, (id, name)) in quadSkills.enumerated() {
+            // 前の 3 つは定着していて、復習の期限が 1〜2 週間前に過ぎている。
+            let mastered = index < 3
+            skills.append(personaSkill(id, name, unit: "unit-1", mastered: mastered, lastDaysAgo: 21 + Double(index),
+                                       reviewDue: mastered ? now.addingTimeInterval(-Double(7 + index * 3) * 86_400) : nil, now: now))
+        }
+        for (index, name) in ["積の微分", "商の微分", "合成関数の微分", "接線の方程式"].enumerated() {
+            skills.append(personaSkill("persona.diff.\(index)", name, unit: diff, mastered: index < 2, lastDaysAgo: 22,
+                                       reviewDue: index < 2 ? now.addingTimeInterval(-10 * 86_400) : nil, now: now))
+        }
+        for (index, name) in ["順列", "組合せ", "条件付き確率"].enumerated() {
+            skills.append(personaSkill("persona.prob.\(index)", name, unit: prob, mastered: false, lastDaysAgo: 23, reviewDue: nil, now: now))
+        }
+        for skill in skills { timeline.put("fixture", skill) }
+        // 5週間前から3週間前まで、30問(3問に1問 ×)。
+        seedHistory(&timeline, prefix: "persona-ret", skills: skills, problems: 30,
+                    from: now.addingTimeInterval(-35 * 86_400), to: now.addingTimeInterval(-21 * 86_400), wrongEvery: 3)
+        // 3週間前に出して、解かずにやめた問題。
+        let left = LedgerClock.iso(now.addingTimeInterval(-21 * 86_400 + 600))
+        timeline.put("fixture", TimelineCardRecord(
+            id: "persona-ret-left", batchId: nil, position: 30, kind: "solve", level: 2, skills: ["quad.case_split"], typeName: "場合分け",
+            prompt: "次の2次関数の最小値を求めなさい。", math: "y = x^2 - 2ax + 3 \\quad (0 \\le x \\le 2)", question: "", answerKey: "",
+            answerExpr: "", checkpoints: [], commonMistakes: [], estimatedSeconds: 120, chain: nil, easierOf: nil, subunitId: nil,
+            unitId: "unit-1", payload: .emptyObject, origin: "batch", status: "shown", createdAt: left, updatedAt: left))
+        return timeline.events
+    }
+
+    private static func seedHeavy(_ machine: inout WorkbookMachine, _ db: Database) throws -> [LedgerEvent] {
+        TimelineScope.unitID = nil
+        let now = Date()
+        let titles = ["微分法", "積分法", "数列", "ベクトル", "確率", "三角関数", "指数・対数関数", "複素数平面", "力学", "化学平衡",
+                      "三角関数の直交性とフーリエ級数の収束、ギブズ現象と各点収束・一様収束の違いまで"]
+        var units = ["unit-1"]
+        for title in titles {
+            units.append(personaUnit(&machine, title, (1...4).map { "\(title)の小単元\($0)" }))
+        }
+        var timeline = try TimelineMachine(loading: db)
+        var skills: [TimelineSkillRecord] = []
+        for (u, unit) in units.enumerated() {
+            for k in 0..<5 {
+                let id = u == 0 ? quadSkills[k].0 : "persona.heavy.\(u).\(k)"
+                let name = u == 0 ? quadSkills[k].1 : "\(titles[u - 1].prefix(8))の技\(k + 1)"
+                // 半分ほどが定着。復習の期限は、過ぎたもの・今日・先のものが混ざる。
+                let mastered = (u + k) % 2 == 0
+                let due = mastered ? now.addingTimeInterval(Double((u * 5 + k) % 15 - 5) * 86_400) : nil
+                skills.append(personaSkill(id, name, unit: unit, mastered: mastered, lastDaysAgo: Double((u + k) % 10 + 1), reviewDue: due, now: now))
+            }
+        }
+        for skill in skills { timeline.put("fixture", skill) }
+        // 2か月前から昨日まで、400問(5問に1問 ×)。
+        seedHistory(&timeline, prefix: "persona-heavy", skills: skills, problems: 400,
+                    from: now.addingTimeInterval(-60 * 86_400), to: now.addingTimeInterval(-86_400), wrongEvery: 5)
+        return timeline.events
     }
 
     /// `few` は単元を少なく(同じ名前の2つと長い名前の1つだけ)して、一覧の高さと同じ名前の見分けを確かめる。

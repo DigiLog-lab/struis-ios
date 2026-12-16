@@ -261,6 +261,7 @@
 		E8B806B69CFCB48A24E1785D /* TimelinePageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E85A8E9FA8711A1C8F54966C /* TimelinePageViews.swift */; };
 		E8B9150978FE2B286F375C3B /* DrillArithmetic.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8E33A283D2FFAB28B3579D3 /* DrillArithmetic.swift */; };
 		E8B9DBEF44017C4E4E1259F2 /* TurnCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8ED5D379356781B6AC48333 /* TurnCoordinator.swift */; };
+		E8BB24531D7D7F8AA4147AA2 /* TimelinePersonaPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = E85365804CCB70DFC57CD14F /* TimelinePersonaPreview.swift */; };
 		E8BBF0A9795164EF1A50F92E /* ChatTurnRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8362B167631600E4A89F2AD /* ChatTurnRecovery.swift */; };
 		E8C0285B7E7CC04DE7028BA9 /* ProgressLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80D8B2DB6EBBC00722D149D /* ProgressLabView.swift */; };
 		E8C18780367A5F364A5B809F /* TimelineProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = E857A7754363572832AAA6A0 /* TimelineProgress.swift */; };
@@ -556,6 +557,7 @@
 		E84B65065F3AD0607CB8744C /* NativeToolRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeToolRouter.swift; sourceTree = "<group>"; };
 		E84B9E4A212B2A53E8699532 /* WorkspaceStager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceStager.swift; sourceTree = "<group>"; };
 		E84C3228D07BE161F46987CE /* DrillTemplate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrillTemplate.swift; sourceTree = "<group>"; };
+		E85365804CCB70DFC57CD14F /* TimelinePersonaPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelinePersonaPreview.swift; sourceTree = "<group>"; };
 		E855AAC0242A645E161DCF54 /* ClaudeUsageLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeUsageLog.swift; sourceTree = "<group>"; };
 		E857A7754363572832AAA6A0 /* TimelineProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineProgress.swift; sourceTree = "<group>"; };
 		E85A8E9FA8711A1C8F54966C /* TimelinePageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelinePageViews.swift; sourceTree = "<group>"; };
@@ -1218,6 +1220,7 @@
 				E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */,
 				E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */,
 				E85A8E9FA8711A1C8F54966C /* TimelinePageViews.swift */,
+				E85365804CCB70DFC57CD14F /* TimelinePersonaPreview.swift */,
 			);
 			path = Timeline;
 			sourceTree = "<group>";
@@ -1941,6 +1944,7 @@
 				E8214DC3F544B035E98795F2 /* ChatGPTConnection.swift in Sources */,
 				E8D3DEC7C50186D4F2E17796 /* TimelinePage.swift in Sources */,
 				E8B806B69CFCB48A24E1785D /* TimelinePageViews.swift in Sources */,
+				E8BB24531D7D7F8AA4147AA2 /* TimelinePersonaPreview.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
