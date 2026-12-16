@@ -53,9 +53,14 @@ struct GoalIntroLabView: View {
 
 private struct GoalIntroSequence: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
+    @Namespace private var glassNamespace
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var step: Step = .tree
+
+    private static let ballDiameter: CGFloat = 150
+    private static let ballCenter = CGPoint(x: 171, y: 170)
+    private static let initialState: TimelineSkillDropState = .open(0.75)
+    private static let fullLevel = 0.82
 
     private enum Step: Int {
         case tree, zoom, result, curve, vertex, point, drop, splash, progress, link, node
@@ -181,10 +186,10 @@ private struct GoalIntroSequence: View {
             .offset(y: 24)
 
             result(inset: inset).offset(y: 68)
+            glassOrbs.offset(x: inset, y: 68)
             if !reached(.curve) {
                 tree.frame(width: 342, height: 468, alignment: .topLeading).clipped().offset(x: inset, y: 68)
             }
-            nextOrb.offset(x: inset, y: 68)
             Text("次は、頂点の座標を使って\n二次関数の最小値を求めます。")
                 .font(Typography.sans(size: 18, weight: .medium))
                 .multilineTextAlignment(.center)
@@ -212,12 +217,12 @@ private struct GoalIntroSequence: View {
         let layout = TimelineSkillDropsView(graph: Self.graph, style: .tree(width: 342))
         let size = layout.treeContentSize
         let node = layout.treeCenter(of: "vertex") ?? .zero
-        let scale = 150 / layout.treeDropSize
+        let scale = Self.ballDiameter / layout.treeDropSize
         return layout
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .scaleEffect(reached(.zoom) ? scale : 1, anchor: .topLeading)
-            .offset(x: reached(.zoom) ? 171 - node.x * scale : 0,
-                    y: reached(.zoom) ? 170 - node.y * scale : 10)
+            .offset(x: reached(.zoom) ? Self.ballCenter.x - node.x * scale : 0,
+                    y: reached(.zoom) ? Self.ballCenter.y - node.y * scale : 10)
             .opacity(reached(.result) ? 0 : 1)
             .allowsHitTesting(false)
     }
@@ -225,7 +230,7 @@ private struct GoalIntroSequence: View {
     private static let graph = TimelineSkillDropGraph(drops: [
         .init(id: "square", name: "平方完成", state: .settled, isFocus: false, layer: 0, row: 0),
         .init(id: "shift", name: "グラフの移動", state: .settled, isFocus: false, layer: 0, row: 1),
-        .init(id: "vertex", name: "頂点の座標", state: .open(0.75), isFocus: true, layer: 1, row: 0),
+        .init(id: "vertex", name: "頂点の座標", state: initialState, isFocus: true, layer: 1, row: 0),
         .init(id: "max", name: "最大値", state: .closed, isFocus: false, layer: 2, row: 0),
         .init(id: "min", name: "最小値", state: .closed, isFocus: false, layer: 2, row: 1),
         .init(id: "range", name: "値域", state: .closed, isFocus: false, layer: 3, row: 0),
@@ -237,7 +242,7 @@ private struct GoalIntroSequence: View {
 
     private func result(inset: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
-            vertexAndOrb.offset(x: inset)
+            vertexAndLiquid.offset(x: inset)
             summary.offset(y: 350)
         }
         .opacity(reached(.result) && !isIntro ? 1 : 0)
@@ -245,23 +250,28 @@ private struct GoalIntroSequence: View {
         .accessibilityHidden(!reached(.result) || isIntro)
     }
 
-    private var vertexAndOrb: some View {
-        ZStack(alignment: .topLeading) {
+    private var vertexAndLiquid: some View {
+        let center = Self.ballCenter
+        let diameter = Self.ballDiameter
+        let state: TimelineSkillDropState = reached(.splash) ? .waiting : Self.initialState
+        let level = TimelineSkillFill.level(state) * Self.fullLevel
+        let surfaceY = center.y + diameter * (0.5 - TimelineSkillFill.level(Self.initialState) * Self.fullLevel)
+        return ZStack(alignment: .topLeading) {
             vertexGraph
                 .opacity(reached(.point) ? 0 : 1)
-            liquid
-                .frame(width: 150, height: 150)
+            TimelineGoalLiquid(level: level, amplitude: step == .splash ? 6 : 0)
+                .fill(Theme.accentColor.opacity(TimelineSkillFill.opacity(state)))
+                .frame(width: diameter, height: diameter)
                 .clipShape(Circle())
-                .position(x: 171, y: 170)
+                .position(center)
+                .animation(step == .splash && !reduceMotion ? .spring(response: 0.65, dampingFraction: 0.65) : nil,
+                           value: reached(.splash))
 
-            // 頂点の点は玉の外では元の大きさ。中では液面と同じレンズを通す。
-            GoalRefractedDrop(y: reached(.drop) ? 21 : -95, radius: reached(.point) ? 7.5 : 4.7)
+            Circle()
                 .fill(Theme.accentColor)
-                .frame(width: 150, height: 150)
-                .position(x: 171, y: 170)
+                .frame(width: 14, height: 14)
+                .position(x: center.x, y: reached(.drop) ? surfaceY + 10 : 75)
                 .opacity(reached(.vertex) && !reached(.splash) ? 1 : 0)
-
-            orb(diameter: 150, filled: true).position(x: 171, y: 170)
 
             Path { path in
                 path.move(to: CGPoint(x: 219, y: 227))
@@ -273,29 +283,6 @@ private struct GoalIntroSequence: View {
         }
         .frame(width: 342)
         .accessibilityHidden(true)
-    }
-
-    private var liquid: some View {
-        let time: Double = reached(.splash) ? 1.1 : 0
-        let copper = Theme.accentColor
-        let opacity = TimelineSkillFill.opacity(reached(.splash) ? .waiting : .open(0.75))
-        return ZStack {
-            GoalLiquidProfile(time: time, back: true)
-                .fill(LinearGradient(colors: [copper.opacity(0.42), copper.opacity(0.13), copper.opacity(0.32)],
-                                     startPoint: .leading, endPoint: .trailing))
-            GoalLiquidProfile(time: time)
-                .fill(RadialGradient(stops: [
-                    .init(color: copper.opacity(opacity * 0.75), location: 0),
-                    .init(color: copper.opacity(opacity), location: 0.74),
-                    .init(color: copper.opacity(opacity * 0.5), location: 0.92),
-                    .init(color: copper.opacity(opacity), location: 1),
-                ], center: .center, startRadius: 0, endRadius: 75))
-            GoalLiquidProfile(time: time, back: true, lineOnly: true)
-                .stroke(copper.opacity(0.7), lineWidth: 0.9)
-            GoalLiquidProfile(time: time, lineOnly: true)
-                .stroke(.white.opacity(0.84), lineWidth: 1.2)
-        }
-        .animation(step == .splash && !reduceMotion ? .linear(duration: 1.1) : nil, value: time)
     }
 
     /// 放物線の頂点と、落ちていく点の始点を重ねる。
@@ -336,51 +323,30 @@ private struct GoalIntroSequence: View {
         .accessibilityHidden(true)
     }
 
-    private var nextOrb: some View {
-        orb(diameter: isIntro ? 252 : 48)
-            .scaleEffect(reached(.node) ? 1 : 0.65)
-            .position(x: isIntro ? 171 : 259, y: isIntro ? 151 : 280)
-            .opacity(reached(.node) ? 1 : 0)
-    }
-
-    private func orb(diameter: CGFloat, filled: Bool = false) -> some View {
-        // 単色の背景でも透明な玉の厚みが読めるよう、縁の内側に光と銅色を残す。
-        let copper = Theme.accentColor
-        let light = Color.white.opacity(scheme == .light ? 0.92 : 0.42)
-        let shade = Theme.primaryText.opacity(scheme == .light ? 0.14 : 0.06)
-        return ZStack {
-            // ガラスの縁が背後の像を大きくずらす部分でも、落ちる点を見失わせない。
-            Color.clear.glassEffect(.clear, in: Circle()).opacity(filled ? 0.56 : 0.24)
-            Circle().fill(LinearGradient(stops: [
-                .init(color: light.opacity(0.38), location: 0),
-                .init(color: .clear, location: 0.58),
-                .init(color: copper.opacity(0.19), location: 1),
-            ], startPoint: .top, endPoint: .bottom))
-            Circle().fill(RadialGradient(stops: [
-                .init(color: .clear, location: 0.75),
-                .init(color: copper.opacity(0.06), location: 0.9),
-                .init(color: shade, location: 0.95),
-                .init(color: light.opacity(0.8), location: 0.975),
-                .init(color: copper.opacity(0.22), location: 1),
-            ], center: .center, startRadius: 0, endRadius: diameter / 2))
-            Circle().strokeBorder(copper.opacity(0.44), lineWidth: 1)
-            Circle().inset(by: diameter * 0.036)
-                .stroke(LinearGradient(colors: [light, .clear, light.opacity(0.75)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: diameter * 0.011)
-            Ellipse().fill(light)
-                .frame(width: diameter * 0.225, height: diameter * 0.05)
-                .rotationEffect(.degrees(-41))
-                .offset(x: -diameter * 0.26, y: -diameter * 0.29)
-        }
-        .frame(width: diameter, height: diameter)
-            .background(alignment: .bottom) {
-                Ellipse().fill(Theme.primaryText.opacity(0.12))
-                    .frame(width: diameter * 0.58, height: diameter * 0.044)
-                    .blur(radius: diameter * 0.032)
-                    .offset(y: diameter * 0.046)
+    /// 現行のリザルトと同じ順で、単色の液体と点の手前に透明なガラスを置く。
+    /// 「次へ」で小さい玉をそのまま拡大し、光沢と屈折はどちらもシステムに任せる。
+    private var glassOrbs: some View {
+        GlassEffectContainer(spacing: 0) {
+            ZStack {
+                if reached(.result) && !isIntro {
+                    Color.clear
+                        .frame(width: Self.ballDiameter, height: Self.ballDiameter)
+                        .glassEffect(Glass.clear.interactive(), in: Circle())
+                        .glassEffectID("vertex", in: glassNamespace)
+                        .position(Self.ballCenter)
+                }
+                if reached(.node) {
+                    let diameter: CGFloat = isIntro ? 252 : 48
+                    Color.clear
+                        .frame(width: diameter, height: diameter)
+                        .glassEffect(Glass.clear, in: Circle())
+                        .glassEffectID("minimum", in: glassNamespace)
+                        .position(x: isIntro ? 171 : 259, y: isIntro ? 151 : 280)
+                }
             }
-            .accessibilityHidden(true)
+            .frame(width: 342, height: 320)
+        }
+        .accessibilityHidden(true)
     }
 
     private var summary: some View {
@@ -423,108 +389,6 @@ private struct GoalIntroSequence: View {
             Text(title).font(Typography.caption).foregroundStyle(Theme.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// 正面から見た球の中心面にある点を、ガラスを通して見える位置に移す。
-/// スネルの法則で、画面上の半径 r を通る光線が中心面を横切る半径を求め、逆引きする。
-private nonisolated struct GoalLens {
-    let rect: CGRect
-    let index = 1.5
-    var radius: Double { rect.width / 2 }
-
-    func project(x: Double, y: Double) -> CGPoint {
-        let distance = hypot(x, y) / radius
-        guard distance > 0, distance < 1 else {
-            return CGPoint(x: rect.midX + x, y: rect.midY + y)
-        }
-        var low = distance
-        var high = min(1, distance * index)
-        for _ in 0..<12 {
-            let r = (low + high) / 2
-            let square = r * r
-            let source = r / (square + sqrt((1 - square) * (index * index - square)))
-            if source < distance { low = r } else { high = r }
-        }
-        let scale = (low + high) / (2 * distance)
-        return CGPoint(x: rect.midX + x * scale, y: rect.midY + y * scale)
-    }
-}
-
-private struct GoalRefractedDrop: Shape {
-    var y: Double
-    var radius: Double
-
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(y, radius) }
-        set {
-            y = newValue.first
-            radius = newValue.second
-        }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let lens = GoalLens(rect: rect)
-        var path = Path()
-        // 上端をまたぐ間だけ、球の外から直接見える像から屈折像へ移る。
-        let entry = min(1, max(0, (y + lens.radius + radius) / (3 * radius)))
-        for i in 0..<48 {
-            let angle = 2 * Double.pi * Double(i) / 48
-            let x = radius * cos(angle)
-            let height = y + radius * sin(angle)
-            let image = lens.project(x: x, y: height)
-            let point = CGPoint(x: (rect.midX + x) * (1 - entry) + image.x * entry,
-                                y: (rect.midY + height) * (1 - entry) + image.y * entry)
-            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
-        }
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// 着水点から両側に減衰する波。水面の奥と手前を別々に屈折させ、縁では重ねる。
-private struct GoalLiquidProfile: Shape {
-    var time: Double
-    var back = false
-    var lineOnly = false
-
-    var animatableData: Double {
-        get { time }
-        set { time = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let lens = GoalLens(rect: rect)
-        let before = TimelineSkillFill.level(.open(0.75))
-        let after = TimelineSkillFill.level(.waiting)
-        let rise = time >= 1.1 ? 1 : 1 - exp(-8 * time) * (cos(10 * time) + 0.8 * sin(10 * time))
-        let level = 0.82 * (before + (after - before) * rise)
-        let midY = lens.radius * (1 - 2 * level) / lens.index
-        let halfWidth = sqrt(lens.radius * lens.radius - midY * midY)
-        var path = Path()
-        for i in -80...80 {
-            // 水面を少し上から見た楕円。縁へ向かうほど手前と奥の距離が縮む。
-            let angle = Double(i) * .pi / 160
-            let x = halfWidth * sin(angle)
-            let depth = (back ? -4.6 : 4.6) + ripple(at: abs(x)) * (back ? 0.45 : 1)
-            let point = lens.project(x: x, y: midY + depth * cos(angle))
-            if i == -80 { path.move(to: point) } else { path.addLine(to: point) }
-        }
-        if !lineOnly {
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-            path.closeSubpath()
-        }
-        return path
-    }
-
-    private func ripple(at distance: Double) -> Double {
-        guard time > 0, time < 1.1 else { return 0 }
-        let displacement = distance - 115 * time
-        let crest = -7 * exp(-displacement * displacement / 110)
-        let trough = 5 * exp(-pow(displacement + 14, 2) / 150)
-        let rebound = -10 * exp(-pow((time - 0.2) / 0.07, 2) - distance * distance / 54)
-        return (crest + trough + rebound) * (1 - exp(-28 * time)) * exp(-2.2 * time)
     }
 }
 #endif
