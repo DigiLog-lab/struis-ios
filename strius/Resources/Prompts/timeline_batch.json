@@ -12,16 +12,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "solve",
-              "find_error",
-              "compare",
-              "fill_line",
-              "next_step",
-              "graph_match",
-              "sort",
-              "predict",
-              "inverse",
-              "reason"
+              "solve"
             ]
           },
           "level": {

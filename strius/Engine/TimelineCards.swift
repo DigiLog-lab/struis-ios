@@ -7,7 +7,7 @@ nonisolated enum TimelineCards {
     /// カードの種類。種類を増やすのは開発の作業(種類ごとに画面が要る)。
     nonisolated enum Kind: String, CaseIterable, Sendable {
         case solve
-        case order          // 01 手順の並び替え(2026-12-16 から出さない。前の記録を読むために残す)
+        case order          // 01 手順の並び替え
         case findError = "find_error"     // 02 間違い探し
         case compare        // 03 2つの解き方を比べる
         case fillLine = "fill_line"       // 04 1行だけ穴埋め
@@ -25,6 +25,18 @@ nonisolated enum TimelineCards {
         var needsReading: Bool { self == .solve || self == .fillLine || self == .inverse }
         /// 正答率に数える問題か(解いて撮る問題だけ)。
         var isProblem: Bool { self == .solve }
+        /// もう練習には出さない種類か。2026-12-16 から、練習は紙に解いて撮る問題(solve)だけにした(持ち主の判断。画面で選ぶ・
+        /// 並べる・仕分けるカードは、ページ単位の撮影の流れに割り込んで邪魔だった)。見直しの問い・お知らせ・単元づくりへの
+        /// 案内は練習のカードではないので出す。外した種類も、前の記録を読んで画面に出すために定義と画面は残す。
+        var isRetired: Bool {
+            switch self {
+            case .solve, .guide, .ask, .notice: false
+            case .order, .findError, .compare, .fillLine, .nextStep, .graphMatch, .sort, .predict, .inverse, .reason: true
+            }
+        }
+
+        /// その種類の名前(台帳の `kind`)が、もう練習に出さない種類か。知らない名前は外さない(受け取りの点検で断る)。
+        static func isRetired(_ raw: String) -> Bool { Kind(rawValue: raw)?.isRetired ?? false }
 
         var number: String? {
             switch self {

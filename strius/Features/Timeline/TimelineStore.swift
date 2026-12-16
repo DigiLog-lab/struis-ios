@@ -961,7 +961,7 @@ final class TimelineStore {
     }
     #endif
 
-    /// 採点の結果が出た後、次の 1 枚を決める(AI を待たない)。カードの種類(間違い探し・仕分けなど)は、今日の記録を
+    /// 採点の結果が出た後、次の 1 枚を決める(AI を待たない)。カードは解いて撮る問題だけで(`TimelineCards.Kind.isRetired`)、どの問題にするかは、今日の記録を
     /// 読んだモデルが5枚の中で決める(アプリの決まりで差し込まない)。
     private func decide() async {
         #if DEBUG

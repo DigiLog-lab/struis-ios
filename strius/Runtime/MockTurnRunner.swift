@@ -395,8 +395,6 @@ actor MockTurnRunner: TurnRunning {
             card("solve", level: 3, skillIDs: ["quad.vertex_form", "quad.axis_vs_range"], prompt: "", math: "y = 2x^2 - 8x + 3",
                  question: "0 ≤ x ≤ a（a > 0）のとき、最小値は？", answer: "0 < a < 2 のとき 2a^2 - 8a + 3、2 ≤ a のとき -5", answerExpr: "",
                  checks: [["left": "2*2^2-8*2+3", "right": "-5"]], chain: ["position": 2, "total": 3, "changed": "a", "previous": "0 ≤ x ≤ \(k + 1)"], easier: easier, seconds: 180),
-            card("sort", level: 2, skillIDs: ["quad.axis_vs_range"], prompt: "", math: "", question: "", answer: "", answerExpr: "", checks: [],
-                 chain: NSNull(), easier: NSNull(), seconds: 20),
             card("solve", level: 4, skillIDs: ["quad.vertex_form", "quad.axis_vs_range", "quad.case_split"], prompt: "", math: "y = 2x^2 - 8x + 3",
                  question: "a ≤ x ≤ a + 1 のとき、最小値は？（a の式で）", answer: "a < 1 のとき 2a^2 - 4a - 3、1 ≤ a ≤ 2 のとき -5、2 < a のとき 2a^2 - 8a + 3", answerExpr: "",
                  checks: [["left": "2*(1+1)^2-8*(1+1)+3", "right": "-5"]], chain: ["position": 3, "total": 3, "changed": "a ≤ x ≤ a + 1", "previous": "0 ≤ x ≤ a"],

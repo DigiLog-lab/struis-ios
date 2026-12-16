@@ -116,8 +116,8 @@ final class TimelineTurnsTests: XCTestCase {
         let id = machine.insertBatchRequest(purpose: "cards", request: .emptyObject, accuracy: nil, levelCap: nil)
         let batch = MockTurnRunner.timelineBatch(["allowed_skill_ids": machine.activeSkills.map(\.id)], round: 1)
         let parsed = try TimelineCards.Batch.parse(String(decoding: try JSONSerialization.data(withJSONObject: batch), as: UTF8.self))
-        XCTAssertEqual(machine.applyBatch(id: id, batch: parsed), .applied(cards: 4))
-        XCTAssertEqual(machine.queue.map(\.kind), ["solve", "solve", "sort", "solve"])
+        XCTAssertEqual(machine.applyBatch(id: id, batch: parsed), .applied(cards: 3))
+        XCTAssertEqual(machine.queue.map(\.kind), ["solve", "solve", "solve"])
     }
 
     func testCoordinatorRunsTheBatchTurnWithTheMockRunner() async throws {
@@ -136,7 +136,7 @@ final class TimelineTurnsTests: XCTestCase {
         }
         let machine = try await ledger.read { db in try TimelineMachine(loading: db) }
         XCTAssertEqual(machine.batches[batchID]?.status, "ready")
-        XCTAssertEqual(machine.queue.count, 4, "モックの5枚から手順の並び替えを外した(2026-12-16)")
+        XCTAssertEqual(machine.queue.count, 3, "モックの5枚から画面で答えるカード(並び替え・仕分け)を外した(2026-12-16)")
         XCTAssertEqual(machine.batches[batchID]?.reason.isEmpty, false)
     }
 
