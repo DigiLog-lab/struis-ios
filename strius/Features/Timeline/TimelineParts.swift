@@ -1317,6 +1317,8 @@ nonisolated enum TimelinePlainMath {
                 if end < chars.count, chars[end] == "-" { power.append("⁻"); end += 1 }
                 while end < chars.count, let digit = superscriptDigits[chars[end]] { power.append(digit); end += 1 }
                 guard power.contains(where: { $0 != "⁻" }) else { return nil }
+                // 指数が整数で終わらない(`x^2.5`、`10^-3.5`)時は上付きにできないので、数式に任せる。
+                if end + 1 < chars.count, chars[end] == ".", chars[end + 1].isNumber { return nil }
                 out += power
                 index = end
                 letterRun = 0

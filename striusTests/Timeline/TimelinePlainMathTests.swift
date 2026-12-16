@@ -28,6 +28,12 @@ final class TimelinePlainMathTests: XCTestCase {
     }
 
     /// 簡単な式は数式の書体にせず、UI の書体の文字に直す(2026-12-16、数字だけ書体が違って浮いていた)。
+    func testDecimalExponentsFallBackToMath() {
+        XCTAssertNil(TimelinePlainMath.simplePlain("x^2.5"))
+        XCTAssertNil(TimelinePlainMath.simplePlain("10^-3.5"))
+        XCTAssertNotEqual(TimelineRichText.answerSource("x^2.5"), "x².5")
+    }
+
     func testSimpleFormulasStayInTheUIFont() {
         let mixed = TimelineRichText.answerSource("0 < a < 2 のとき 2a^2 - 8a + 3、2 ≤ a のとき -5")
         XCTAssertEqual(mixed.replacingOccurrences(of: "\u{00A0}", with: " "), "0 < a < 2 のとき 2a² − 8a + 3、2 ≤ a のとき −5")
