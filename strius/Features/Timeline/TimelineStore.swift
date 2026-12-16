@@ -843,9 +843,18 @@ final class TimelineStore {
 
     /// 結果の画面の「質問」から、判定に納得できないと伝える。その答案を見直しに回す。
     /// 判定に納得できない: 答案を見直しに回す。`attemptID` を渡さなければ、今の結果の答案(iPhone のページでは結果の行の答案を渡す)。
-    func dispute(_ text: String, attemptID given: String? = nil) async {
+    /// `images` は添えた画像(JPEG)。答案の写真と同じ所に置き、見直しの依頼に付ける。
+    func dispute(_ text: String, images: [Data] = [], attemptID given: String? = nil) async {
         guard let attemptID = given ?? lastAttempt?.id else { return }
-        await commit { machine in machine.recordDispute(attemptID: attemptID, text: text) }
+        var paths: [String] = []
+        if !images.isEmpty {
+            try? StruisPaths.prepare()
+            for data in images {
+                let relative = "timeline-dispute-\(LedgerID.make()).jpg"
+                if (try? data.write(to: StruisPaths.captures.appendingPathComponent(relative), options: .atomic)) != nil { paths.append(relative) }
+            }
+        }
+        await commit { machine in machine.recordDispute(attemptID: attemptID, text: text, imagePaths: paths) }
         await turns.startTimeline(kind: .timelineReview, targetID: attemptID, prefetch: true)
     }
 

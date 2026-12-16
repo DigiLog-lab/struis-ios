@@ -1,4 +1,5 @@
 import PencilKit
+import PhotosUI
 import SwiftUI
 
 /// 起動したら最初に出る、1問ずつの全画面の「タイムライン」(Issue #46)。ブランド名は出さない。
@@ -1215,7 +1216,7 @@ struct LearningTimelineView: View {
                             Button("やめる", role: .cancel) {}
                         }
                         .sheet(isPresented: $isDisputePresented) {
-                            TimelineDisputeSheet(draft: $disputeDraft) { text in Task { await store.dispute(text) } }
+                            TimelineDisputeSheet(draft: $disputeDraft) { text, images in Task { await store.dispute(text, images: images) } }
                         }
                     // 撮る・書くカードはいつでも、選ぶ・並べる・仕分けるカードは間違えた時に「解説」を出す。
                     if showsExplain(card) {
@@ -1472,7 +1473,7 @@ struct LearningTimelineView: View {
                     }
                 }
                 .sheet(isPresented: $isDisputePresented) {
-                    TimelineDisputeSheet(draft: $disputeDraft) { text in Task { await store.dispute(text, attemptID: attemptID) } }
+                    TimelineDisputeSheet(draft: $disputeDraft) { text, images in Task { await store.dispute(text, images: images, attemptID: attemptID) } }
                 }
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -1714,55 +1715,120 @@ private struct TimelineSwipeHint: View {
 }
 
 /// 判定に納得できない時に、答案を見直しに回す画面。前は通知(alert)の 1 行の欄で、字も欄も小さく書きにくかった(2026-12-16、
-/// 持ち主の指摘)。どこが違うと思うかは書かなくても送れる。
+/// 持ち主の指摘)。シートも入力欄も Liquid Glass で、後ろの結果がうっすら透ける。どこが違うと思うかは書かなくても送れる。
+/// 書き直した紙や参考書の解答などの画像も添えられる(見直しの依頼に付く)。
 struct TimelineDisputeSheet: View {
     @Binding var draft: String
-    let onSend: (String) -> Void
+    let onSend: (String, [Data]) -> Void
+    static let maxImages = 4
+
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var images: [DisputeImage] = []
+    @State private var isLoadingImages = false
+
+    struct DisputeImage: Identifiable {
+        let id = UUID()
+        let preview: UIImage
+        let jpeg: Data
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("判定に納得できない")
-                .font(Typography.sans(size: 22, weight: .bold))
-                .foregroundStyle(Theme.primaryText)
-            Text("この答案を見直します。見直した結果は、区切りのよいところでお知らせします。")
-                .font(Typography.sans(size: 16))
-                .foregroundStyle(Theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            ZStack(alignment: .topLeading) {
-                TextEditor(text: $draft)
-                    .font(Typography.sans(size: 17))
-                    .scrollContentBackground(.hidden)
-                    .focused($focused)
-                    .padding(10)
-                    .accessibilityIdentifier("timeline-dispute-text")
-                if draft.isEmpty {
-                    Text("どこが違うと思うか(書かなくても送れます)")
-                        .font(Typography.sans(size: 17))
-                        .foregroundStyle(Theme.secondaryText.opacity(0.7))
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 18)
-                        .allowsHitTesting(false)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("判定に納得できない")
+                    .font(Typography.sans(size: 22, weight: .bold))
+                    .foregroundStyle(Theme.primaryText)
+                Text("この答案を見直します。見直した結果は、区切りのよいところでお知らせします。")
+                    .font(Typography.sans(size: 16))
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                editor
+                attachments
+                // 2 つのボタンは同じ大きさで並べる。文字サイズが大きくて入らない時は縦に並べる。
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { buttons }
+                    VStack(spacing: 10) { buttons }
                 }
+                .font(Typography.sans(size: 17, weight: .bold))
             }
-            .frame(minHeight: 140, maxHeight: 220)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.secondaryText.opacity(0.2)))
-            // 2 つのボタンは同じ大きさで並べる。文字サイズが大きくて入らない時は縦に並べる。
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { buttons }
-                VStack(spacing: 10) { buttons }
-            }
-            .font(Typography.sans(size: 17, weight: .bold))
+            .padding(24)
         }
-        .padding(24)
-        .presentationDetents([.medium, .large])
+        .scrollBounceBehavior(.basedOnSize)
+        // シートの面は Liquid Glass にして、後ろの結果をうっすら透かす。iOS 26 のシートは、高さいっぱいに広げると
+        // (キーボードを出すと広がる)不透明な面になるので、面は自分で敷く。
+        .presentationBackground {
+            Rectangle().fill(.clear)
+                .glassEffect(.clear.tint(Theme.ground.opacity(0.18)), in: .rect(cornerRadius: 34, style: .continuous))
+                .ignoresSafeArea()
+        }
+        // 高さは半分で止める(高さいっぱいにすると、後ろの結果が隠れて透ける意味が無い)。キーボードが出ても広げない。
+        .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
-        .presentationBackground(Theme.ground)
-        .onAppear { focused = true }
+        .presentationBackgroundInteraction(.disabled)
+        .onChange(of: pickerItems) { _, items in Task { await load(items) } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-dispute-sheet")
+    }
+
+    private var editor: some View {
+        ZStack(alignment: .topLeading) {
+            TextEditor(text: $draft)
+                .font(Typography.sans(size: 17))
+                .scrollContentBackground(.hidden)
+                .focused($focused)
+                .padding(10)
+                .accessibilityIdentifier("timeline-dispute-text")
+            if draft.isEmpty {
+                Text("どこが違うと思うか(書かなくても送れます)")
+                    .font(Typography.sans(size: 17))
+                    .foregroundStyle(Theme.secondaryText.opacity(0.7))
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 18)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(minHeight: 130, maxHeight: 200)
+        .glassEffect(.clear.tint(Color.white.opacity(0.12)).interactive(), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    /// 添えた画像の小さな絵と、画像を足すボタン。
+    private var attachments: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(images) { image in
+                    Image(uiImage: image.preview)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(alignment: .topTrailing) {
+                            Button { images.removeAll { $0.id == image.id } } label: {
+                                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).frame(width: 24, height: 24)
+                            }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                            .offset(x: 6, y: -6)
+                            .accessibilityLabel("この画像を外す")
+                        }
+                        .padding(.top, 6)
+                }
+                if images.count < Self.maxImages {
+                    PhotosPicker(selection: $pickerItems, maxSelectionCount: Self.maxImages - images.count, matching: .images) {
+                        Label(images.isEmpty ? "画像を添える" : "足す", systemImage: isLoadingImages ? "hourglass" : "photo.badge.plus")
+                            .font(Typography.sans(size: 15, weight: .bold))
+                            .padding(.horizontal, 16)
+                            .frame(height: 48)
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(isLoadingImages)
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("timeline-dispute-add-image")
+                }
+            }
+            .padding(.trailing, 8)
+        }
     }
 
     @ViewBuilder
@@ -1774,12 +1840,37 @@ struct TimelineDisputeSheet: View {
         .accessibilityIdentifier("timeline-dispute-cancel")
         Button {
             let text = draft
+            let data = images.map(\.jpeg)
             dismiss()
-            onSend(text)
+            onSend(text, data)
         } label: {
             Text("見直してもらう").lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 14)
         }
         .struisPrimaryButton()
+        .disabled(isLoadingImages)
         .accessibilityIdentifier("timeline-dispute-send")
+    }
+
+    /// 選んだ写真を読み、長い辺を縮めた JPEG にする(見直しの依頼でも同じ大きさに縮める)。
+    private func load(_ items: [PhotosPickerItem]) async {
+        guard !items.isEmpty else { return }
+        isLoadingImages = true
+        defer { isLoadingImages = false; pickerItems = [] }
+        for item in items where images.count < Self.maxImages {
+            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { continue }
+            let scaled = Self.downscaled(image, maxDimension: CGFloat(TimelineCaptureImage.requestMaxDimension))
+            guard let jpeg = scaled.jpegData(compressionQuality: 0.85) else { continue }
+            images.append(DisputeImage(preview: scaled, jpeg: jpeg))
+        }
+    }
+
+    static func downscaled(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
+        let longest = max(image.size.width, image.size.height)
+        guard longest > maxDimension, longest > 0 else { return image }
+        let scale = maxDimension / longest
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
     }
 }

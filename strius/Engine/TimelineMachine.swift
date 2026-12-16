@@ -1414,9 +1414,10 @@ nonisolated struct TimelineMachine {
     }
 
     /// 生徒が判定に納得できないと伝えた(結果の画面の「質問」から)。見直しに回す。
-    mutating func recordDispute(attemptID: String, text: String) {
+    mutating func recordDispute(attemptID: String, text: String, imagePaths: [String] = []) {
         guard var row = attempts[attemptID] else { return }
         row.dispute = text.isEmpty ? "判定に納得できない" : text
+        row.disputeImagePaths = imagePaths.isEmpty ? nil : imagePaths
         row.reviewedAt = nil
         row.disputedAt = now()
         put("timeline.attempt_disputed", row)
