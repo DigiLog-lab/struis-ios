@@ -148,7 +148,7 @@ struct LearningTimelineView: View {
                     liquid.markCenter = frame.map { CGPoint(x: $0.midX, y: $0.midY) }
                     if let frame { liquid.markRadius = frame.width / 2 }
                 }
-                .offset(y: min(0, dragOffset) * 0.35)
+                .offset(y: layout.isPad ? followOffset : 0)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TimelineInkSpace.name)) } action: { inkArea = $0 }
                 if !layout.isPad && showsNextStrip { nextStrip }
             }
@@ -261,7 +261,7 @@ struct LearningTimelineView: View {
                 .interactiveDismissDisabled()
         }
         .animation(.easeInOut(duration: Theme.Duration.standard), value: store.phase)
-        .animation(.easeInOut(duration: Theme.Duration.standard), value: store.currentID)
+        .animation(problemTurnAnimation, value: store.currentID)
         // 保護者の同意を待っている間は始めない。同意すると id が変わり、ここで始める。
         .task(id: needsGuardianConsent) {
             guard !needsGuardianConsent else { return }
@@ -457,11 +457,15 @@ struct LearningTimelineView: View {
             .padding(.bottom, layout.isPad ? stripHeight + 8 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         } else {
+            // 目印を上に送っている間は、問題の中身だけが指に付いて上がる。問題が替わる時に上へ抜ける問題と一緒に、
+            // 上の帯(単元・解く範囲)に重ならないように、問題の欄の外は描かない(前は欄ごと上がって帯に重なっていた)。
             content
+                .offset(y: followOffset)
                 .padding(.leading, 24)
                 .padding(.trailing, contentTrailing)
                 .padding(.top, 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
         }
     }
 
@@ -898,6 +902,10 @@ struct LearningTimelineView: View {
                     }
                 }
                 .timelineInkFingerPassThrough(isEnabled: isProblemScrolling)
+                // 問題が替わったら、前の問題は上へ抜け、次の問題は下から上がる(上に送ったと分かるように。2026-12-16、
+                // 前は同じ場所で薄く入れ替わるだけで、送ったのか分かりにくかった)。動きを減らす設定では入れ替えるだけ。
+                .id(card.id)
+                .transition(problemTurn)
                 .overlay {
                     if case .grading = store.phase {
                         Color.clear.contentShape(Rectangle())
@@ -938,6 +946,20 @@ struct LearningTimelineView: View {
         TimelineReviewChip(count: store.reviewPendingIDs.count) { store.openReview() }
             // iPad では書く面が上の帯まで覆うので、チップは指を通す。
             .timelineInkPassThrough()
+    }
+
+    /// 目印を上に送っている間、指に付いて上がる量。
+    private var followOffset: CGFloat { min(0, dragOffset) * 0.35 }
+
+    /// 問題が替わる時の動き(上へ送る向き)。
+    private var problemTurn: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(insertion: .offset(y: 160).combined(with: .opacity),
+                           removal: .offset(y: -160).combined(with: .opacity))
+    }
+
+    private var problemTurnAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: Theme.Duration.standard) : .spring(response: 0.42, dampingFraction: 0.88)
     }
 
     /// 解いている間の問題の列。
