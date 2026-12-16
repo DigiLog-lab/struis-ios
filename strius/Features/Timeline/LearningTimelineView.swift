@@ -1171,47 +1171,26 @@ struct LearningTimelineView: View {
 
     // MARK: 下の帯
 
+    /// 下の目印: 上にスワイプすると次へ進めることを示す。2026-12-16 から次の問題の中身は出さない(持ち主の判断。1 行に
+    /// 押し込んだ式が崩れやすく、先の問題が見えているのも邪魔だった)。ここを上に送ると進む(結果の後と、⑴〜⑷)。
     private var nextStrip: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                if isPageLast {
-                    // ⑸: 撮ると次のページへ。1 行は次のページの ⑴ の問題。上に送っても進まない。
-                    Label("撮ると次のページ", systemImage: TimelineSymbol.camera).font(Typography.sans(size: 13, weight: .bold))
-                        .accessibilityIdentifier("timeline-strip-capture-next")
-                } else if let next = store.upcoming {
-                    if let name: String = stepUpSkillName(next) {
-                        // 区切りの直後の 1 枚: 新しく使うスキルの名前を、まだ空の粒と一緒に出す(言葉での誘いは足さない)。
-                        HStack(spacing: 6) {
-                            Circle().strokeBorder(Theme.accentColor, lineWidth: 1.5).frame(width: 12, height: 12)
-                            Text(name).font(Typography.sans(size: 13, weight: .bold)).lineLimit(1)
-                        }
-                        .accessibilityIdentifier("timeline-step-up-label")
-                    } else {
-                        Label(stripLabel(next), systemImage: stripSymbol(next)).font(Typography.sans(size: 13, weight: .bold))
-                    }
-                }
-                Spacer()
+        VStack(spacing: 4) {
+            if isPageLast {
+                // ⑸: 撮ると次のページへ。上に送っても進まない。
+                Label("撮ると次のページ", systemImage: TimelineSymbol.camera)
+                    .accessibilityIdentifier("timeline-strip-capture-next")
+            } else if canAdvance {
+                TimelineSwipeHint(animated: !reduceMotion)
+                Text(store.phase == .result ? "上にスワイプで次へ" : "上にスワイプで次の問題")
+            } else {
+                Text("用意しています")
             }
-            .foregroundStyle(Theme.secondaryText)
-            // 高さは決めておく(上下に高い式で帯の高さが変わらないように)。積分の上下の端まで入る高さにする(前は 26pt で下が切れた)。
-            ProblemCatalogRichText(text: stripLine, font: Typography.sans(size: 16, weight: .medium), katexFontSize: 15,
-                                   color: UIColor(Theme.primaryText), lineLimit: 1, maxKatexHeight: 44)
-                .foregroundStyle(Theme.primaryText)
-                .frame(height: 44, alignment: .leading)
-                .clipped()
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 16)
-        .padding(.bottom, 22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // 面はホームインジケータの下(画面の下端)まで伸ばす。前の「高さ 40 の面を下へずらす」形は描かれず、帯の下に地の色の隙間が残っていた。
-        .background {
-            UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
-                .fill(Theme.card)
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .shadow(color: .black.opacity(0.06), radius: 8, y: -2)
-        .opacity(isPageLast ? 0.5 : 1)
+        .font(Typography.sans(size: 13, weight: .bold))
+        .foregroundStyle(Theme.secondaryText)
+        .padding(.top, 10)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         // 帯を上に送るのは「次へ」だけ(答えは送るボタンを上に引いて送る。帯で送ると、送る方法が2つになり誤って送りやすい)。
         .gesture(swipeUp, isEnabled: canAdvance)
@@ -1224,16 +1203,15 @@ struct LearningTimelineView: View {
         }
     }
 
-    /// 下の帯に出すものがある(次の問題か「用意しています」)。無い時は帯を出さない(2026-12-07: iPad で次の問題がまだ無い時、
-    /// 中身の無い帯の面だけが問題のパネルの下に残っていた)。iPad の問題のパネルは、帯が無ければ画面の下まで伸ばす。
+    /// 下の目印を出す時: 上に送って進める時、⑸(撮ると次のページ)、次の問題を用意している間。
     private var showsNextStrip: Bool {
-        !stripSource.isEmpty
+        canAdvance || isPageLast || store.phase == .waiting
     }
 
     private var isGrading: Bool { if case .grading = store.phase { true } else { false } }
     private var isResult: Bool { if case .result = store.phase { true } else { false } }
 
-    /// 下の帯の 1 行。問題文の改行(条件ごとの改行、#176)は空白にして 1 行に続ける(改行のままだと帯の中で 2 行目が切れる)。
+    /// 次の問題の 1 行(ゴールの結果の画面で使う)。問題文の改行(条件ごとの改行、#176)は空白にして 1 行に続ける(改行のままだと帯の中で 2 行目が切れる)。
     private var stripLine: String {
         stripSource.replacingOccurrences(of: "\n", with: " ")
     }
@@ -1256,23 +1234,6 @@ struct LearningTimelineView: View {
     private func stepUpSkillName(_ next: TimelineCardRecord) -> String? {
         guard let step: TimelineStepUp = store.stepUp, step.cardID == next.id else { return nil }
         return store.machine.skills[step.skillID].map { MathPlainText.preview($0.name) }
-    }
-
-    private func stripLabel(_ next: TimelineCardRecord) -> String {
-        if next.origin == "easier" { return "一段戻す" }
-        if next.origin == "variant" { return "数値を変えて" }
-        if next.kind == TimelineCards.Kind.ask.rawValue || next.kind == TimelineCards.Kind.notice.rawValue { return TimelineCards.Kind(rawValue: next.kind)?.title ?? "" }
-        if let current = store.current, let chain = TimelineRules.chainID(next), chain == TimelineRules.chainID(current) { return "続き" }
-        if next.origin == "rapid" || next.level <= 1 { return "\(next.estimatedSeconds)秒" }
-        if let kind = TimelineCards.Kind(rawValue: next.kind), kind != .solve { return kind.title }
-        return TimelineRules.chainPosition(next) != nil ? "続き" : "次"
-    }
-
-    private func stripSymbol(_ next: TimelineCardRecord) -> String {
-        if next.origin == "easier" { return TimelineSymbol.back }
-        if next.origin == "variant" { return TimelineSymbol.variant }
-        if next.origin == "rapid" || next.level <= 1 { return TimelineSymbol.clock }
-        return TimelineSymbol.chain
     }
 
     private var swipeUp: some Gesture {
@@ -1629,4 +1590,24 @@ private struct TimelinePageResultID: Identifiable {
 /// このページの結果の行から開く、1 問の結果(答案の ID)。
 private struct TimelinePageDetail: Identifiable {
     let id: String
+}
+
+/// 上にスワイプできることを示す、上向きの山形 2 つ。動きを減らす設定の時は止めておく。
+private struct TimelineSwipeHint: View {
+    let animated: Bool
+    @State private var raised = false
+
+    var body: some View {
+        VStack(spacing: -6) {
+            Image(systemName: "chevron.compact.up").opacity(0.45)
+            Image(systemName: "chevron.compact.up")
+        }
+        .font(.system(size: 22, weight: .semibold))
+        .offset(y: raised ? -5 : 0)
+        .onAppear {
+            guard animated else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { raised = true }
+        }
+        .accessibilityHidden(true)
+    }
 }
