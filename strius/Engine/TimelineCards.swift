@@ -7,7 +7,7 @@ nonisolated enum TimelineCards {
     /// カードの種類。種類を増やすのは開発の作業(種類ごとに画面が要る)。
     nonisolated enum Kind: String, CaseIterable, Sendable {
         case solve
-        case order          // 01 手順の並び替え
+        case order          // 01 手順の並び替え(2026-12-16 から出さない。前の記録を読むために残す)
         case findError = "find_error"     // 02 間違い探し
         case compare        // 03 2つの解き方を比べる
         case fillLine = "fill_line"       // 04 1行だけ穴埋め

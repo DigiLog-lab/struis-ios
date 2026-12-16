@@ -401,10 +401,18 @@ actor MockTurnRunner: TurnRunning {
                  question: "a ≤ x ≤ a + 1 のとき、最小値は？（a の式で）", answer: "a < 1 のとき 2a^2 - 4a - 3、1 ≤ a ≤ 2 のとき -5、2 < a のとき 2a^2 - 8a + 3", answerExpr: "",
                  checks: [["left": "2*(1+1)^2-8*(1+1)+3", "right": "-5"]], chain: ["position": 3, "total": 3, "changed": "a ≤ x ≤ a + 1", "previous": "0 ≤ x ≤ a"],
                  easier: easier, howto: howto, seconds: 300),
-            card("order", level: 2, skillIDs: ["quad.vertex_form"], prompt: "y = 2x^2 - 8x + 3 の最小値", math: "", question: "", answer: "", answerExpr: "", checks: [],
-                 chain: NSNull(), easier: NSNull(), seconds: 30),
         ]
-        return ["reason": "平方完成が定着しているので、範囲つきの最大最小を続きで上げる", "cards": cards, "rapid": [], "wanted_prerequisites": [], "graph_ops": []]
+        // 段の上限(全体の `level_cap` と、スキルごとの `skill_level_caps`)を守る。本物のモデルは指示で守る。守らないと、
+        // 間が空いて上限が 1 になった人(`-persona-returning`)の5枚が全部断られ、タイムラインが行き止まりになる。
+        let levelCap = (request["level_cap"] as? NSNumber)?.intValue
+        let skillCaps = (request["skill_level_caps"] as? JSONObject ?? [:]).compactMapValues { ($0 as? NSNumber)?.intValue }
+        let capped = cards.map { card -> JSONObject in
+            var card = card
+            let limits = (card["skills"] as? [String] ?? []).compactMap { skillCaps[$0] } + [levelCap].compactMap { $0 }
+            if let limit = limits.min(), let level = card["level"] as? Int, level > limit { card["level"] = max(1, limit) }
+            return card
+        }
+        return ["reason": "平方完成が定着しているので、範囲つきの最大最小を続きで上げる", "cards": capped, "rapid": [], "wanted_prerequisites": [], "graph_ops": []]
     }
 
     /// 画面の確かめ用: `STRUIS_MOCK_TIMELINE_BATCH_FILE`(`cards` を持つ JSON。`TimelineFigureLiveTests` の figure_live.json など)の

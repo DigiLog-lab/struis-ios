@@ -13,7 +13,6 @@
             "type": "string",
             "enum": [
               "solve",
-              "order",
               "find_error",
               "compare",
               "fill_line",

@@ -36,10 +36,22 @@ final class TimelineMachineTests: XCTestCase {
     func testDerivedKindsAreBuiltWhenTheBatchAsksForThem() throws {
         var machine = F.machine()
         let id = machine.insertBatchRequest(purpose: "cards", request: .emptyObject, accuracy: nil, levelCap: nil)
-        _ = machine.applyBatch(id: id, batch: try F.batch(cards: [F.draftJSON(kind: "order"), F.draftJSON(kind: "sort")]))
-        XCTAssertEqual(machine.queue.map(\.kind), ["order", "sort"])
-        XCTAssertNotNil(machine.queue[0].payload["shuffled"])
+        _ = machine.applyBatch(id: id, batch: try F.batch(cards: [F.draftJSON(kind: "find_error"), F.draftJSON(kind: "sort")]))
+        XCTAssertEqual(machine.queue.map(\.kind), ["find_error", "sort"])
+        XCTAssertNotNil(machine.queue[0].payload["lines"])
         XCTAssertEqual(machine.queue[1].prompt, "軸 x = 2 を含む範囲を右に、含まない範囲を左に分けなさい。")
+    }
+
+    /// 手順の並び替え(01)は 2026-12-16 から出さない。返事に入っていても作り直しは頼まずにその 1 枚だけ落とし、
+    /// 前に作って手元に残っている分も、次に出すカードの列に入れない。
+    func testOrderCardsAreDroppedWithoutARetryAndLeftoversAreNotQueued() throws {
+        var machine = F.machine()
+        machine.put("test", F.card("old-order", kind: "order", position: 0))
+        let id = machine.insertBatchRequest(purpose: "cards", request: .emptyObject, accuracy: nil, levelCap: nil)
+        let result = machine.applyBatch(id: id, batch: try F.batch(cards: [F.draftJSON(kind: "solve"), F.draftJSON(kind: "order"), F.draftJSON(kind: "sort")]))
+        XCTAssertEqual(result, .applied(cards: 2))
+        XCTAssertEqual(machine.batches[id]?.retries, 0)
+        XCTAssertEqual(machine.queue.map(\.kind), ["solve", "sort"])
     }
 
     private func gradingJSON(verdict: String, keySuspect: Bool = false, errors: [[String: String]] = []) throws -> TimelineMachine.Grading {
