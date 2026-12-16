@@ -152,6 +152,7 @@ struct TimelinePageResultScreen: View {
             .padding(.top, 28)
             .padding(.bottom, 20)
             ScrollView {
+                GlassEffectContainer(spacing: 10) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         rowView(row, shown: index < shownRows)
@@ -166,6 +167,7 @@ struct TimelinePageResultScreen: View {
                         .padding(.top, 22)
                         .opacity(shownRows >= rows.count ? 1 : 0)
                     }
+                }
                 }
                 // カードの影が切れないよう、スクロールの範囲を画面の端まで広げて中で余白を取る(範囲の縁で影が切れて、
                 // 灰色の四角が透けていた)。
@@ -202,29 +204,32 @@ struct TimelinePageResultScreen: View {
 
     private func rowView(_ row: TimelinePageRow, shown: Bool) -> some View {
         Button { if row.attempt?.capturePath != nil || row.postponed { onOpen(row) } } label: {
-            HStack(alignment: .center, spacing: 12) {
-                HStack(alignment: .top, spacing: 14) {
-                    // 番号は UI の書体の数字で(`⑴` の字は書体が違って浮いた。判定の色の丸は判定の印と重なって冗長だった。2026-12-16)。
-                    Text("(\(row.number))")
-                        .font(Typography.sans(size: 16, weight: .bold))
-                        .foregroundStyle(Theme.secondaryText)
-                        .monospacedDigit()
-                        .frame(width: 30, alignment: .leading)
-                    // 判定を上、答えをその下に置き、答えに行の幅をほぼ全部使わせる(2026-12-16)。
-                    VStack(alignment: .leading, spacing: 6) {
-                        verdict(row, shown: shown)
-                        // 行の名前は、その問題に自分が書いた答え(読めた時)。前は単元の名前(「平方完成」)で、同じ単元の 5 問が
-                        // 同じ文言で並び、どれがどの問題か分からなかった(2026-12-16)。答えが無い時は問い、それも無ければ単元の名前。
-                        TimelineRichText(text: rowTitle(row), size: 17, color: Theme.primaryText, plainMath: !(row.attempt?.learnerAnswer ?? "").isEmpty)
+            // 1 行は「番号・答え・判定の印」だけ。前は番号・印・「正解」の字・答え・矢印を 2 段に詰め、ごちゃついていた
+            // (2026-12-16)。正解の時は ○ だけ、そうでない時だけ答えの下に短く理由を出す。面は Liquid Glass。
+            HStack(alignment: .center, spacing: 14) {
+                Text("\(row.number)")
+                    .font(Typography.sans(size: 15, weight: .bold))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .monospacedDigit()
+                    .frame(width: 16, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    // 行の名前は、その問題に自分が書いた答え(読めた時)。前は単元の名前(「平方完成」)で、同じ単元の 5 問が
+                    // 同じ文言で並び、どれがどの問題か分からなかった(2026-12-16)。答えが無い時は問い、それも無ければ単元の名前。
+                    TimelineRichText(text: rowTitle(row), size: 17, color: Theme.primaryText, plainMath: !(row.attempt?.learnerAnswer ?? "").isEmpty)
+                    if let note = verdictNote(row) {
+                        Text(note)
+                            .font(Typography.sans(size: 13, weight: .bold))
+                            .foregroundStyle(tone(row))
+                            .opacity(shown ? 1 : 0)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.tertiaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                verdictMark(row, shown: shown)
             }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 14)
-            .struisSurface(radius: 20)
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.vertical, 16)
+            .padding(.horizontal, 18)
+            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
         // 判定の文字は行が出るまで見えない(不透明度 0)ので、読み上げの文は動きと関係なく決める。
@@ -234,23 +239,21 @@ struct TimelinePageResultScreen: View {
         .accessibilityIdentifier("timeline-page-row-\(row.number)")
     }
 
+    /// 行の右の印: ○・×。あとで・採点できなかった時は印を出さない(理由は答えの下の字で)。
     @ViewBuilder
-    private func verdict(_ row: TimelinePageRow, shown: Bool) -> some View {
-        if row.postponed {
-            Text("あとで").font(Typography.sans(size: 15, weight: .medium)).foregroundStyle(Theme.secondaryText)
-                .opacity(shown ? 1 : 0)
-        } else if let attempt = row.attempt, attempt.verdict == "correct" || attempt.verdict == "wrong" {
-            let correct = attempt.verdict == "correct"
-            HStack(spacing: 8) {
-                TimelinePageMark(correct: correct, shown: shown)
-                Text(correct ? "正解" : (attempt.grade == "partial" ? "途中に誤り" : "誤答"))
-                    .font(Typography.sans(size: 15, weight: .bold))
-                    .foregroundStyle(correct ? Theme.growthColor : Theme.regressColor)
-                    .opacity(shown ? 1 : 0)
-            }
-        } else {
-            Text("採点できませんでした").font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
-                .opacity(shown ? 1 : 0)
+    private func verdictMark(_ row: TimelinePageRow, shown: Bool) -> some View {
+        if !row.postponed, let verdict = row.attempt?.verdict, verdict == "correct" || verdict == "wrong" {
+            TimelinePageMark(correct: verdict == "correct", shown: shown, size: 22)
+        }
+    }
+
+    /// 答えの下の短い理由。正解の時は出さない(○ で足りる)。
+    private func verdictNote(_ row: TimelinePageRow) -> String? {
+        if row.postponed { return "あとで" }
+        switch row.attempt?.verdict {
+        case "correct": return nil
+        case "wrong": return row.attempt?.grade == "partial" ? "途中に誤り" : "誤答"
+        default: return "採点できませんでした"
         }
     }
 
@@ -310,8 +313,8 @@ struct TimelinePageResultScreen: View {
 struct TimelinePageMark: View {
     let correct: Bool
     let shown: Bool
+    var size: CGFloat = 17
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let size: CGFloat = 17
 
     var body: some View {
         Group {
