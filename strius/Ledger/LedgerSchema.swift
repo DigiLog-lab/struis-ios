@@ -119,6 +119,8 @@ nonisolated enum LedgerSchema {
         try addTimelineReview(db)
         try addTimelineLog(db)
         try addTimelinePages(db)
+        // 判定に納得できない時の画像の列(v9)。足し忘れると、作り直した台帳に答案を書けなかった(同期のテストで見つけた)。
+        try addDisputeImages(db)
     }
 
     static func addTimelinePages(_ db: Database) throws {
