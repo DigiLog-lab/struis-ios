@@ -280,10 +280,16 @@ private struct GoalIntroSequence: View {
         let copper = Theme.accentColor
         let opacity = TimelineSkillFill.opacity(reached(.splash) ? .waiting : .open(0.75))
         return ZStack {
-            GoalLiquidProfile(time: time, back: true).fill(copper.opacity(0.22))
+            GoalLiquidProfile(time: time, back: true)
+                .fill(LinearGradient(colors: [copper.opacity(0.42), copper.opacity(0.13), copper.opacity(0.32)],
+                                     startPoint: .leading, endPoint: .trailing))
             GoalLiquidProfile(time: time)
-                .fill(LinearGradient(colors: [copper.opacity(opacity * 0.8), copper.opacity(opacity)],
-                                     startPoint: .center, endPoint: .bottom))
+                .fill(RadialGradient(stops: [
+                    .init(color: copper.opacity(opacity * 0.75), location: 0),
+                    .init(color: copper.opacity(opacity), location: 0.74),
+                    .init(color: copper.opacity(opacity * 0.5), location: 0.92),
+                    .init(color: copper.opacity(opacity), location: 1),
+                ], center: .center, startRadius: 0, endRadius: 75))
             GoalLiquidProfile(time: time, back: true, lineOnly: true)
                 .stroke(copper.opacity(0.7), lineWidth: 0.9)
             GoalLiquidProfile(time: time, lineOnly: true)
@@ -343,7 +349,8 @@ private struct GoalIntroSequence: View {
         let light = Color.white.opacity(scheme == .light ? 0.92 : 0.42)
         let shade = Theme.primaryText.opacity(scheme == .light ? 0.14 : 0.06)
         return ZStack {
-            Color.clear.glassEffect(.clear, in: Circle()).opacity(filled ? 1 : 0.24)
+            // ガラスの縁が背後の像を大きくずらす部分でも、落ちる点を見失わせない。
+            Color.clear.glassEffect(.clear, in: Circle()).opacity(filled ? 0.56 : 0.24)
             Circle().fill(LinearGradient(stops: [
                 .init(color: light.opacity(0.38), location: 0),
                 .init(color: .clear, location: 0.58),
@@ -459,9 +466,15 @@ private struct GoalRefractedDrop: Shape {
     func path(in rect: CGRect) -> Path {
         let lens = GoalLens(rect: rect)
         var path = Path()
+        // 上端をまたぐ間だけ、球の外から直接見える像から屈折像へ移る。
+        let entry = min(1, max(0, (y + lens.radius + radius) / (3 * radius)))
         for i in 0..<48 {
             let angle = 2 * Double.pi * Double(i) / 48
-            let point = lens.project(x: radius * cos(angle), y: y + radius * sin(angle))
+            let x = radius * cos(angle)
+            let height = y + radius * sin(angle)
+            let image = lens.project(x: x, y: height)
+            let point = CGPoint(x: (rect.midX + x) * (1 - entry) + image.x * entry,
+                                y: (rect.midY + height) * (1 - entry) + image.y * entry)
             if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }
         path.closeSubpath()
@@ -490,10 +503,11 @@ private struct GoalLiquidProfile: Shape {
         let halfWidth = sqrt(lens.radius * lens.radius - midY * midY)
         var path = Path()
         for i in -80...80 {
-            let u = Double(i) / 80
-            let x = halfWidth * u
-            let depth = (back ? -2.1 : 1.1) + ripple(at: abs(x)) * (back ? 0.45 : 1)
-            let point = lens.project(x: x, y: midY + depth * (1 - u * u))
+            // 水面を少し上から見た楕円。縁へ向かうほど手前と奥の距離が縮む。
+            let angle = Double(i) * .pi / 160
+            let x = halfWidth * sin(angle)
+            let depth = (back ? -4.6 : 4.6) + ripple(at: abs(x)) * (back ? 0.45 : 1)
+            let point = lens.project(x: x, y: midY + depth * cos(angle))
             if i == -80 { path.move(to: point) } else { path.addLine(to: point) }
         }
         if !lineOnly {
