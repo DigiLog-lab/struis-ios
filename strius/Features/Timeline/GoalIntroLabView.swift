@@ -10,7 +10,7 @@ struct GoalIntroLabView: View {
 
     private enum Step: Int {
         case tree, zoom, result, curve, vertex, point, drop, splash, progress, link, node
-        case intro, explanation, exercise
+        case intro, explanation
 
         /// この場面の開始から次の場面までの秒数と、切り替えに使う動き。
         var transition: (after: Double, next: Step, motion: Animation)? {
@@ -26,7 +26,7 @@ struct GoalIntroLabView: View {
             case .progress: (0.38, .link, .easeInOut(duration: 0.42))
             case .link: (0.38, .node, .spring(duration: 0.55, bounce: 0.2))
             case .intro: (0.86, .explanation, .easeOut(duration: 0.35))
-            case .node, .explanation, .exercise: nil
+            case .node, .explanation: nil
             }
         }
     }
@@ -65,9 +65,6 @@ struct GoalIntroLabView: View {
             }
 
             nextButton
-                .opacity(step == .exercise ? 0 : 1)
-                .allowsHitTesting(step != .exercise)
-                .accessibilityHidden(step == .exercise)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 12)
@@ -93,7 +90,8 @@ struct GoalIntroLabView: View {
     private var nextButton: some View {
         Button {
             if isIntro {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { step = .exercise }
+                // 試作は予告で終了。出題やタイムラインには接続せず、見本の先頭に戻す。
+                step = reduceMotion ? .node : .tree
             } else {
                 withAnimation(reduceMotion ? nil : .smooth(duration: 0.85)) {
                     step = reduceMotion ? .explanation : .intro
@@ -131,32 +129,28 @@ struct GoalIntroLabView: View {
             .opacity(reached(.result) && !isIntro ? 1 : 0)
             .offset(y: 24)
 
-            if step == .exercise {
-                PracticeExample().offset(y: 112)
-            } else {
-                result.offset(y: 68)
-                if !reached(.curve) {
-                    tree.frame(width: 342, height: 468, alignment: .topLeading).clipped().offset(y: 68)
-                }
-                nextOrb.offset(y: 68)
-                Text("次は、頂点の座標を使って\n二次関数の最小値を求めます。")
-                    .font(Typography.sans(size: 18, weight: .medium))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-                    .lineSpacing(9)
-                    .frame(width: 342)
-                    .offset(y: 388)
-                    .opacity(step == .explanation ? 1 : 0)
-                    .accessibilityHidden(step != .explanation)
-                    .accessibilityIdentifier("goal-lab-description")
+            result.offset(y: 68)
+            if !reached(.curve) {
+                tree.frame(width: 342, height: 468, alignment: .topLeading).clipped().offset(y: 68)
             }
+            nextOrb.offset(y: 68)
+            Text("次は、頂点の座標を使って\n二次関数の最小値を求めます。")
+                .font(Typography.sans(size: 18, weight: .medium))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .lineSpacing(9)
+                .frame(width: 342)
+                .offset(y: 388)
+                .opacity(step == .explanation ? 1 : 0)
+                .accessibilityHidden(step != .explanation)
+                .accessibilityIdentifier("goal-lab-description")
 
             // 次の粒の下の名前が、そのまま次の見出しになる。
             Text("最小値")
                 .scaleEffect(isIntro ? 1 : 0.5, anchor: .topLeading)
                 .offset(x: isIntro ? 0 : 237)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.56), value: isIntro)
+                .animation(reduceMotion || !isIntro ? nil : .easeOut(duration: 0.56), value: isIntro)
                 .offset(y: isIntro ? 24 : 379)
                 .opacity(reached(.node) ? 1 : 0)
         }
@@ -220,7 +214,7 @@ struct GoalIntroLabView: View {
             summary.offset(y: 350)
         }
         .opacity(reached(.result) && !isIntro ? 1 : 0)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: isIntro)
+        .animation(reduceMotion || !isIntro ? nil : .easeOut(duration: 0.3), value: isIntro)
         .accessibilityHidden(!reached(.result) || isIntro)
     }
 
@@ -349,55 +343,6 @@ struct GoalIntroLabView: View {
             Text(title).font(Typography.caption).foregroundStyle(Theme.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// 遷移先の見本。答えはこの画面だけに置き、学習記録に残さない。
-private struct PracticeExample: View {
-    @State private var answer = ""
-    @State private var feedback = ""
-    @FocusState private var editing: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("練習問題").font(Typography.title)
-            Text("次の二次関数の最小値を求めなさい。")
-                .accessibilityIdentifier("goal-lab-prompt")
-            Text("𝑦 = (𝑥 − 3)² + 4")
-                .font(.system(size: 27, design: .serif))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-            Divider()
-            Text("最小値")
-            HStack(spacing: 10) {
-                TextField("答えを入力", text: $answer)
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.center)
-                    .focused($editing)
-                    .frame(height: 50)
-                    .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityIdentifier("goal-lab-answer")
-                    .onChange(of: answer) { feedback = "" }
-                Button("確かめる") {
-                    editing = false
-                    let value = answer.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? answer
-                    guard !value.isEmpty else {
-                        feedback = "答えを入力してください。"
-                        editing = true
-                        return
-                    }
-                    feedback = Int(value) == 4 ? "正解です。最小値は 4 です。" : "もう一度考えてみましょう。"
-                }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
-                .font(Typography.sans(size: 19, weight: .bold))
-                .foregroundStyle(Theme.onAccent)
-                .tint(Theme.accentColor)
-                .accessibilityIdentifier("goal-lab-check")
-            }
-            Text(feedback).font(Typography.sans(size: 16, weight: .bold))
-        }
-        .font(Typography.body)
     }
 }
 #endif
