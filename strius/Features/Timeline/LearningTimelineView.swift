@@ -1457,12 +1457,26 @@ struct LearningTimelineView: View {
     @ViewBuilder
     private func pageDetailSheet(_ attemptID: String) -> some View {
         if let attempt = store.attempt(attemptID), let card = store.machine.cards[attempt.cardId] {
-            NavigationStack {
-                ScrollView {
-                  VStack(spacing: 0) {
+            let isWarmup = card.origin == TimelineWarmup.origin
+            // ナビゲーションの帯は使わず、「閉じる」は中身の一番上の行に置く。前は帯の高さの分だけ問題の上が空き、帯の高さを
+            // 見込んで足した分が下にも余っていた(2026-12-16 の Dev Box の画面)。
+            ScrollView {
+                VStack(spacing: 0) {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button(isWarmup ? backLabel : "閉じる") {
+                            pageDetailAttemptID = nil
+                            if isWarmup { store.dismissWarmupPill() }
+                        }
+                        .font(Typography.sans(size: 16, weight: .bold))
+                        .buttonStyle(.glass)
+                        .accessibilityIdentifier("timeline-page-detail-close")
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 20)
                     // 問題は TimelineResultView が上に出す(ここでも出すと 2 回並んだ。2026-12-14 の Dev Box の画面)。
                     TimelineResultView(card: card, attempt: attempt, store: store)
-                    .padding(.horizontal, 24).padding(.vertical, 16)
+                        .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 16)
                     // 撮った答案の判定に納得できない: 見直しに回す(1 問ずつの結果の画面の「判定に納得できない」と同じ)。
                     if attempt.capturePath != nil, attempt.dispute == nil, attempt.verdict == "correct" || attempt.verdict == "wrong" {
                         Button { disputeDraft = ""; isDisputePresented = true } label: {
@@ -1473,29 +1487,18 @@ struct LearningTimelineView: View {
                         }
                         .struisSecondaryButton()
                         .padding(.horizontal, 24)
-                        .padding(.bottom, 24)
+                        .padding(.bottom, 8)
                         .accessibilityIdentifier("timeline-page-detail-dispute")
                     }
-                  }
-                  .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageDetailContentHeight = $0 }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .sheet(isPresented: $isDisputePresented) {
-                    TimelineDisputeSheet(draft: $disputeDraft) { text, images in Task { await store.dispute(text, images: images, attemptID: attemptID) } }
-                }
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        let isWarmup = card.origin == TimelineWarmup.origin
-                        Button(isWarmup ? backLabel : "閉じる") {
-                            pageDetailAttemptID = nil
-                            if isWarmup { store.dismissWarmupPill() }
-                        }
-                        .accessibilityIdentifier("timeline-page-detail-close")
-                    }
-                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageDetailContentHeight = $0 }
             }
-            // 中身の高さ + 上の「閉じる」の帯。長い時はシステムが画面の高さで止め、中はスクロールする。
-            .presentationDetents([.height(max(240, pageDetailContentHeight + 72))])
+            .scrollBounceBehavior(.basedOnSize)
+            .sheet(isPresented: $isDisputePresented) {
+                TimelineDisputeSheet(draft: $disputeDraft) { text, images in Task { await store.dispute(text, images: images, attemptID: attemptID) } }
+            }
+            // 中身の高さ + 下の安全域(ホームインジケータ)の分。長い時はシステムが画面の高さで止め、中はスクロールする。
+            .presentationDetents([.height(max(200, pageDetailContentHeight + 34))])
             .presentationDragIndicator(.visible)
             .presentationBackground(Theme.ground)
         }
