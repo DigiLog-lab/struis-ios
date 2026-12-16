@@ -489,9 +489,11 @@ final class TimelineStore {
             break
         }
         // 前の起動で出したまま答えていないカードがあれば、それから。
-        // 練習(#155)だけはそのまま戻さない(練習の回は起動をまたがない)。
+        // 練習(#155)だけはそのまま戻さない(練習の回は起動をまたがない)。もう出さない種類(`Kind.isRetired`。前の版で出した
+        // タップで答えるカード)も戻さない(更新した直後に、外したカードが出ていた)。
         var resumedShown = false
-        if let shown = machine.cards.values.filter({ $0.status == "shown" && TimelineRules.day($0.updatedAt) == today && $0.origin != "history" && $0.origin != TimelineWarmup.origin && inScope($0.id) }).max(by: { $0.updatedAt < $1.updatedAt }) {
+        if let shown = machine.cards.values.filter({ $0.status == "shown" && TimelineRules.day($0.updatedAt) == today && $0.origin != "history" && $0.origin != TimelineWarmup.origin
+            && !TimelineCards.Kind.isRetired($0.kind) && inScope($0.id) }).max(by: { $0.updatedAt < $1.updatedAt }) {
             resumedShown = true
             show(shown.id)
         } else {
@@ -536,11 +538,6 @@ final class TimelineStore {
             let fromResult = ProcessInfo.processInfo.arguments.contains("-timeline-shortcut-from-result")
             show("shortcut-demo")
             shortcutRequest = TimelineShortcutRequest(cardID: "shortcut-demo", source: fromResult ? .result : .later)
-            return
-        }
-        // 読めなかった時のお知らせの確かめ(`-timeline-order-demo`)。講評に数式が入った形で出す。
-        if ProcessInfo.processInfo.arguments.contains("-timeline-order-demo") {
-            actionError = "字が読めませんでした。解答を書き直して、もう一度撮ってください。計算は $(3.0\\times10^{-9})\\times(9.0\\times10^{9})$ を、数字がはっきり見えるように書いてください。"
             return
         }
         #endif
@@ -1982,7 +1979,7 @@ final class TimelineStore {
         default:
             // 解いている途中: 出したまま答えていない問題、無ければ次の番号。
             let placed = Set(page.slots.map(\.cardId))
-            if let shown = machine.cards.values.filter({ $0.status == "shown" && !placed.contains($0.id) && isPageCard($0) }).max(by: { $0.updatedAt < $1.updatedAt }) {
+            if let shown = machine.cards.values.filter({ $0.status == "shown" && !placed.contains($0.id) && isPageCard($0) && !TimelineCards.Kind.isRetired($0.kind) }).max(by: { $0.updatedAt < $1.updatedAt }) {
                 show(shown.id)
             } else if page.slots.count >= TimelinePageRules.size, let last = page.slots.last {
                 // ⑸ まで記録した(⑸ を「あとで」にした)まま閉じた: ⑸ に戻して、撮れる状態にする。

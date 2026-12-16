@@ -28,53 +28,6 @@ final class TimelineProblemPanelUITests: XCTestCase {
         return app
     }
 
-    /// 前後比較用: main にもある並び替えのカード(`-timeline-order-demo`)を、横向きと縦向きで撮るだけ。
-    /// main のビルドにも同じ操作で撮れるように、パネルの有無は確かめない。
-    @MainActor
-    func testOrderCardShots() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad の並びだけ")
-        let app = launch(["-timeline-order-demo"])
-        XCUIDevice.shared.orientation = .landscapeLeft
-        XCTAssertTrue(app.descendants(matching: .any)["timeline-order-list"].waitForExistence(timeout: 30), "並び替えのカードが出ない")
-        sleep(2)
-        shot("order-landscape")
-        XCUIDevice.shared.orientation = .portrait
-        sleep(2)
-        shot("order-portrait")
-    }
-
-    /// 選ぶカード: 条件を改行して並べた問題文が、縦向きでも横向きでも同じ幅のパネルに入る。
-    @MainActor
-    func testReasonCardInPanel() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad の並びだけ")
-        let app = launch(["-timeline-panel-demo"])
-        XCUIDevice.shared.orientation = .landscapeLeft
-        let panel = app.descendants(matching: .any)["timeline-problem-panel"]
-        XCTAssertTrue(panel.waitForExistence(timeout: 30), "問題のパネルが出ない")
-        sleep(2)
-        shot("reason-landscape")
-        XCUIDevice.shared.orientation = .portrait
-        sleep(2)
-        shot("reason-portrait")
-        XCTAssertEqual(panel.frame.width, 432, accuracy: 1, "縦向きでもパネルの幅は横向きと同じ")
-        // 縦向きで右に質問の欄を開くと、タイムラインが狭くなる。パネルは欄の中まではみ出さない(Codex のレビューの指摘)。
-        app.buttons["timeline-ask"].drag(by: CGVector(dx: -240, dy: 0))
-        let close = app.buttons["question-close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 6), "引いても質問が開かない")
-        sleep(2)
-        shot("reason-portrait-question-open")
-        let window = app.windows.firstMatch.frame
-        XCTAssertLessThanOrEqual(panel.frame.maxX, window.maxX - 380 + 1, "質問の欄を開くと、パネルが欄の中まではみ出す")
-        close.tap()
-        sleep(2)
-        XCTAssertEqual(panel.frame.width, 432, accuracy: 1, "質問の欄を閉じても、パネルの幅が戻らない")
-        // 選ぶと、結果もパネルの中に出る。
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "異符号の電荷は引き合うから")).firstMatch.tap()
-        XCTAssertTrue(app.buttons["timeline-next"].waitForExistence(timeout: 15), "選んだ後の結果が出ない")
-        sleep(2)
-        shot("reason-portrait-result")
-    }
-
     /// 書くカード: つまみを引くと指を止めた所でパネルが止まり、下まで引くと畳んで問いの 1 行が残る。畳んだ所に書いてから
     /// 広げると、書いた線はパネルの下に隠れる。帯を押すと広がる。
     @MainActor
