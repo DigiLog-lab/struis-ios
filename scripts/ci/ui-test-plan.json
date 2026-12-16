@@ -163,6 +163,7 @@
       "tests": [
         "DeviceLedgerSettingsUITests/testExportLedgerAndUsageToggleDefaultOff",
         "DeviceRuntimeUITests/testRuntimeHelperBoots",
+        "DeviceRuntimeUITests/testWIFProbeRequiresUserAction",
         "ConversationExportUITests/testCopyConversation"
       ],
       "paths": [
