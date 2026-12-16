@@ -1214,12 +1214,8 @@ struct LearningTimelineView: View {
                             }
                             Button("やめる", role: .cancel) {}
                         }
-                        .alert("判定に納得できない", isPresented: $isDisputePresented) {
-                            TextField("どこが違うと思うか(書かなくてもよい)", text: $disputeDraft)
-                            Button("見直してもらう") { let text = disputeDraft; Task { await store.dispute(text) } }
-                            Button("やめる", role: .cancel) {}
-                        } message: {
-                            Text("この答案を見直します。見直した結果は、区切りのよいところでお知らせします。")
+                        .sheet(isPresented: $isDisputePresented) {
+                            TimelineDisputeSheet(draft: $disputeDraft) { text in Task { await store.dispute(text) } }
                         }
                     // 撮る・書くカードはいつでも、選ぶ・並べる・仕分けるカードは間違えた時に「解説」を出す。
                     if showsExplain(card) {
@@ -1463,18 +1459,20 @@ struct LearningTimelineView: View {
                     .padding(.horizontal, 24).padding(.vertical, 16)
                     // 撮った答案の判定に納得できない: 見直しに回す(1 問ずつの結果の画面の「判定に納得できない」と同じ)。
                     if attempt.capturePath != nil, attempt.dispute == nil, attempt.verdict == "correct" || attempt.verdict == "wrong" {
-                        Button("判定に納得できない") { disputeDraft = ""; isDisputePresented = true }
-                            .font(.subheadline)
-                            .padding(.bottom, 24)
-                            .accessibilityIdentifier("timeline-page-detail-dispute")
+                        Button { disputeDraft = ""; isDisputePresented = true } label: {
+                            Label("判定に納得できない", systemImage: "exclamationmark.bubble")
+                                .font(Typography.sans(size: 16, weight: .bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                        }
+                        .struisSecondaryButton()
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 24)
+                        .accessibilityIdentifier("timeline-page-detail-dispute")
                     }
                 }
-                .alert("判定に納得できない", isPresented: $isDisputePresented) {
-                    TextField("どこが違うと思うか(書かなくてもよい)", text: $disputeDraft)
-                    Button("見直してもらう") { let text = disputeDraft; Task { await store.dispute(text, attemptID: attemptID) } }
-                    Button("やめる", role: .cancel) {}
-                } message: {
-                    Text("この答案を見直します。見直した結果は、区切りのよいところでお知らせします。")
+                .sheet(isPresented: $isDisputePresented) {
+                    TimelineDisputeSheet(draft: $disputeDraft) { text in Task { await store.dispute(text, attemptID: attemptID) } }
                 }
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -1712,5 +1710,76 @@ private struct TimelineSwipeHint: View {
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { raised = true }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// 判定に納得できない時に、答案を見直しに回す画面。前は通知(alert)の 1 行の欄で、字も欄も小さく書きにくかった(2026-12-16、
+/// 持ち主の指摘)。どこが違うと思うかは書かなくても送れる。
+struct TimelineDisputeSheet: View {
+    @Binding var draft: String
+    let onSend: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("判定に納得できない")
+                .font(Typography.sans(size: 22, weight: .bold))
+                .foregroundStyle(Theme.primaryText)
+            Text("この答案を見直します。見直した結果は、区切りのよいところでお知らせします。")
+                .font(Typography.sans(size: 16))
+                .foregroundStyle(Theme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $draft)
+                    .font(Typography.sans(size: 17))
+                    .scrollContentBackground(.hidden)
+                    .focused($focused)
+                    .padding(10)
+                    .accessibilityIdentifier("timeline-dispute-text")
+                if draft.isEmpty {
+                    Text("どこが違うと思うか(書かなくても送れます)")
+                        .font(Typography.sans(size: 17))
+                        .foregroundStyle(Theme.secondaryText.opacity(0.7))
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 18)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(minHeight: 140, maxHeight: 220)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.secondaryText.opacity(0.2)))
+            // 2 つのボタンは同じ大きさで並べる。文字サイズが大きくて入らない時は縦に並べる。
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { buttons }
+                VStack(spacing: 10) { buttons }
+            }
+            .font(Typography.sans(size: 17, weight: .bold))
+        }
+        .padding(24)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.ground)
+        .onAppear { focused = true }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("timeline-dispute-sheet")
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        Button { dismiss() } label: {
+            Text("やめる").lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 14)
+        }
+        .struisSecondaryButton()
+        .accessibilityIdentifier("timeline-dispute-cancel")
+        Button {
+            let text = draft
+            dismiss()
+            onSend(text)
+        } label: {
+            Text("見直してもらう").lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 14)
+        }
+        .struisPrimaryButton()
+        .accessibilityIdentifier("timeline-dispute-send")
     }
 }
