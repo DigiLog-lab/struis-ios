@@ -204,12 +204,12 @@ struct TimelinePageResultScreen: View {
         Button { if row.attempt?.capturePath != nil || row.postponed { onOpen(row) } } label: {
             HStack(alignment: .center, spacing: 12) {
                 HStack(alignment: .top, spacing: 14) {
-                    // 番号は判定の色の丸に入れる(左の色で、どれが × かを行を読まずに拾える)。
-                    Text(TimelinePageRules.numeral(row.number))
-                        .font(Typography.sans(size: 15, weight: .bold))
-                        .foregroundStyle(shown ? tone(row) : Theme.secondaryText)
-                        .frame(width: 34, height: 34)
-                        .background((shown ? tone(row) : Theme.hairline).opacity(0.14), in: Circle())
+                    // 番号は UI の書体の数字で(`⑴` の字は書体が違って浮いた。判定の色の丸は判定の印と重なって冗長だった。2026-12-16)。
+                    Text("(\(row.number))")
+                        .font(Typography.sans(size: 16, weight: .bold))
+                        .foregroundStyle(Theme.secondaryText)
+                        .monospacedDigit()
+                        .frame(width: 30, alignment: .leading)
                     // 判定を上、答えをその下に置き、答えに行の幅をほぼ全部使わせる(2026-12-16)。
                     VStack(alignment: .leading, spacing: 6) {
                         verdict(row, shown: shown)
@@ -217,7 +217,6 @@ struct TimelinePageResultScreen: View {
                         // 同じ文言で並び、どれがどの問題か分からなかった(2026-12-16)。答えが無い時は問い、それも無ければ単元の名前。
                         TimelineRichText(text: rowTitle(row), size: 17, color: Theme.primaryText, plainMath: !(row.attempt?.learnerAnswer ?? "").isEmpty)
                     }
-                    .padding(.top, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.tertiaryText)
