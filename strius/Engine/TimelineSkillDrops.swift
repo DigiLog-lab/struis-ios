@@ -419,6 +419,9 @@ nonisolated struct TimelineGoalReached: Equatable, Sendable, Identifiable {
     /// (この粒へ寄って、玉にする)。
     let graph: TimelineSkillDropGraph
 
+    /// ページの途中で区切りに届いたときも、その問題の式と単元を使う。
+    var cardID: String? = nil
+
     var id: String { skillID + (kind == .settled ? ":settled" : "") }
     /// 通ったスキルの数(定着・確かめ待ち)。
     var passedCount: Int { unit.filter { $0.state == .settled || $0.state == .waiting }.count }
@@ -447,7 +450,7 @@ extension TimelineMachine {
         return TimelineGoalReached(
             skillID: skillID, skillName: skill.name, dots: dots, solvedCount: marks.count, seconds: seconds,
             dayCount: Set(marks.map(\.day)).count, unit: wide.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) },
-            graph: TimelineSkillDropGraph(drops: dropsBefore, links: wide.links, caption: nil)
+            graph: TimelineSkillDropGraph(drops: dropsBefore, links: wide.links, caption: nil), cardID: card.id
         )
     }
 }
@@ -469,7 +472,7 @@ extension TimelineMachine {
         return TimelineGoalReached(
             kind: .settled, skillID: skillID, skillName: skill.name, dots: [.correct], solvedCount: marks.count, seconds: seconds,
             dayCount: Set(marks.map(\.day)).count, unit: wide.drops.sorted { ($0.layer, $0.row) < ($1.layer, $1.row) },
-            graph: TimelineSkillDropGraph(drops: dropsBefore, links: wide.links, caption: nil)
+            graph: TimelineSkillDropGraph(drops: dropsBefore, links: wide.links, caption: nil), cardID: card.id
         )
     }
 

@@ -87,7 +87,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
     }
 
     /// スキルが区切りに届いた結果の画面で「次へ」を押すと、区切りの結果の画面(iPhone は全画面、iPad はカード)が開く。
-    /// その「次へ」を押すと閉じて、次の問題が出る(閉じないと、先へ進めなくなる)。既定の設定のまま確かめる。
+    /// 「次へ」で予告が出て「続ける」を押すと閉じ、次の問題が出る(閉じないと、先へ進めなくなる)。既定の設定のまま確かめる。
     @MainActor
     func testGoalScreenOpensAndItsNextGoesToTheNextProblem() throws {
         let app: XCUIApplication = answerFirstProblem(
@@ -96,8 +96,18 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         app.buttons["timeline-next"].tap()
         let next: XCUIElement = app.buttons["timeline-goal-next"]
         XCTAssertTrue(next.appears(timeout: 20), "区切りの結果の画面が出ない")
+        if let directory = try? outputDirectory() {
+            sleep(7)
+            try shot("goal-result", into: directory)
+        }
         next.tap()
-        XCTAssertTrue(next.waitForNonExistence(timeout: 20), "区切りの結果の画面が閉じない")
+        let resume = app.buttons["timeline-goal-continue"]
+        XCTAssertTrue(resume.appears(timeout: 10), "次のスキルの予告が出ない")
+        XCTAssertTrue(app.staticTexts["timeline-goal-description"].appears(timeout: 10), "予告の説明が出ない")
+        if let directory = try? outputDirectory() { try shot("goal-intro", into: directory) }
+        resume.tap()
+        XCTAssertTrue(resume.waitForNonExistence(timeout: 20), "区切りの結果の画面が閉じない")
+        XCTAssertFalse(next.exists)
         // 結果の画面(○ の判定)が消えて、次の問題になっている。
         let verdict: XCUIElement = app.descendants(matching: .any)["timeline-result-correct"].firstMatch
         XCTAssertTrue(verdict.waitForNonExistence(timeout: 30), "次の問題へ進まない")
@@ -109,7 +119,7 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         }
         // 次の問題が解ける状態になっている。次のカードは撮る問題とは限らない(区切りの直後は、次のスキルの仕分けカードなどが
         // 来る)ので、解いている間はどのカードにも出る「飛ばす」で確かめる。
-        XCTAssertTrue(app.buttons["timeline-skip"].appears(timeout: 30), "次の問題が出ない")
+        XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 30), "次の問題が出ない")
         app.terminate()
     }
 
@@ -172,6 +182,9 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         sleep(UInt32((6 * slow).rounded(.up)))
         try shot(prefix + "-1-screen", into: directory)
         app.buttons["timeline-goal-next"].tap()
+        XCTAssertTrue(app.staticTexts["timeline-goal-description"].appears(timeout: 10))
+        try shot(prefix + "-intro", into: directory)
+        app.buttons["timeline-goal-continue"].tap()
         XCTAssertTrue(app.buttons["timeline-capture"].appears(timeout: 30), "次の問題が出ない")
         sleep(2)
         try shot(prefix + "-2-next", into: directory)

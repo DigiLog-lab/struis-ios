@@ -468,7 +468,52 @@ final class TimelineProgressTests: XCTestCase {
         XCTAssertFalse(dots.contains(TimelineGoalDot.empty), "届いたスキル(vertex)ではなく、途中のスキルの点が出ている: \(dots)")
         let goal: TimelineGoalReached = try XCTUnwrap(machine.goalReached(by: "both", card: card))
         XCTAssertEqual(goal.skillID, "vertex")
+        XCTAssertEqual(goal.cardID, card.id)
         XCTAssertEqual(goal.dots, dots)
+    }
+
+    func testGoalIntroFollowsActualCardAndProtectsReview() throws {
+        var machine = F.machine(now: F.now)
+        var minimum = F.skill("min")
+        minimum.name = "最小値"
+        machine.put("test", minimum)
+        machine.put("test", F.skill("other"))
+        let goal = TimelineGoalReached(skillID: "vertex", skillName: "頂点の座標", dots: [.correct],
+                                       solvedCount: 5, seconds: 50, dayCount: 2, unit: [],
+                                       graph: .init(drops: [], links: [], caption: nil))
+        let step = TimelineStepUp(cardID: "q", skillID: minimum.id, discardIDs: [])
+        func intro(_ next: TimelineCardRecord?) -> TimelineGoalIntro? {
+            TimelineGoalIntro(goal: goal, card: next, step: step, machine: machine, unit: "二次関数")
+        }
+        let next = F.card("q", skills: ["vertex", "min", "other"])
+        machine.put("test", next)
+        XCTAssertEqual(intro(next)?.name, "最小値")
+        XCTAssertEqual(intro(next)?.explanation, "次は、頂点の座標を使って\n二次関数の最小値を求めます。")
+        let practice = F.card("practice", origin: "shortcut", skills: ["other"])
+        machine.put("test", practice)
+        XCTAssertEqual(intro(practice)?.name, "other")
+        XCTAssertNil(intro(nil))
+        for card in [F.card("only", skills: ["vertex"]), F.card("unknown", skills: ["missing"]),
+                     F.card("mixed", skills: ["min", "other"]), F.card("review", origin: "review", skills: ["min"]),
+                     F.card("surprise", skills: ["min"], payload: ["surprise": .string("min")]),
+                     F.card("old", status: "discarded", skills: ["min"])] {
+            machine.put("test", card)
+            XCTAssertNil(intro(card), card.id)
+        }
+        minimum.status = "mastered"
+        machine.put("test", minimum)
+        XCTAssertNil(intro(next))
+    }
+
+    func testGoalUsesOnlyTheSolvedFormulaForItsVertex() {
+        let example = TimelineGoalFormula("y = (x-2)^2 - 1")
+        XCTAssertEqual(example?.opensUp, true)
+        XCTAssertEqual(example?.coordinates, "(2, -1)")
+        XCTAssertEqual(TimelineGoalFormula("y = -2(x+3)^2+5")?.opensUp, false)
+        XCTAssertNil(TimelineGoalFormula("y = x^2 + x")?.coordinates)
+        XCTAssertNil(TimelineGoalFormula("y = x + 1")?.opensUp)
+        XCTAssertNil(TimelineGoalFormula("y = sin(x)")?.opensUp)
+        XCTAssertNil(TimelineGoalFormula(""))
     }
 
     /// 点は直近 5 問の ○× を古い順に左から出す。× が付いても、埋まった点が減って戻ったようには見せない。
