@@ -646,9 +646,11 @@ struct LearningTimelineView: View {
             .timelineInkPassThrough()
         } else {
             HStack(spacing: 4) {
-                Text("おまかせ")
+                Text("おまかせ").lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
             }
+            // 上の帯が詰まっても縮めない。縮むと「おま/かせ」と 2 行に折れた(2026-12-16)。
+            .fixedSize()
             .font(Typography.sans(size: 15, weight: .medium))
             .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 14)

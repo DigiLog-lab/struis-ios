@@ -176,6 +176,12 @@ struct TimelinePageResultScreen: View {
         .accessibilityIdentifier("timeline-page-result")
     }
 
+    private func rowTitle(_ row: TimelinePageRow) -> String {
+        if let answer = row.attempt?.learnerAnswer.trimmingCharacters(in: .whitespacesAndNewlines), !answer.isEmpty { return answer }
+        if !row.card.question.isEmpty { return row.card.question }
+        return row.skillName
+    }
+
     private func rowView(_ row: TimelinePageRow, shown: Bool) -> some View {
         Button { if row.attempt?.capturePath != nil || row.postponed { onOpen(row) } } label: {
             HStack(spacing: 14) {
@@ -183,21 +189,22 @@ struct TimelinePageResultScreen: View {
                     .font(Typography.sans(size: 17, weight: .bold))
                     .foregroundStyle(Theme.primaryText)
                     .frame(width: 26, alignment: .leading)
-                Text(row.skillName)
-                    .font(Typography.sans(size: 15, weight: .medium))
-                    .foregroundStyle(Theme.primaryText)
-                    .lineLimit(1)
+                // 行の名前は、その問題に自分が書いた答え(読めた時)。前は単元の名前(「平方完成」)で、同じ単元の 5 問が
+                // 同じ文言で並び、どれがどの問題か分からなかった(2026-12-16)。答えが無い時は問い、それも無ければ単元の名前。
+                TimelineRichText(text: rowTitle(row), size: 15, color: Theme.primaryText, plainMath: !(row.attempt?.learnerAnswer ?? "").isEmpty)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 8)
                 verdict(row, shown: shown)
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.tertiaryText)
             }
-            .frame(height: 56)
+            .padding(.vertical, 12)
+            .frame(minHeight: 56)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         // 判定の文字は行が出るまで見えない(不透明度 0)ので、読み上げの文は動きと関係なく決める。
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(TimelinePageRules.numeral(row.number)) \(row.skillName) \(verdictWord(row))")
+        .accessibilityLabel("\(TimelinePageRules.numeral(row.number)) \(rowTitle(row)) \(verdictWord(row))")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("timeline-page-row-\(row.number)")
     }
