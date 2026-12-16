@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// iPhone のページ単位の撮影(2026-12-14): 5 問を紙に解いて、⑸ で 1 枚撮り、このページの結果へ(AI はモック)。
@@ -7,16 +8,14 @@ final class TimelinePageCaptureUITests: XCTestCase {
 
     @MainActor
     func testFivePagesProblemsThenOnePhotoShowsThePageResult() throws {
-        try drivePage(reachingGoal: false)
+        try driveTimelinePage(reachingGoal: false)
     }
+}
 
+extension XCTestCase {
+    /// 区切りの回帰テストでも、iPhone では実際のページ採点から次のページまで通す。
     @MainActor
-    func testGoalIntroContinuesToFirstProblemOnNextPage() throws {
-        try drivePage(reachingGoal: true)
-    }
-
-    @MainActor
-    private func drivePage(reachingGoal: Bool) throws {
+    func driveTimelinePage(reachingGoal: Bool) throws {
         let app = UITestSupport.deviceApp(arguments: ["-skip-onboarding"])
         if reachingGoal {
             app.launchEnvironment["STRUIS_MOCK_TIMELINE_SEED_MARKS"] = "quad.vertex_form:oxoo"

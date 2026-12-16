@@ -90,6 +90,11 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
     /// 「次へ」で予告が出て「続ける」を押すと閉じ、次の問題が出る(閉じないと、先へ進めなくなる)。既定の設定のまま確かめる。
     @MainActor
     func testGoalScreenOpensAndItsNextGoesToTheNextProblem() throws {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            continueAfterFailure = false
+            try driveTimelinePage(reachingGoal: true)
+            return
+        }
         let app: XCUIApplication = answerFirstProblem(
             arguments: [], wrong: false, count: 2, environment: ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo"]
         )
