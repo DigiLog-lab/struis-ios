@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// iPhone のページ単位の撮影(2026-12-14): 5 問を紙に解いて、⑸ で 1 枚撮り、このページの結果へ(AI はモック)。
@@ -7,7 +8,19 @@ final class TimelinePageCaptureUITests: XCTestCase {
 
     @MainActor
     func testFivePagesProblemsThenOnePhotoShowsThePageResult() throws {
+        try driveTimelinePage(reachingGoal: false)
+    }
+}
+
+extension XCTestCase {
+    /// 区切りの回帰テストでも、iPhone では実際のページ採点から次のページまで通す。
+    @MainActor
+    func driveTimelinePage(reachingGoal: Bool) throws {
         let app = UITestSupport.deviceApp(arguments: ["-skip-onboarding"])
+        if reachingGoal {
+            app.launchEnvironment["STRUIS_MOCK_TIMELINE_SEED_MARKS"] = "quad.vertex_form:oxoo"
+            app.launchEnvironment["STRUIS_MOCK_TIMELINE_GRADED_SKILL"] = "quad.vertex_form"
+        }
         // 起動の画面はタイムライン(ほかの UI テストは単元のホームから始める)。
         app.launchEnvironment["STRUIS_START_SCREEN"] = nil
         app.launchEnvironment["STRUIS_TEST_CAPTURE_FINISH_SECONDS"] = UITestSupport.captureFinishSecondsWithoutRace
@@ -114,7 +127,20 @@ final class TimelinePageCaptureUITests: XCTestCase {
         // シートが閉じ切る前に押すと、押したことにならない。
         XCTAssertTrue(element("timeline-page-detail-close").waitForNonExistence(timeout: 5), "結果のシートが閉じない")
         app.buttons["timeline-page-next"].tap()
-        if app.buttons["timeline-goal-next"].waitForExistence(timeout: 3) { app.buttons["timeline-goal-next"].tap() }
+        let next = app.buttons["timeline-goal-next"]
+        if reachingGoal { XCTAssertTrue(next.appears(timeout: 15), "区切りに届いていない") }
+        if next.waitForExistence(timeout: 3) {
+            if out != nil { sleep(7); shot("goal-result") }
+            next.tap()
+            let resume = app.buttons["timeline-goal-continue"]
+            if reachingGoal { XCTAssertTrue(resume.appears(timeout: 10), "予告が出ない") }
+            if resume.waitForExistence(timeout: 3) {
+                XCTAssertTrue(element("timeline-goal-description").appears(timeout: 10))
+                shot("goal-intro")
+                resume.tap()
+                XCTAssertTrue(resume.waitForNonExistence(timeout: 10))
+            }
+        }
         // タップで答えるカード(ページの外)が先に出たら飛ばす。
         var advanced = false
         for _ in 0..<8 {

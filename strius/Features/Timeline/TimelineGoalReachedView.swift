@@ -3,33 +3,13 @@ import SwiftUI
 import UIKit
 
 // 区切りの結果の画面(2026-12-03。既定で出す。`-timeline-goal-screen NO` で出さない)。iPhone は全画面、iPad はカードで出す。
-// - 上の帯の点が 5 つ埋まった(今解いた問題のスキルが「先へ進んでよい」になった)結果の画面で「次へ」を押すと、全画面で開く。
-//   上の帯の点の列から広がって開き、この画面の「次へ」で次の問題へ進む。
-// - 主役は、液体が溜まるガラスの玉。玉は本物の Liquid Glass で、液体と、落ちてくる点は、ガラスの「後ろ」に置く
-//   (ガラスが、後ろの液体の縁と点を屈折させる)。濃淡・照り返し・ぼかした光は手描きしない(前の版は、ガラスの後ろに何も無くて
-//   ガラスらしく見えず、手描きで足していた)。液体は平らな 1 色。
-// - ガラスは、この玉と「次へ」(主な操作なので色を付ける)の 2 つだけ。ほかの中身は平らに描く(影・カードを使わない)。
-// - 最初に、単元の知識グラフ(今の答案の前の状態)を出す。区切りに届いたスキルの粒へ寄って、その粒が玉になる(2026-12-04。
-//   いきなり大きな玉が出ると、小さい点 5 つで満ちる量と釣り合って見えなかった。玉 = そのスキルの粒、と分かるようにする)。
-//   玉は、粒に溜まっていた量(今の答案の前)と、粒と同じ薄い銅色から始める。空から始めると、寄った直後に、粒に溜まっていた
-//   液体が消えて見えた(2 通りを撮って見比べて、持ち主がこちらに決めた)。
-// - 中身は上から順に出す。出すのは答案の記録から出る事実だけで、点数・バッジ・褒める言葉・こちらで作った段階の名前は出さない。
-//   1. 単元の名前と、区切りに届いたスキルの名前。
-//   2. ガラスの玉。今の答案の点が 1 つ玉に落ちて、最後の分だけ液体が溜まる。先へ進んでよいでは薄い銅色のまま半分まで、
-//      定着(日を空けた不意打ちで ○)では半分から満ちる。色は液体の量にまっすぐ比例して濃くなる(2026-12-14。`TimelineSkillFill`)。
-//   3. 単元の進み(通ったスキルの数 / スキルの数 と、スキル 1 つが 1 本の棒)。玉が満ちたら 1 本増える。
-//   4. 数字 3 つ: 解いた問題の数・かかった時間・解いた日の数。
-//   5. 次の問題。
-// - 「次へ」は最初から押せる(動きが終わるのを待たせない)。画面を押すと、動きを飛ばして全部出す。
-// - 小ネタ: 端末を傾けると、玉の水面は地面に対して水平のまま残り、少し揺れる(`TimelineGoalTilt`)。満ちた玉は 82% までにして
-//   上に空気を残すので、傾けると空気が水準器の泡のように動く。「視差効果を減らす」の設定の時は動かさない。
-
+// 単元ツリー → 到達したスキルの玉 → 次のスキルの玉。次の問題が決まった場合だけ、予告を挟む。
+// 液面と接続線を純正の Liquid Glass の背後に置く。出題と学習記録の更新は最後の onNext だけが行う。
 struct TimelineGoalResultScreen: View {
     let goal: TimelineGoalReached
     let unitTitle: String?
-    /// 次の問題で新しく使うスキルの名前(区切りの直後の 1 枚がある時)。
-    let nextLabel: String?
-    /// 次の問題の 1 行(下の帯と同じ。無ければ空)。
+    let formula: TimelineGoalFormula?
+    let intro: TimelineGoalIntro?
     let nextLine: String
     let onNext: () -> Void
 
@@ -38,10 +18,16 @@ struct TimelineGoalResultScreen: View {
     @State private var landed: Int = 0
     /// 玉の液体の量(0〜1)。
     @State private var level: Double = 0
-    /// 出した所。1: 単元の進み / 2〜4: 数字 / 5: 次の問題。
+    /// 出した所。1: 単元の進み / 2〜4: 数字 / 5: 接続線 / 6: 次の問題。
     @State private var step: Int = 0
     @State private var isSkipped: Bool = false
-    @State private var didTapNext: Bool = false
+    @State private var didTapNext = false
+    @State private var isIntro = false
+    @State private var showsExplanation = false
+    @State private var drawn = false
+    @State private var isCurveGone = false
+    @Namespace private var glass
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// 端末の傾き(玉の水面を傾ける)。
     @State private var tilt: TimelineGoalTilt = TimelineGoalTilt()
     /// 液体が溜まり終わって、水面が落ち着いたか(落ち着いたら、波を消して平らにする)。
@@ -57,11 +43,11 @@ struct TimelineGoalResultScreen: View {
     @State private var viewHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion: Bool
 
-    private static let ballSize: CGFloat = 132
+    private static let ballSize: CGFloat = 150
     private static let dotSize: CGFloat = 14
     private static let dotPitch: CGFloat = 26
-    private static let heroHeight: CGFloat = 196
-    private static let lastStep: Int = 5
+    private static let heroHeight: CGFloat = 301
+    private static let lastStep: Int = 6
     /// 満ちた時の液体の量。上に空気を少し残す(全部埋めると水面が消えて、傾けても何も変わらない)。
     private static var fullLevel: Double {
         #if DEBUG
@@ -100,20 +86,49 @@ struct TimelineGoalResultScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                // 粒へ寄る間、知識グラフの上の方の粒と名前は、見出しの下をくぐって外へ出る(見出しの上を通ると、見出しが隠れた)。
-                header
-                    .background(Theme.ground.padding(.horizontal, -2000).padding(.top, -2000).padding(.bottom, -12))
-                    .zIndex(2)
-                hero.zIndex(1)
-                unitProgress.opacity(isBallShown ? 1 : 0)
-                numbers.opacity(isBallShown ? 1 : 0)
-                if !nextLine.isEmpty { next.reveal(step >= Self.lastStep) }
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                        .id("goal-header")
+                        .background(Theme.ground.padding(.horizontal, -2000).padding(.top, -2000).padding(.bottom, -8))
+                        .zIndex(2)
+                    hero.zIndex(1)
+                    if isIntro, let intro {
+                        Text(intro.explanation)
+                            .font(Typography.sans(size: 18, weight: .medium))
+                            .foregroundStyle(Theme.primaryText)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(9)
+                            .frame(maxWidth: .infinity)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 8)
+                            .opacity(showsExplanation ? 1 : 0)
+                            .accessibilityIdentifier("timeline-goal-description")
+                    } else {
+                        if let intro {
+                            Text(intro.name)
+                                .font(Typography.sans(size: 16, weight: .bold))
+                                .foregroundStyle(Theme.primaryText)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.75)
+                                .matchedGeometryEffect(id: "skill", in: glass)
+                                .frame(maxWidth: .infinity)
+                                .padding(.leading, 176)
+                                .padding(.top, -12)
+                                .opacity(step == Self.lastStep ? 1 : 0)
+                        }
+                        unitProgress.opacity(isBallShown ? 1 : 0)
+                        numbers.opacity(isBallShown ? 1 : 0)
+                        if intro == nil && !nextLine.isEmpty { next.reveal(step >= Self.lastStep) }
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 20)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 24)
+            .onChange(of: isIntro) { _, _ in scroll.scrollTo("goal-header", anchor: .top) }
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
@@ -128,8 +143,24 @@ struct TimelineGoalResultScreen: View {
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: landed)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-goal-reached")
-        .task { await run() }
-        .onAppear { if !reduceMotion { tilt.start() } }
+        .task(id: isIntro) {
+            if isIntro {
+                tilt.stop()
+                if !reduceMotion {
+                    do { try await Task.sleep(for: .seconds(0.86 * slow)) } catch { return }
+                }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { showsExplanation = true }
+            } else {
+                await run()
+            }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced {
+                tilt.stop()
+                if isIntro { showsExplanation = true } else { skip() }
+            } else if !isIntro { tilt.start() }
+        }
+        .onAppear { if !reduceMotion && !isIntro { tilt.start() } }
         .onDisappear { tilt.stop() }
     }
 
@@ -144,7 +175,7 @@ struct TimelineGoalResultScreen: View {
         }
         func wait(_ seconds: Double) async -> Bool {
             try? await Task.sleep(for: .seconds(seconds * slow))
-            return !Task.isCancelled && !isSkipped
+            return !Task.isCancelled && !isSkipped && !isIntro
         }
         // 知識グラフを見せてから、区切りに届いたスキルの粒へ寄る。寄り切った所で、粒の下に玉を出し、知識グラフを消す。
         guard await wait(0.8) else { return }
@@ -156,9 +187,16 @@ struct TimelineGoalResultScreen: View {
         isTreeGone = true
         // 寄り切って玉だけになってから、ひと呼吸おいて、今の答案の点を出して落とす。寄った直後に液体が溜まると、何が起きたのかを
         // 目で追えなかった(2026-12-04)。点が出る → 落ちる → 液体が上がる → 色が濃くなる、を 1 つずつ見せる。
+        if formula != nil {
+            withAnimation(.easeInOut(duration: 0.65 * slow)) { drawn = true }
+        }
+        guard await wait(formula == nil ? 0.4 : 0.64) else { return }
+        withAnimation(.easeOut(duration: 0.22 * slow)) { isDotShown = true }
         guard await wait(0.5) else { return }
-        withAnimation(.easeOut(duration: 0.25 * slow)) { isDotShown = true }
-        guard await wait(0.5) else { return }
+        if formula != nil {
+            withAnimation(.easeOut(duration: 0.25 * slow)) { isCurveGone = true }
+            guard await wait(0.24) else { return }
+        }
         for index in goal.dots.indices where index >= preLanded {
             withAnimation(.easeIn(duration: 0.5 * slow)) { falling = index + 1 }
             guard await wait(0.5) else { return }
@@ -169,7 +207,7 @@ struct TimelineGoalResultScreen: View {
         withAnimation(.easeOut(duration: 0.8 * slow)) {
             isCalm = true
         }
-        let pauses: [Double] = [0.7, 0.45, 0.22, 0.22, 0.4]
+        let pauses: [Double] = [0.32, 0.18, 0.15, 0.15, 0.32, 0.38]
         for (index, pause) in pauses.enumerated() {
             guard await wait(pause) else { return }
             withAnimation(.easeOut(duration: 0.35 * slow)) { step = index + 1 }
@@ -178,9 +216,10 @@ struct TimelineGoalResultScreen: View {
 
     /// 動きを飛ばして、全部出す。
     private func skip() {
-        guard step < Self.lastStep else { return }
+        guard !isIntro, step < Self.lastStep else { return }
         isSkipped = true
-        withAnimation(.easeOut(duration: 0.2)) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            isCurveGone = true
             falling = goal.dots.count
             landed = goal.dots.count
             level = level(afterLanding: goal.dots.count)
@@ -199,25 +238,40 @@ struct TimelineGoalResultScreen: View {
     private var nextButton: some View {
         Button {
             guard !didTapNext else { return }
-            didTapNext = true
-            onNext()
+            if intro != nil && !isIntro {
+                skip()
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.85 * slow)) { isIntro = true }
+            } else {
+                didTapNext = true
+                onNext()
+            }
         } label: {
-            Text("次へ").font(Typography.sans(size: 17, weight: .bold)).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity)
+            Text(isIntro ? "続ける" : "次へ").font(Typography.sans(size: 19, weight: .bold)).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
         .controlSize(.large)
         .tint(Theme.accentColor)
-        .accessibilityIdentifier("timeline-goal-next")
+        .accessibilityIdentifier(isIntro ? "timeline-goal-continue" : "timeline-goal-next")
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(unitTitle ?? "スキル").font(Typography.caption).foregroundStyle(Theme.secondaryText)
-            Text(MathPlainText.preview(goal.skillName))
-                .font(Typography.sans(size: 30, weight: .bold))
-                .foregroundStyle(Theme.primaryText)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
+            Text((isIntro ? intro?.unit : unitTitle) ?? "スキル")
+                .font(Typography.caption)
+                .foregroundStyle(Theme.secondaryText)
+            Group {
+                if isIntro, let intro {
+                    Text(intro.name)
+                        .matchedGeometryEffect(id: "skill", in: glass)
+                } else {
+                    Text(MathPlainText.preview(goal.skillName))
+                        .transition(.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.22)))
+                }
+            }
+            .font(Typography.sans(size: 30, weight: .bold))
+            .foregroundStyle(Theme.primaryText)
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -228,23 +282,46 @@ struct TimelineGoalResultScreen: View {
     private var hero: some View {
         GeometryReader { proxy in
             let middle: CGFloat = proxy.size.width / 2
-            let center: CGPoint = CGPoint(x: middle, y: Self.heroHeight - Self.ballSize / 2 - 6)
+            let center = CGPoint(x: middle, y: 167)
+            let small = CGPoint(x: middle + 88, y: 277)
+            let target = isIntro ? CGPoint(x: middle, y: 151) : small
+            let diameter: CGFloat = isIntro ? min(proxy.size.width, 252) : 48
             ZStack(alignment: .topLeading) {
-                // 後ろから順に: 液体 → 点 → ガラス。玉の中に入った点は、ガラス越しに見える。ガラスは透明寄り(`Glass.clear`)。
-                // 標準のガラスの後ろに置くと液体がぼやけて濃淡に見え、ガラスの上に液体を描くとガラスが液体に何もしなかった
-                // (2026-12-03 に 3 通りを撮って見比べて、持ち主がこれに決めた)。
-                if isBallShown {
+                if isBallShown && !isIntro {
+                    if let formula, !isCurveGone {
+                        TimelineGoalCurve(formula: formula, drawn: drawn, showsPoint: isDotShown)
+                            .frame(width: proxy.size.width)
+                            .opacity(drawn ? 1 : 0)
+                    }
                     liquid.frame(width: Self.ballSize, height: Self.ballSize).position(center)
                     dots(middle: middle, center: center)
-                    Color.clear
-                        .frame(width: Self.ballSize, height: Self.ballSize)
-                        .glassEffect(Glass.clear.interactive(), in: Circle())
-                        .position(center)
+                }
+                if intro != nil {
+                    TimelineGoalSkillLink(tip: isIntro ? target : CGPoint(x: small.x, y: small.y - 24),
+                                          expanded: isIntro, drawn: step >= 5)
+                }
+                GlassEffectContainer(spacing: 0) {
+                    ZStack {
+                        if isBallShown && !isIntro {
+                            Color.clear
+                                .frame(width: Self.ballSize, height: Self.ballSize)
+                                .glassEffect(Glass.clear.interactive(), in: Circle())
+                                .glassEffectID("result", in: glass)
+                                .position(center)
+                        }
+                        if intro != nil && step == Self.lastStep {
+                            Color.clear
+                                .frame(width: diameter, height: diameter)
+                                .glassEffect(Glass.clear, in: Circle())
+                                .glassEffectID("next", in: glass)
+                                .position(target)
+                        }
+                    }
                 }
                 if !isTreeGone { tree(width: proxy.size.width, ballCenter: center) }
             }
         }
-        .frame(height: Self.heroHeight)
+        .frame(height: intro == nil ? 248 : Self.heroHeight)
         .accessibilityHidden(true)
     }
 
@@ -316,7 +393,7 @@ struct TimelineGoalResultScreen: View {
         ForEach(Array(goal.dots.enumerated()), id: \.offset) { index, dot in
             // これから落とす点(今の答案の分)だけを、玉の真上に並べる。
             let waiting: Int = goal.dots.count - preLanded
-            let start: CGPoint = CGPoint(x: middle + (CGFloat(index - preLanded) - CGFloat(waiting - 1) / 2) * Self.dotPitch, y: Self.dotSize / 2 + 2)
+            let start: CGPoint = CGPoint(x: middle + (CGFloat(index - preLanded) - CGFloat(waiting - 1) / 2) * Self.dotPitch, y: (formula?.dotY ?? 12) + 24)
             // 落ちる先は、玉の中の、その時の水面の少し下。
             let target: CGPoint = CGPoint(x: middle, y: center.y + Self.ballSize / 2 - Self.ballSize * max(0.2, shownLevel) + 10)
             Group {
@@ -409,9 +486,6 @@ struct TimelineGoalResultScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             Rectangle().fill(Theme.hairline).frame(height: 1)
             Text("次の問題").font(Typography.caption).foregroundStyle(Theme.secondaryText).padding(.top, 8)
-            if let nextLabel {
-                Text(nextLabel).font(Typography.sans(size: 17, weight: .bold)).foregroundStyle(Theme.primaryText).lineLimit(1)
-            }
             ProblemCatalogRichText(text: nextLine, font: Typography.sans(size: 16, weight: .medium), katexFontSize: 15,
                                    color: UIColor(Theme.primaryText), lineLimit: 1, maxKatexHeight: 44)
                 .frame(height: 40, alignment: .leading)

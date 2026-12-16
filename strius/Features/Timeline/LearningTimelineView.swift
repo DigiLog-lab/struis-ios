@@ -214,7 +214,7 @@ struct LearningTimelineView: View {
         .modifier(GuardianConsentGate(isPad: layout.isPad, needsConsent: $needsGuardianConsent))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline-screen")
-        // 区切りの結果の画面: 区切りに届いた結果の画面で「次へ」を押すと、全画面で開く。この画面の「次へ」で次の問題へ進む。
+        // 区切りの結果の画面: 区切りに届いた結果の画面で「次へ」を押すと、全画面で開く。予告があれば「続ける」で次の問題へ進む。
         // iPad のカードの後ろ: タイムライン(問題のパネル・書いた答案・道具)が見えたままだと、カードのまわりがごちゃつくので、
         // カードが出ている間はぼかして、地の色を重ねる。
         // 色も抜く(ぼかすだけだと、銅色の「次へ」が橙色の丸として残った)。
@@ -434,9 +434,14 @@ struct LearningTimelineView: View {
     }
 
     private func goalResultScreen(_ goal: TimelineGoalReached) -> some View {
-        TimelineGoalResultScreen(
-            goal: goal, unitTitle: store.current.flatMap { store.unitProgress(for: $0)?.title },
-            nextLabel: store.upcoming.flatMap { stepUpSkillName($0) }, nextLine: store.upcoming == nil ? "" : stripLine
+        let solved = goal.cardID.flatMap { store.machine.cards[$0] } ?? store.current
+        let next = store.goalUpcoming
+        let unit = solved.flatMap { store.unitProgress(for: $0)?.title }
+        let intro = TimelineGoalIntro(goal: goal, card: next, step: store.stepUp, machine: store.machine,
+                                      unit: next.flatMap { store.unitProgress(for: $0)?.title })
+        return TimelineGoalResultScreen(
+            goal: goal, unitTitle: unit, formula: TimelineGoalFormula(solved?.math ?? ""), intro: intro,
+            nextLine: next.map { stripSource(for: $0).replacingOccurrences(of: "\n", with: " ") } ?? ""
         ) { Task { await store.goNext() } }
         .navigationTransition(.zoom(sourceID: Self.goalResultZoomID, in: goalResultZoom))
     }
@@ -1285,6 +1290,10 @@ struct LearningTimelineView: View {
 
     private var stripSource: String {
         guard let next = store.upcoming else { return store.phase == .waiting ? "用意しています" : "" }
+        return stripSource(for: next)
+    }
+
+    private func stripSource(for next: TimelineCardRecord) -> String {
         // 式は数式として描く(LaTeX を文字のまま出さない)。式がある時は式だけ(問いの文まで並べると 1 行に入らず、2 行目が切れる)。
         if next.kind == "solve", !next.math.isEmpty { return "$" + next.math + "$" }
         // 組み替えたカードの `prompt` は「誰かの答案です。間違っている行を選びなさい。」のような、どの問題でも同じ指示なので、
