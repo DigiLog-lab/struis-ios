@@ -136,14 +136,27 @@ struct TimelinePageResultScreen: View {
                     .foregroundStyle(Theme.primaryText)
                     .monospacedDigit()
                     .accessibilityIdentifier("timeline-page-score")
+                // 5 問の判定を色の帯で一目に(行が上から出るのに合わせて左から色が付く)。前は数字と行の文字だけで、
+                // のっぺりして見えた(2026-12-16)。
+                HStack(spacing: 6) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        Capsule()
+                            .fill(index < shownRows ? tone(row) : Theme.hairline)
+                            .frame(height: 8)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: shownRows)
+                    }
+                }
+                .padding(.top, 10)
+                .accessibilityHidden(true)
             }
             .padding(.top, 28)
-            .padding(.bottom, 22)
+            .padding(.bottom, 20)
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
                         rowView(row, shown: index < shownRows)
+                            .opacity(index < shownRows ? 1 : 0)
+                            .offset(y: index < shownRows ? 0 : 12)
                     }
                     let shortcuts = rows.filter(\.offersShortcut)
                     if !shortcuts.isEmpty {
@@ -154,7 +167,12 @@ struct TimelinePageResultScreen: View {
                         .opacity(shownRows >= rows.count ? 1 : 0)
                     }
                 }
+                // カードの影が切れないよう、スクロールの範囲を画面の端まで広げて中で余白を取る(範囲の縁で影が切れて、
+                // 灰色の四角が透けていた)。
+                .padding(.horizontal, 24)
+                .padding(.vertical, 8)
             }
+            .padding(.horizontal, -24)
             .scrollBounceBehavior(.basedOnSize)
             nextButton.padding(.top, 12).padding(.bottom, 12)
         }
@@ -186,25 +204,28 @@ struct TimelinePageResultScreen: View {
         Button { if row.attempt?.capturePath != nil || row.postponed { onOpen(row) } } label: {
             HStack(alignment: .center, spacing: 12) {
                 HStack(alignment: .top, spacing: 14) {
+                    // 番号は判定の色の丸に入れる(左の色で、どれが × かを行を読まずに拾える)。
                     Text(TimelinePageRules.numeral(row.number))
-                        .font(Typography.sans(size: 17, weight: .bold))
-                        .foregroundStyle(Theme.primaryText)
-                        .frame(width: 26, alignment: .leading)
-                    // 判定を上、答えをその下に置き、答えに行の幅をほぼ全部使わせる。前は判定と同じ行に詰めていて、長い答えが
-                    // 3 行に折れて窮屈だった(2026-12-16)。
-                    VStack(alignment: .leading, spacing: 8) {
+                        .font(Typography.sans(size: 15, weight: .bold))
+                        .foregroundStyle(shown ? tone(row) : Theme.secondaryText)
+                        .frame(width: 34, height: 34)
+                        .background((shown ? tone(row) : Theme.hairline).opacity(0.14), in: Circle())
+                    // 判定を上、答えをその下に置き、答えに行の幅をほぼ全部使わせる(2026-12-16)。
+                    VStack(alignment: .leading, spacing: 6) {
                         verdict(row, shown: shown)
                         // 行の名前は、その問題に自分が書いた答え(読めた時)。前は単元の名前(「平方完成」)で、同じ単元の 5 問が
                         // 同じ文言で並び、どれがどの問題か分からなかった(2026-12-16)。答えが無い時は問い、それも無ければ単元の名前。
                         TimelineRichText(text: rowTitle(row), size: 17, color: Theme.primaryText, plainMath: !(row.attempt?.learnerAnswer ?? "").isEmpty)
                     }
+                    .padding(.top, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.tertiaryText)
             }
-            .padding(.vertical, 16)
-            .frame(minHeight: 64)
-            .contentShape(Rectangle())
+            .padding(.vertical, 14)
+            .padding(.horizontal, 14)
+            .struisSurface(radius: 20)
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
         // 判定の文字は行が出るまで見えない(不透明度 0)ので、読み上げの文は動きと関係なく決める。
@@ -231,6 +252,15 @@ struct TimelinePageResultScreen: View {
         } else {
             Text("採点できませんでした").font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
                 .opacity(shown ? 1 : 0)
+        }
+    }
+
+    /// 行の判定の色: 正解は緑、誤り(途中の誤りも)は赤、あとで・採点できなかったは控えめな灰。
+    private func tone(_ row: TimelinePageRow) -> Color {
+        switch row.attempt?.verdict {
+        case "correct" where !row.postponed: return Theme.growthColor
+        case "wrong" where !row.postponed: return Theme.regressColor
+        default: return Theme.tertiaryText
         }
     }
 
