@@ -278,6 +278,7 @@
 		E8D804369E0D11DD721A81EC /* ChatGPTAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = E812BBF9B4A870DF6114AEAA /* ChatGPTAccount.swift */; };
 		E8DEC70A3391DCD9CA7422CB /* ICloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = E89091BD8077CE085B7BDCD8 /* ICloudSync.swift */; };
 		E8E4FA74C615CE902D0B313A /* TimelineGoalReachedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */; };
+		F836AC51587F28E31AFF1379 /* GoalIntroLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC38CA5B96D0E4F58DB0CB15 /* GoalIntroLabView.swift */; };
 		E8E514AD259C4BDDD7DA6048 /* WorkbookRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8D828328353B0A884DC414D /* WorkbookRules.swift */; };
 		E8E6CC9F33CA23A16F1D9B5B /* AppAttestClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8C0D3E206D0D0B0702ADFCE /* AppAttestClient.swift */; };
 		E8E79E73E4019313F168888D /* HyotanBoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = E888BABFF345109EB4061AD9 /* HyotanBoot.swift */; };
@@ -592,6 +593,7 @@
 		E8AE201EA0D519FE16B607CA /* LedgerEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerEvents.swift; sourceTree = "<group>"; };
 		E8AEC8AFCF2045AABA5A2B12 /* DrillTeX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrillTeX.swift; sourceTree = "<group>"; };
 		E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineGoalReachedView.swift; sourceTree = "<group>"; };
+		BC38CA5B96D0E4F58DB0CB15 /* GoalIntroLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalIntroLabView.swift; sourceTree = "<group>"; };
 		E8B38629B54E9F836AA83DEB /* LearningProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningProgress.swift; sourceTree = "<group>"; };
 		E8B3EA4E3969958CE2CB86CD /* TimelineSkillDrops.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSkillDrops.swift; sourceTree = "<group>"; };
 		E8B4E9093131914FE95E4AD1 /* TimelinePlanMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelinePlanMode.swift; sourceTree = "<group>"; };
@@ -1217,6 +1219,7 @@
 				E80D8B2DB6EBBC00722D149D /* ProgressLabView.swift */,
 				E8C655F7B26408703323761E /* TimelineSkillDropsView.swift */,
 				E8B17E280084959802F969DB /* TimelineGoalReachedView.swift */,
+				BC38CA5B96D0E4F58DB0CB15 /* GoalIntroLabView.swift */,
 				E85A8E9FA8711A1C8F54966C /* TimelinePageViews.swift */,
 			);
 			path = Timeline;
@@ -1936,6 +1939,7 @@
 				E87A64491A8BAD41B4CC3BFB /* TimelineSkillDrops.swift in Sources */,
 				E83240CD133059B29514751A /* TimelineSkillDropsView.swift in Sources */,
 				E8E4FA74C615CE902D0B313A /* TimelineGoalReachedView.swift in Sources */,
+				F836AC51587F28E31AFF1379 /* GoalIntroLabView.swift in Sources */,
 				E8D67718F165FD4CBD532CDB /* StruisButtonStyle.swift in Sources */,
 				E80D53B19732364B03AB42CD /* PrototypeTestPresets.swift in Sources */,
 				E8214DC3F544B035E98795F2 /* ChatGPTConnection.swift in Sources */,

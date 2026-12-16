@@ -121,6 +121,8 @@ struct AppRootView: View {
         } else if ProcessInfo.processInfo.arguments.contains("-offline-drill-lab") {
             // オフライン反復の画面のプロトタイプ(検討の材料。本番の画面からは開けない)。
             OfflineDrillLabView()
+        } else if ProcessInfo.processInfo.arguments.contains("-goal-intro-lab") {
+            GoalIntroLabView()
         } else if ProcessInfo.processInfo.arguments.contains("-progress-lab") {
             // 進みの表示の見本(検討の材料。本番の画面からは開けない)。
             ProgressLabView()
