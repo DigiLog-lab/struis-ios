@@ -33,13 +33,21 @@ final class TimelineMachineTests: XCTestCase {
         XCTAssertEqual(machine.queue[1].chain?["changed"]?.stringValue, "a")
     }
 
-    func testDerivedKindsAreBuiltWhenTheBatchAsksForThem() throws {
+    /// 練習は解いて撮る問題だけ(2026-12-16)。返事に画面で答えるカードが入っていても、作り直しは頼まずにその分だけ落とし、
+    /// 前に作って手元に残っている分も、次に出すカードの列に入れない。見直しの問い・お知らせは今までどおり出す。
+    func testOnlySolveCardsAreTakenAndLeftoverRetiredCardsAreNotQueued() throws {
         var machine = F.machine()
+        machine.put("test", F.card("old-order", kind: "order", position: 0))
+        machine.put("test", F.card("old-sort", kind: "sort", position: 1))
+        machine.put("test", F.card("review-ask", kind: "ask", origin: "review", position: 2))
         let id = machine.insertBatchRequest(purpose: "cards", request: .emptyObject, accuracy: nil, levelCap: nil)
-        _ = machine.applyBatch(id: id, batch: try F.batch(cards: [F.draftJSON(kind: "order"), F.draftJSON(kind: "sort")]))
-        XCTAssertEqual(machine.queue.map(\.kind), ["order", "sort"])
-        XCTAssertNotNil(machine.queue[0].payload["shuffled"])
-        XCTAssertEqual(machine.queue[1].prompt, "軸 x = 2 を含む範囲を右に、含まない範囲を左に分けなさい。")
+        let drafts = ["solve", "order", "find_error", "sort", "reason", "solve"].map { F.draftJSON(kind: $0) }
+        XCTAssertEqual(machine.applyBatch(id: id, batch: try F.batch(cards: drafts)), .applied(cards: 2))
+        XCTAssertEqual(machine.batches[id]?.retries, 0)
+        XCTAssertEqual(machine.queue.map(\.kind), ["ask", "solve", "solve"])
+        for kind in TimelineCards.Kind.allCases {
+            XCTAssertEqual(kind.isRetired, ![.solve, .guide, .ask, .notice].contains(kind), "\(kind)")
+        }
     }
 
     private func gradingJSON(verdict: String, keySuspect: Bool = false, errors: [[String: String]] = []) throws -> TimelineMachine.Grading {

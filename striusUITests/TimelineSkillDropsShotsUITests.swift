@@ -154,7 +154,6 @@ final class TimelineSkillDropsShotsUITests: XCTestCase {
         let app: XCUIApplication = answerFirstProblem(arguments: ["-timeline-step-up", "YES"], wrong: false, count: 2,
                                                       environment: ["STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:4"])
         try shot("stepup-result", into: directory)
-        XCTAssertTrue(app.descendants(matching: .any)["timeline-step-up-label"].firstMatch.exists, "区切りの直後の 1 枚の名前が下の帯に出ていない")
         openTree(app)
         try shot("stepup-tree", into: directory)
         app.buttons["timeline-skill-tree-close"].tap()

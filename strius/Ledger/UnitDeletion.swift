@@ -240,6 +240,19 @@ nonisolated enum UnitDeletion {
                         guard file.path.hasPrefix(captures.path + "/") else { throw LedgerError.invalid("答案の保存先が不正です") }
                         files.append(file.path)
                     }
+                    // 判定に納得できない時に添えた画像も消す(2026-12-16、v9)。
+                    let disputeImages: [String] = {
+                        let value = event.payload["dispute_image_paths"]
+                        if let array = value?.arrayValue { return array.compactMap(\.stringValue) }
+                        if let text = value?.stringValue, let data = text.data(using: .utf8),
+                           let decoded = try? JSONDecoder().decode([String].self, from: data) { return decoded }
+                        return []
+                    }()
+                    for path in disputeImages where !path.isEmpty {
+                        let file = captures.appendingPathComponent(path).standardizedFileURL
+                        guard file.path.hasPrefix(captures.path + "/") else { throw LedgerError.invalid("答案の保存先が不正です") }
+                        files.append(file.path)
+                    }
                     let views = captures.appendingPathComponent(TimelineCaptureImage.viewDirectory, isDirectory: true)
                     for url in (try? FileManager.default.contentsOfDirectory(at: views, includingPropertiesForKeys: nil)) ?? [] where url.lastPathComponent.hasPrefix(event.entityID + "-") {
                         files.append(url.standardizedFileURL.path)

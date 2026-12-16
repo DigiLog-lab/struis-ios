@@ -315,6 +315,25 @@ final class TimelineReviewTests: XCTestCase {
         ClaudeTranslation.tutorSystem(parts: ["BASE\n\nSHARED\n\nTOOLS", log], schema: schema)
     }
 
+    /// 判定に納得できない時に添えた画像(2026-12-16): 答案に残し、今日の記録に枚数と置き場所を書き、見直しの依頼に付ける。
+    func testDisputeImagesAreKeptLoggedAndAttachedToTheReview() throws {
+        var machine = machine()
+        let attempt = machine.recordCapture(cardID: "c1", capturePath: "t.jpg", seconds: 40, assisted: false)
+        _ = machine.applyGrading(attemptID: attempt, grading: try grading("wrong", skills: ["fourier.antiderivative_trig"]))
+        machine.recordDispute(attemptID: attempt, text: "書き直した紙です", imagePaths: ["timeline-dispute-a.jpg", "timeline-dispute-b.jpg"])
+        let record = try XCTUnwrap(machine.attempts[attempt])
+        XCTAssertEqual(record.disputeImagePaths, ["timeline-dispute-a.jpg", "timeline-dispute-b.jpg"])
+        let refs = TimelineTurns.disputeImageRefs(record)
+        XCTAssertEqual(refs.map(\.path), ["tutor_desk/inbox/timeline/\(attempt)-dispute-1.jpg", "tutor_desk/inbox/timeline/\(attempt)-dispute-2.jpg"])
+        XCTAssertTrue(refs.allSatisfy { $0.maxDimension == TimelineCaptureImage.requestMaxDimension })
+        let log = TimelineTurns.answerLog(timeline: machine)
+        XCTAssertTrue(log.contains("生徒が画像を2枚添えました"), log)
+        // 画像を添えなければ、前と同じ(列は空のまま)。
+        machine.recordDispute(attemptID: attempt, text: "")
+        XCTAssertNil(machine.attempts[attempt]?.disputeImagePaths)
+        XCTAssertTrue(TimelineTurns.disputeImageRefs(machine.attempts[attempt]!).isEmpty)
+    }
+
     func testVersionFourSendsEachLogEntryAsABlockAndKeepsTheSharedPartByteForByte() throws {
         var machine = machine()
         TimelineTurns.syncLog(workbook: workbook(), timeline: &machine)

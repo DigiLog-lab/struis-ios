@@ -253,6 +253,11 @@ struct TimelineRichText: View {
     /// 答えの欄の本文。式だけの答え(日本語を含まない)は、文字で書かれていても数式に直す(`pi` を斜体の p・i にしない)。
     static func answerSource(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 簡単な式は UI の書体の文字のまま(`2a² − 8a + 3`)。分数などを含む時だけ数式に組む。
+        // 日本語の混じった答えは、日本語の間の式ごとに(式が行の途中で割れないように)。
+        let japanese = trimmed.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) || (0x4E00...0x9FFF).contains($0.value) }
+        if japanese, let mixed = TimelinePlainMath.mixed(trimmed) { return mixed }
+        if let plain = TimelinePlainMath.simplePlain(trimmed) { return plain }
         if let latex = TimelinePlainMath.latex(trimmed) { return "$" + latex + "$" }
         return source(trimmed)
     }
@@ -419,7 +424,7 @@ struct TimelineQuestionText: View {
                 .accessibilityIdentifier("timeline-question")
         } else {
             // 文節の途中で折らない(#176)。変えたところに色を付ける時は、元の文で探すので付けない。
-            Text((changed ?? "").isEmpty ? AttributedString(TimelineLineGlue.apply(text)) : attributed)
+            Text(Typography.punctuationKept((changed ?? "").isEmpty ? AttributedString(TimelineLineGlue.apply(text)) : attributed, size: size, weight: .bold))
                 .font(Typography.sans(size: size, weight: .bold))
                 .foregroundStyle(Theme.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1284,6 +1289,99 @@ nonisolated enum TimelinePlainMath {
         // 数字・文字・符号だけ(`0`・`-1`・`x`)は文字のままでよい。
         guard latex.contains("\\") || latex.contains("^") || latex.contains("{") else { return nil }
         return latex
+    }
+
+    /// 上付きの数字だけで書ける簡単な式(`2a^2 - 8a + 3`・`0 < a < 2 のとき -5`)を、UI の書体のまま読める文字に直す
+    /// (`2a² − 8a + 3`)。数式の書体(Latin Modern)で組むと数字だけ明朝のような字になり、周りの UI の字と合わなかった
+    /// (2026-12-16)。分数・根号・添字・関数名(`/`・`sqrt`・`_`・`sin` など 2 文字以上の英字)を含む式は直さない(nil)。
+    /// 直すところが無ければ nil。
+    static func simplePlain(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(where: { "\\$/_{}|".contains($0) }) else { return nil }
+        let chars = Array(trimmed)
+        var out = ""
+        var index = 0
+        var letterRun = 0
+        while index < chars.count {
+            let char = chars[index]
+            if char.isASCII, char.isLetter {
+                letterRun += 1
+                if letterRun >= 2 { return nil }
+            } else {
+                letterRun = 0
+            }
+            switch char {
+            case "^":
+                var end = index + 1
+                var power = ""
+                if end < chars.count, chars[end] == "-" { power.append("⁻"); end += 1 }
+                while end < chars.count, let digit = superscriptDigits[chars[end]] { power.append(digit); end += 1 }
+                guard power.contains(where: { $0 != "⁻" }) else { return nil }
+                // 指数が整数で終わらない(`x^2.5`、`10^-3.5`)時は上付きにできないので、数式に任せる。
+                if end + 1 < chars.count, chars[end] == ".", chars[end + 1].isNumber { return nil }
+                out += power
+                index = end
+                letterRun = 0
+                continue
+            case "-": out.append("−")
+            case "*": out.append("×")
+            case "<" where index + 1 < chars.count && chars[index + 1] == "=": out.append("≤"); index += 2; continue
+            case ">" where index + 1 < chars.count && chars[index + 1] == "=": out.append("≥"); index += 2; continue
+            default: out.append(char)
+            }
+            index += 1
+        }
+        return out == trimmed ? nil : out
+    }
+
+    private static let superscriptDigits: [Character: Character] = [
+        "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+    ]
+
+    /// 日本語の混じった答え(`0 < a < 2 のとき 2a^2 - 8a + 3、2 ≤ a のとき -5`)の、日本語の間の式を数式に直す。
+    /// 前は日本語が混じると全体を文字のまま出し、`a^2` がそのまま見えていた(2026-12-16)。日本語(かな・漢字・全角・句読点)で
+    /// 区切った塊ごとに読み、読めた塊だけ `$…$` で囲む。読めない塊は文字のまま。1 つも直らなければ nil。
+    static func mixed(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\\"), !trimmed.contains("$") else { return nil }
+        var out = ""
+        var run = ""
+        var converted = false
+        func flush() {
+            defer { run = "" }
+            let core = run.trimmingCharacters(in: .whitespaces)
+            guard !core.isEmpty, core.contains(where: { $0.isASCII && ($0.isLetter || $0.isNumber) }) else { out += run; return }
+            // 簡単な式は数式にせず、UI の書体の文字で(数字の書体を周りと揃える)。
+            if !core.contains(where: { "/_".contains($0) }), !core.contains("sqrt") {
+                // 式の中の空白は折らない空白にし、`2 ≤ a` のような式が行の途中で割れないようにする。
+                let plain = (simplePlain(run) ?? core).replacingOccurrences(of: " ", with: "\u{00A0}")
+                out += run.prefix(while: { $0 == " " }) + plain + String(run.reversed().prefix(while: { $0 == " " }))
+                converted = true
+                return
+            }
+            guard let tokens = tokenize(core) else { out += run; return }
+            var parser = Parser(tokens: tokens)
+            guard let piece = parser.parseList(), parser.atEnd else { out += run; return }
+            let leading = run.prefix(while: { $0 == " " })
+            let trailing = String(run.reversed().prefix(while: { $0 == " " }))
+            out += leading + "$" + piece.latex + "$" + trailing
+            converted = true
+        }
+        for character in trimmed {
+            if isJapaneseText(character) {
+                flush()
+                out.append(character)
+            } else {
+                run.append(character)
+            }
+        }
+        flush()
+        return converted ? out : nil
+    }
+
+    private static func isJapaneseText(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first?.value else { return false }
+        return (0x3000...0x30FF).contains(scalar) || (0x4E00...0x9FFF).contains(scalar)
     }
 
     // MARK: - 字句

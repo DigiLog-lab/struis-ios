@@ -5,6 +5,8 @@ struct TimelineProblemView: View {
     let card: TimelineCardRecord
     let store: TimelineStore
     var compact = false
+    /// 幅の狭い画面(iPhone)では「紙に ⑷ と書いて解く」などの一行を出さない(2026-12-16、スマホでは邪魔との指摘)。
+    @Environment(\.horizontalSizeClass) private var sizeClass
     /// iPhone で自分で丸付けするカード(撮らずに、解いたら答えを見る)。
     var selfGrades = false
     /// 図の右の余白(右下のボタンの列と重ならないように空ける)。
@@ -81,8 +83,10 @@ struct TimelineProblemView: View {
             }
             if !compact, card.kind == "solve" {
                 if card.level >= 3, card.skills.count > 1 { TimelineProcedureList(card: card, store: store) }
+                if sizeClass != .compact {
                 Label(pageNumber.map { "紙に \(TimelinePageRules.numeral($0)) と書いて解く" } ?? (selfGrades ? "解いたら答えを見る" : (card.level <= 1 || card.origin == "rapid" ? "答えだけでOK" : (card.level >= 3 ? "途中まででOK" : "書いて撮る"))), systemImage: TimelineSymbol.pencil)
                     .font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
+                }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredTotal = $0 }

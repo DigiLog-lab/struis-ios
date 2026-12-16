@@ -49,7 +49,7 @@ final class TimelineUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Struis"].exists, "タイムラインにブランド名を出さない")
         XCTAssertTrue(app.buttons["timeline-units-button"].exists)
         XCTAssertTrue(app.buttons["timeline-today-count"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["timeline-next-strip"].firstMatch.exists, "下の帯に次の問題が無い")
+        XCTAssertTrue(app.descendants(matching: .any)["timeline-next-strip"].firstMatch.exists, "下に「上にスワイプ」の目印が無い")
         app.buttons["timeline-units-button"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["workbook-home"].firstMatch.appears(timeout: 10), "単元ホームが重ならない")
         XCTAssertTrue(app.buttons["workbook-question-pill"].exists, "単元ホームの質問が無い")

@@ -99,6 +99,16 @@ final class TimelineRulesTests: XCTestCase {
         XCTAssertEqual(TimelineRules.firstCard(cards: [], attempts: [], history: [], today: "2026-10-23"), .guide)
     }
 
+    func testYesterdaysChainSkipsKindsNoLongerShown() {
+        // 前の版で作った続きの 2 枚目が並び替え(2026-12-16 から出さない)なら、それを飛ばして 3 枚目から。
+        let yesterday = "2026-10-22T06:00:00.000000Z"
+        let cards = [F.card("c1", status: "answered", chain: ("ch", 1, 3), createdAt: yesterday),
+                     F.card("c2", kind: "order", status: "discarded", chain: ("ch", 2, 3), createdAt: yesterday),
+                     F.card("c3", status: "discarded", chain: ("ch", 3, 3), createdAt: yesterday)]
+        let attempts = [F.attempt("a1", card: "c1", verdict: "correct", createdAt: yesterday)]
+        XCTAssertEqual(TimelineRules.firstCard(cards: cards, attempts: attempts, history: [], today: "2026-10-23"), .resume(cardID: "c3"))
+    }
+
     // MARK: 2択カード
 
     func testUsualSecondsIsTheMedianOfTheSameLevel() {

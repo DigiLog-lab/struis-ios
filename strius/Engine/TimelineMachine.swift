@@ -68,9 +68,11 @@ nonisolated struct TimelineMachine {
         orderedAttempts.filter { $0.cardId == cardID }
     }
 
-    /// 手元の、まだ出していないカード(出す順)。速攻用とやさしい版は別に持つ。
+    /// 手元の、まだ出していないカード(出す順)。速攻用とやさしい版は別に持つ。もう出さない種類(`Kind.isRetired`)は、
+    /// 前に作って残っていても出さない。
     var queue: [TimelineCardRecord] {
-        cards.values.filter { $0.status == "unused" && ($0.origin == "batch" || $0.origin == "derived" || $0.origin == "review") }
+        cards.values.filter { $0.status == "unused" && ($0.origin == "batch" || $0.origin == "derived" || $0.origin == "review")
+            && !TimelineCards.Kind.isRetired($0.kind) }
             .sorted { ($0.position, $0.createdAt) < ($1.position, $1.createdAt) }
     }
 
@@ -268,7 +270,8 @@ nonisolated struct TimelineMachine {
         let skillCaps = (row.request["skill_level_caps"]?.objectValue ?? [:]).compactMapValues(\.intValue)
         var accepted: [TimelineCards.Draft] = []
         var rejected: [String] = []
-        for (index, draft) in batch.cards.enumerated() {
+        // 練習は解いて撮る問題だけ(`Kind.isRetired`)。ほかの種類は、前の指示で作られた分も黙って落とし、作り直しは頼まない。
+        for (index, draft) in batch.cards.enumerated() where !TimelineCards.Kind.isRetired(draft.kind) {
             var defects = TimelineCards.defects(draft, allowedSkills: allowed, levelCap: cap)
             for skill in draft.skills { if let limit = skillCaps[skill], draft.level > limit { defects.append("level \(draft.level) exceeds cap \(limit) for \(skill)") } }
             if defects.isEmpty { accepted.append(draft) } else { rejected.append("card \(index + 1): " + defects.joined(separator: "; ")) }
@@ -1411,9 +1414,10 @@ nonisolated struct TimelineMachine {
     }
 
     /// 生徒が判定に納得できないと伝えた(結果の画面の「質問」から)。見直しに回す。
-    mutating func recordDispute(attemptID: String, text: String) {
+    mutating func recordDispute(attemptID: String, text: String, imagePaths: [String] = []) {
         guard var row = attempts[attemptID] else { return }
         row.dispute = text.isEmpty ? "判定に納得できない" : text
+        row.disputeImagePaths = imagePaths.isEmpty ? nil : imagePaths
         row.reviewedAt = nil
         row.disputedAt = now()
         put("timeline.attempt_disputed", row)
