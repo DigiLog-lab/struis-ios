@@ -28,6 +28,12 @@ nonisolated struct ClaudeUpstream: Sendable {
     private let connection: ClaudeConnection
     /// 利用枠の判定(#62)。送る前に確かめ、料金が分かったら記録する。
     var gate: any UsageGate
+    #if DEBUG || STRUIS_INTERNAL
+    var provider: @Sendable () -> ChatGPTPreferences.Provider = { ChatGPTPreferences.Provider.read() }
+    var wifEligible: @Sendable () -> Bool = { WIFSession.eligible }
+    var wifToken: @MainActor @Sendable () -> String? = { WIFSession.shared.token() }
+    var wifSession: @Sendable () -> URLSession = { WIFProbe.makeSession() }
+    #endif
     static let anthropicBaseURL = URL(string: "https://api.anthropic.com")!
 
     /// 今送る接続。差し込んだ URLSession はそのまま(`managed` が false)。本番は張り直しの対象。

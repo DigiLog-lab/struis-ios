@@ -36,7 +36,7 @@ struct DeveloperSettingsView: View {
             if PrototypePresetConfig.isPrototypeRuntime() {
                 PrototypeTestSection()
             }
-            providerSection
+            WIFProbeSection(chatGPT: chatGPT)
             #endif
             modelSection
             planModeSection
@@ -49,38 +49,6 @@ struct DeveloperSettingsView: View {
     }
 
     // MARK: - AI モデル
-
-    #if DEBUG || STRUIS_INTERNAL
-    // MARK: - AI の送り先(ChatGPT でサインイン)
-
-    private var providerSection: some View {
-        SettingsSection(header: "AI の送り先") {
-            HStack(spacing: 12) {
-                Text("送り先")
-                    .font(Typography.body)
-                    .foregroundStyle(Theme.primaryText)
-                Spacer(minLength: 12)
-                Picker("送り先", selection: $chatGPT.prefersChatGPT) {
-                    Text("Claude").tag(false)
-                    Text("ChatGPT").tag(true)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 200)
-                // サインインしていない間は ChatGPT を選べない(選んでも Claude で動くため)。
-                .disabled(!chatGPT.isSignedIn)
-                .accessibilityIdentifier("settings-ai-provider")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            SettingsDivider()
-            SettingsLinkRow(title: "ChatGPT", value: chatGPT.isSignedIn ? "接続済み" : "未接続") {
-                ChatGPTSettingsView()
-            }
-            .accessibilityIdentifier("settings-row-chatgpt")
-        }
-    }
-    #endif
 
     @ViewBuilder
     private var modelSection: some View {
@@ -102,25 +70,16 @@ struct DeveloperSettingsView: View {
 
     @ViewBuilder
     private var claudeModelSection: some View {
-        @Bindable var bindable: SettingsStore = settings
         SettingsSection(header: "AI モデル") {
-            HStack(spacing: 12) {
-                Text("タイムライン")
-                    .font(Typography.body)
-                    .foregroundStyle(Theme.primaryText)
-                Spacer(minLength: 12)
-                Picker("タイムライン", selection: $bindable.timelineClaudeModel) {
-                    ForEach(TimelineModelPreference.choices, id: \.self) { (model: String) in
-                        Text(Self.shortName(model)).tag(model)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 200)
-                .accessibilityIdentifier("settings-timeline-model")
+            #if DEBUG || STRUIS_INTERNAL
+            if chatGPT.provider == .wif {
+                SettingsValueRow(title: "読み取り・採点・出題", value: "GPT-5 mini")
+            } else {
+                timelineModelPicker
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            #else
+            timelineModelPicker
+            #endif
             SettingsDivider()
             SettingsValueRow(title: "質問", value: Self.shortName(ClaudeModels.chatModel))
             SettingsDivider()
@@ -133,12 +92,42 @@ struct DeveloperSettingsView: View {
         }
     }
 
+    private var timelineModelPicker: some View {
+        @Bindable var bindable: SettingsStore = settings
+        return HStack(spacing: 12) {
+            Text("タイムライン")
+                .font(Typography.body)
+                .foregroundStyle(Theme.primaryText)
+            Spacer(minLength: 12)
+            Picker("タイムライン", selection: $bindable.timelineClaudeModel) {
+                ForEach(TimelineModelPreference.choices, id: \.self) { (model: String) in
+                    Text(Self.shortName(model)).tag(model)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 200)
+            .accessibilityIdentifier("settings-timeline-model")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var planExplanation: String {
+        #if DEBUG || STRUIS_INTERNAL
+        if chatGPT.provider == .wif {
+            return "OpenAI API の選択中は、採点に GPT-5 mini を使います。計画は Claude が作ります。"
+        }
+        #endif
+        return "オンにすると、その日最初に開いた時と採点の先生が頼んだ時(1 日 1 回まで)に Opus が計画を書き、採点は Sonnet が 1 時間続くスレッドで行います。答案ごとの見直しは走りません。上の「タイムライン」のモデルは採点には使いません。"
+    }
+
     // MARK: - タイムラインの新しい形
 
     private var planModeSection: some View {
         SettingsSection(
             header: "タイムラインの新しい形(試験)",
-            footer: "オンにすると、その日最初に開いた時と採点の先生が頼んだ時(1 日 1 回まで)に Opus が計画を書き、採点は Sonnet が 1 時間続くスレッドで行います。答案ごとの見直しは走りません。上の「タイムライン」のモデルは採点には使いません。"
+            footer: planExplanation
         ) {
             Toggle(isOn: $timelinePlanMode) {
                 Text("Opus の計画と Sonnet の続くスレッド")
@@ -156,7 +145,7 @@ struct DeveloperSettingsView: View {
     // MARK: - 料金
 
     private var costSection: some View {
-        SettingsSection(header: "今月の Claude の料金") {
+        SettingsSection(header: "今月の AI の料金") {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(totalCostText)
                     .font(Typography.sans(size: 30, weight: .bold, relativeTo: .largeTitle))
@@ -355,3 +344,194 @@ struct DeveloperSettingsView: View {
         }
     }
 }
+
+#if DEBUG || STRUIS_INTERNAL
+import Vision
+import VisionKit
+
+private struct WIFProbeSection: View {
+    let chatGPT: ChatGPTSettingsModel
+    @State private var session = WIFSession.shared
+    @State private var forLearning = false
+    @State private var showSignIn = false
+    @State private var notice: String?
+    @State private var now = Date()
+    @State private var scanning = false
+    @State private var ticket: String?
+    @State private var scanned: String?
+    @State private var result: String?
+    @State private var busy = false
+    @Environment(\.scenePhase) private var phase
+
+    private var summary: String {
+        if let notice { return notice }
+        switch chatGPT.provider {
+        case .claude: return "Claude を使います。Struis の利用枠に含まれます。"
+        case .chatgpt: return chatGPT.isSignedIn ? "ご自身の ChatGPT プランを使います。" : "ChatGPT にサインインしてください。現在は Claude を使います。"
+        case .wif:
+            guard let end = session.expiry, end > now else {
+                return "認証が必要です。OpenAI API を押して再接続するか、別の送り先を選んでください。"
+            }
+            return "答案の読み取り・採点・次の出題には GPT-5 mini を使います。それ以外は Claude を使います。認証は " + end.formatted(date: .omitted, time: .standard) + " まで有効です。"
+        }
+    }
+
+    private func scan(learning: Bool) {
+        forLearning = learning
+        result = nil
+        guard DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
+            notice = "カメラを使用できません。端末とカメラの設定を確認してください。"
+            return
+        }
+        scanning = true
+    }
+
+    private func choose(_ provider: ChatGPTPreferences.Provider) {
+        notice = nil
+        switch provider {
+        case .chatgpt where !chatGPT.isSignedIn:
+            showSignIn = true
+        case .wif:
+            guard WIFSession.eligible else {
+                notice = "OpenAI API は年齢確認と規約への同意を済ませた成人の内部テスト用です。"
+                return
+            }
+            if session.token() != nil { now = Date(); chatGPT.provider = .wif }
+            else { scan(learning: true) }
+        default: chatGPT.provider = provider
+        }
+    }
+
+    private var providerSection: some View {
+        SettingsSection(header: "AI の送り先", footer: summary) {
+            HStack(spacing: 4) {
+                ForEach(ChatGPTPreferences.Provider.allCases, id: \.self) { provider in
+                    let selected = chatGPT.provider == provider
+                    Button { choose(provider) } label: {
+                        VStack(spacing: 3) {
+                            Text(provider.title).font(Typography.body)
+                            Text(provider == .chatgpt ? "個人プラン" : provider == .wif ? "Struis・WIF" : "Struis")
+                                .font(Typography.caption)
+                        }
+                        .foregroundStyle(selected ? Theme.accentColor : Theme.primaryText)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .contentShape(Rectangle())
+                        .background {
+                            if selected { RoundedRectangle(cornerRadius: 12).stroke(Theme.accentColor, lineWidth: 1.5) }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("settings-provider-" + provider.rawValue)
+                }
+            }
+            .padding(8)
+            .disabled(busy)
+            SettingsDivider()
+            SettingsLinkRow(title: "ChatGPT", value: chatGPT.isSignedIn ? "接続済み" : "未接続") {
+                ChatGPTSettingsView()
+            }
+            .accessibilityIdentifier("settings-row-chatgpt")
+        }
+        .task(id: session.expiry) {
+            now = Date()
+            if let end = session.expiry, end > now {
+                try? await Task.sleep(for: .seconds(end.timeIntervalSince(now)))
+                if !Task.isCancelled { now = Date() }
+            }
+        }
+        .navigationDestination(isPresented: $showSignIn) { ChatGPTSettingsView() }
+    }
+
+    var body: some View {
+        providerSection
+        SettingsSection(header: "OpenAI 接続テスト", footer: result ?? "合成問題「2 + 3」だけを送ります。学習の送り先は変わりません。") {
+            SettingsButtonRow(title: busy ? "確認しています" : "検証用のQRコードを読み取る",
+                              systemImage: "qrcode.viewfinder", disabled: busy) {
+                notice = nil
+                scan(learning: false)
+            }
+            .accessibilityIdentifier("settings-wif-scan")
+        }
+        .sheet(isPresented: $scanning, onDismiss: { ticket = scanned; scanned = nil }) {
+            NavigationStack {
+                ProbeScanner { value in
+                    guard scanning else { return }
+                    scanning = false
+                    if let value, (try? WIFProbe.validate(value, now: Int(Date().timeIntervalSince1970))) != nil {
+                        scanned = value
+                    } else {
+                        result = value == nil ? "カメラを使用できません。" : "検証用のQRコードと有効期限を確認してください。"
+                    }
+                }
+                .navigationTitle("検証用のQRコード")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("閉じる") { scanning = false } }
+            }
+        }
+        .alert(forLearning ? "OpenAI API に切り替えますか？" : "OpenAI に合成問題を送りますか？", isPresented: Binding(get: { ticket != nil && !scanning }, set: { if !$0 { ticket = nil } }), presenting: ticket) { value in
+            Button(forLearning ? "同意して切り替える" : "1問送る") {
+                ticket = nil
+                busy = true
+                Task {
+                    defer { busy = false }
+                    do {
+                        if forLearning {
+                            try await session.connect(value)
+                            now = Date()
+                            chatGPT.provider = .wif
+                        } else {
+                            result = try await WIFProbe.live(value)
+                        }
+                    } catch {
+                        notice = (error as? WIFProbe.Failure)?.message ?? "通信を完了できませんでした。利用状況を確認してください。"
+                    }
+                }
+            }
+            Button("キャンセル", role: .cancel) { ticket = nil }
+        } message: { _ in
+            if forLearning {
+                Text("ご自身で発行した GPT-5 mini のQRだけを使ってください。次の依頼から、答案画像、教材、会話や学習記録を読み取り・採点・出題のため OpenAI に直接送信します。Struis の利用枠に含まれます。それ以外は Claude を使います。")
+            } else {
+                Text("「2 + 3」だけを送信します。学習記録は送りません。検証用プロジェクトの利用料が発生する場合があります。")
+            }
+        }
+        .onChange(of: phase) { _, next in if next == .background { ticket = nil; scanned = nil; scanning = false } }
+    }
+}
+
+private struct ProbeScanner: UIViewControllerRepresentable {
+    let finish: (String?) -> Void
+
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let finish: (String?) -> Void
+        init(_ finish: @escaping (String?) -> Void) { self.finish = finish }
+        func dataScanner(_ scanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
+            for case .barcode(let barcode) in addedItems {
+                if let value = barcode.payloadStringValue {
+                    scanner.stopScanning()
+                    finish(value)
+                    return
+                }
+            }
+        }
+        func dataScanner(_ scanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
+            finish(nil)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(finish) }
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])])
+        scanner.delegate = context.coordinator
+        Task { @MainActor in
+            do { try scanner.startScanning() } catch { finish(nil) }
+        }
+        return scanner
+    }
+    func updateUIViewController(_ controller: DataScannerViewController, context: Context) {}
+    static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) {
+        controller.stopScanning()
+    }
+}
+#endif

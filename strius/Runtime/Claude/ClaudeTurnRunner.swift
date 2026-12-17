@@ -193,8 +193,10 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
     private var skills: SkillWaiting = SkillWaiting()
     #if DEBUG || STRUIS_INTERNAL
     /// 送り先を ChatGPT にしている時のモデル(開発者向けの設定。内部の配布だけ)。nil は Claude。
-    private let chatGPTModel: String? = ChatGPTAccount.isActive ? (ChatGPTPreferences.model ?? "") : nil
+    private let chatGPTModel: String?
     #endif
+    private let usesWIF: Bool
+    private var usesResponses: Bool { usesWIF || usesChatGPT }
     /// このターンを ChatGPT(利用者の ChatGPT のプラン)で動かすか。App Store のビルドは常に false。
     private var usesChatGPT: Bool {
         #if DEBUG || STRUIS_INTERNAL
@@ -206,6 +208,13 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
 
     init(plan: TurnPlan, child: DelegationWatcher.Child?, dependencies: ClaudeTurnRunner.Dependencies, deadline: TurnDeadline,
          progress: @escaping @Sendable (TurnProgressEvent) -> Void) {
+        #if DEBUG || STRUIS_INTERNAL
+        let provider = dependencies.upstream.provider()
+        usesWIF = provider.usesWIF(plan.kind)
+        chatGPTModel = provider == .chatgpt && ChatGPTAccount.current?.canUsePlan == true ? (ChatGPTPreferences.model ?? "") : nil
+        #else
+        usesWIF = false
+        #endif
         self.plan = plan
         self.child = child
         self.dependencies = dependencies
@@ -227,6 +236,7 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
     private var taskType: String { child?.taskType ?? plan.kind.rawValue }
     private var model: String {
         #if DEBUG || STRUIS_INTERNAL
+        if usesWIF { return WIFSession.model }
         if let chatGPTModel { return chatGPTModel }
         #endif
         return child?.model ?? plan.thread.model
@@ -240,7 +250,7 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
         do {
             try await dependencies.prepareCommands()
             TurnStage.report("runtime_ready")
-            guard usesChatGPT || dependencies.upstream.route() != nil else { throw ModelProviderError.claudeUnavailable }
+            guard usesResponses || dependencies.upstream.route() != nil else { throw ModelProviderError.claudeUnavailable }
             var input: [[String: Any]]
             if let child {
                 try configureChild(child)
@@ -357,7 +367,7 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
         return Result(outcome: TurnOutcome(planID: plan.id, round: plan.round, status: .failed, codexThreadID: threadID, codexTurnID: nil, finalText: "",
                                            executions: executions, rateLimits: nil, files: [], error: error.localizedDescription, elapsedMs: elapsed,
                                            errorDetail: ClaudeTurnRunner.describe(error)),
-                      retry: !conversation && child == nil && appError == .timeout(ClaudeTurnRunner.messageStallDetail))
+                      retry: !usesWIF && !conversation && child == nil && appError == .timeout(ClaudeTurnRunner.messageStallDetail))
     }
 
     // MARK: - 指示と道具
@@ -374,7 +384,7 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
         }
         outputSchema = turn.outputSchema?.any
         // ChatGPT には出力の形を指示文で渡す(Responses の structured outputs は使わない)。
-        if usesChatGPT { schemaInInstructions = true }
+        if usesResponses { schemaInInstructions = true }
         toolNames = ClaudeToolNames(responsesTools: NativeToolRouter.definitions(for: plan.kind) + [Self.viewImageTool], sorted: true)
         if tutor {
             // タイムラインの採点・出題・見直しは、道具の説明を基本指示の側に入れてある(今日の記録の前。`TimelineTurns.tutorThread`)。
@@ -420,7 +430,7 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
     private func configureChild(_ child: DelegationWatcher.Child) throws {
         systemParts = [child.baseInstructions, child.developerInstructions]
         outputSchema = child.outputSchema.any
-        if usesChatGPT { schemaInInstructions = true }
+        if usesResponses { schemaInInstructions = true }
         toolNames = ClaudeToolNames(responsesTools: NativeToolRouter.lookupDefinitions + [Self.viewImageTool], sorted: true)
     }
 
@@ -792,6 +802,7 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
 
     private func ask(reason first: ClaudeRequestReason) async throws -> ClaudeMessageReader {
         #if DEBUG || STRUIS_INTERNAL
+        if usesWIF { return try await askWIF(reason: first) }
         if let chatGPTModel { return try await askChatGPT(model: chatGPTModel, reason: first) }
         #endif
         let upstream: ClaudeUpstream = dependencies.upstream
@@ -993,7 +1004,7 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
                           responses: ResponsesEventSource?, session: URLSession) async throws -> Exchange {
         // 本文が無い要求は、送った時点で見出しを待ち始める。本文がある時は、送り終えてから(`ClaudeUploadProgress`)。
         if request.httpBody?.isEmpty != false, request.httpBodyStream == nil { watch.markUploaded() }
-        let upload = ClaudeUploadProgress(watch)
+        let upload = ClaudeUploadProgress(watch, blockRedirects: usesWIF)
         let (bytes, response) = try await session.bytes(for: request, delegate: upload)
         watch.respond()
         let status: Int = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -1086,7 +1097,7 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
             "resolved_model": model, "resolved_effort": effort, "configuration_evidence": "direct_messages",
             "actual_model": NSNull(), "actual_effort": NSNull(), "reroutes": [Any](), "lookup_commands": child == nil ? NSNull() : [Any](), "usage": NSNull(),
             "turn_tokens": NSNull(), "estimated_cost_usd": NSNull(), "status": "in_progress", "elapsed_ms": NSNull(),
-            "billing_source": usesChatGPT ? "chatgpt_plan" : ModelProvider.anthropic.billingSource, "actual_charge": NSNull(),
+            "billing_source": usesWIF ? "openai_wif" : usesChatGPT ? "chatgpt_plan" : ModelProvider.anthropic.billingSource, "actual_charge": NSNull(),
             "round_reason": plan.round > 1 && child == nil ? ClaudeRequestReason.validationRepair.rawValue : ClaudeRequestReason.turnStart.rawValue,
         ]
         executions.append(LedgerJSON(any: audit))
@@ -1104,7 +1115,8 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
         let cost = ClaudeRequestLog.turnCost(requests)
         audit["estimated_cost_usd"] = cost.usd ?? NSNull()
         audit["cost_status"] = cost.status
-        audit["pricing_version"] = ClaudePricing.version
+        if usesWIF { audit["pricing_version"] = "gpt-5-mini-standard-v1" }
+        else { audit["pricing_version"] = ClaudePricing.version }
         if let actual = requests.last(where: { $0["actual_model"] is String })?["actual_model"] { audit["actual_model"] = actual }
         audit["turn_tokens"] = Self.turnTokens(requests)
         // 始めた時と終わった時の 2 件を残す(以前の経路と同じ)。下調べの子は終わった時の 1 件に置き換える。
@@ -1171,7 +1183,16 @@ nonisolated final class ClaudeStreamWatch: @unchecked Sendable {
 /// 要求の本文を送り終えたら、見出しの期限を始める。
 nonisolated private final class ClaudeUploadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let watch: ClaudeStreamWatch
-    init(_ watch: ClaudeStreamWatch) { self.watch = watch }
+    private let blockRedirects: Bool
+    init(_ watch: ClaudeStreamWatch, blockRedirects: Bool) {
+        self.watch = watch
+        self.blockRedirects = blockRedirects
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(blockRedirects ? nil : request)
+    }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
         guard totalBytesExpectedToSend > 0, totalBytesSent >= totalBytesExpectedToSend else { return }
@@ -1276,6 +1297,91 @@ nonisolated protocol ResponsesEventSource: AnyObject {
 /// ChatGPT(利用者の ChatGPT のプラン)への 1 回の要求と再試行。Struis の利用枠は通さず、料金も数えない。
 /// 履歴・道具の往復・期限・実行監査は Claude と同じものを使い、要求の形と送り先だけを変える。
 extension ClaudeTurn {
+    /// Struis 負担のタイムライン。ChatGPT の本人契約・トークン更新・再送は使わない。
+    private func askWIF(reason: ClaudeRequestReason) async throws -> ClaudeMessageReader {
+        try Task.checkCancellation()
+        let usage = UsageRequest.of(kind: plan.kind, turnAdmitted: admitted || child != nil || plan.round > 1)
+        if let denial = dependencies.upstream.gate.denial(for: usage) {
+            let hit = UsageLimitHit(kind: plan.kind, denial: denial)
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .usageLimitReached, object: hit) }
+            throw TurnRuntimeError.turnFailed(denial.message)
+        }
+        guard dependencies.upstream.wifEligible() else {
+            throw TurnRuntimeError.turnFailed("OpenAI API の年齢確認と同意が必要です。")
+        }
+        var body = ResponsesRequest.body(model: model, effort: nil, system: system, messages: messages,
+                                         tools: toolNames, includeReasoning: false)
+        body["reasoning"] = ["effort": "low"]
+        let data = try JSONSerialization.data(withJSONObject: body)
+        guard !ClaudeUpstream.requestTooLarge(data.count) else {
+            throw TurnRuntimeError.turnFailed("送る内容が大きすぎます。写真の枚数を減らしてください。")
+        }
+        guard let token = await dependencies.upstream.wifToken(), dependencies.upstream.provider() == .wif else {
+            throw TurnRuntimeError.turnFailed("設定の「開発者向け」で OpenAI API を再接続するか、別の送り先を選んでください。")
+        }
+        try Task.checkCancellation()
+        admitted = true
+        var request = URLRequest(url: URL(string: "https://api.openai.com/v1/responses")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.httpBody = data
+        let events = ResponsesEventTranslator(tools: toolNames)
+        let translator = ClaudeStreamStatus()
+        let reader = ClaudeMessageReader(keepsThinking: false)
+        let session = dependencies.upstream.wifSession()
+        defer { session.invalidateAndCancel() }
+        var options = ClaudeRequestOptions()
+        options.schemaInInstructions = true
+        options.includeDiagnostics = false
+        var attempt = ClaudeRequestAttempt(reason: reason, model: model, translation: translation, tailTTL: tailTTL, options: options)
+        var http: Int?
+        var status = "interrupted"
+        defer {
+            var record = attempt.finish(status: status, translator: translator, httpStatus: http, error: nil)
+            record["provider"] = "openai_wif"
+            record["pricing_version"] = "gpt-5-mini-standard-v1"
+            record["cache_ttl"] = NSNull()
+            record["pricing_tier"] = nil
+            let reported = events.reportedUsage ?? [:]
+            let usd = WIFBilling.cost(model: translator.model ?? model, usage: reported)
+            record["estimated_cost_usd"] = usd.map { $0 as Any } ?? NSNull()
+            let rejected = http.map { (400..<500).contains($0) && $0 != 408 } ?? false
+            record["cost_status"] = usd != nil ? "estimated" : rejected ? "not_billed" : "usage_unavailable"
+            record["responses_usage"] = reported
+            if let prompt = reported["input_tokens"] as? Int { lastPromptTokens = prompt }
+            settle(bytes: data.count, record)
+        }
+        let watch = ClaudeStreamWatch()
+        watch.markSent()
+        let response = try await send(request, bearer: nil, translator: translator, reader: reader,
+                                      responses: events, session: session,
+                                      responseStart: dependencies.timeouts.responseStart, watch: watch)
+        switch response {
+        case .finished:
+            http = 200
+            guard events.errorCode == nil else {
+                status = "stream_error"
+                throw TurnRuntimeError.turnFailed("OpenAI API の応答でエラーが発生しました。")
+            }
+            status = ClaudeRequestAttempt.status(stopReason: translator.stopReason)
+            guard translator.stopReason == "end_turn" || translator.stopReason == "tool_use" else {
+                throw TurnRuntimeError.turnFailed("OpenAI API の回答を完了できませんでした。")
+            }
+            return reader
+        case .ended:
+            http = 200
+            status = "stream_ended"
+            throw TurnRuntimeError.turnFailed("OpenAI API の応答が途中で切れました。")
+        case .rejected(let code, _, _, _, _, _):
+            http = code
+            status = "http_error"
+            if code == 401 || code == 403 { await WIFSession.shared.invalidate(token) }
+            throw TurnRuntimeError.turnFailed("OpenAI API に接続できません（HTTP \(code)）。設定の「開発者向け」で送り先を確認してください。")
+        }
+    }
+
     fileprivate func askChatGPT(model: String, reason first: ClaudeRequestReason) async throws -> ClaudeMessageReader {
         guard !model.isEmpty else {
             ChatGPTFailureLog.record(summary: "モデルが選ばれていません", detail: "task: \(taskType)\nChatGPT のモデルが選ばれていません。開発者向けの「ChatGPT」で選んでください。")

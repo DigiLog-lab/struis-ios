@@ -189,6 +189,7 @@ nonisolated final class ResponsesEventTranslator: ResponsesEventSource {
     private var sawToolCall = false
     private var finished = false
     /// 失敗の理由(`response.failed`・`error`)。
+    private(set) var reportedUsage: [String: Any]?
     private(set) var errorCode: String?
     private(set) var errorMessage: String?
 
@@ -226,6 +227,7 @@ nonisolated final class ResponsesEventTranslator: ResponsesEventSource {
                         "content_block": ["type": "tool_use", "id": item["call_id"] as? String ?? "", "name": claudeName, "input": arguments]])
         case "response.completed", "response.incomplete":
             let response = event["response"] as? [String: Any] ?? [:]
+            reportedUsage = response["usage"] as? [String: Any]
             var stop = sawToolCall ? "tool_use" : "end_turn"
             if type == "response.incomplete" {
                 let reason = (response["incomplete_details"] as? [String: Any])?["reason"] as? String
