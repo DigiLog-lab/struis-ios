@@ -30,14 +30,34 @@ enum Typography {
     static func sansUIFont(
         size: CGFloat,
         weight: SansFontName = .regular,
-        relativeTo textStyle: Font.TextStyle = .body
+        relativeTo textStyle: Font.TextStyle = .body,
+        proportional: Bool = true
     ) -> UIFont {
         let latin = UIFont.systemFont(ofSize: size, weight: weight.systemWeight)
-        let japanese = japaneseDescriptor(size: size, weight: weight)
+        let japanese = japaneseDescriptor(size: size, weight: weight, proportional: proportional)
         let descriptor = latin.fontDescriptor.addingAttributes([.cascadeList: [japanese]])
         let mixed = UIFont(descriptor: descriptor, size: size)
         return UIFontMetrics(forTextStyle: textStyle.uiTextStyle).scaledFont(for: mixed)
     }
+
+    /// 見出しの組み(19pt 以上の太字、palt)で、全角の約物だけを palt なしの字幅に戻す。palt は約物の前後の空きも削るので、
+    /// 「最小値は？（a の式で）」の「？」と「（」が、文字組みの約物の詰めと重なってくっついて見えた(2026-12-16 の Dev Box の画面)。
+    /// 見出しの組みでない大きさ・太さでは、そのまま返す。
+    static func punctuationKept(_ text: AttributedString, size: CGFloat, weight: SansFontName) -> AttributedString {
+        guard weight == .bold, size >= headingMinimumSize else { return text }
+        let plain = Font(sansUIFont(size: size, weight: weight, proportional: false))
+        var out = text
+        // 字の属性を変えるだけなので、先に集めた位置はそのまま使える。
+        let marks = out.characters.indices.filter { fullWidthPunctuation.contains(out.characters[$0]) }
+        for mark in marks { out[mark..<out.characters.index(after: mark)].font = plain }
+        return out
+    }
+
+    /// 句読点(、。)は palt のまま詰める(見出しで「、」の後ろが浮くのを直すために palt にした)。戻すのは、隣どうしで
+    /// くっつく疑問符・感嘆符と括弧だけ。
+    private static let fullWidthPunctuation: Set<Character> = [
+        "！", "？", "（", "）", "「", "」", "『", "』", "【", "】", "〔", "〕", "［", "］",
+    ]
 
     /// 見出しの大きさ(この大きさ以上の太字は、かなを詰めて組む)。
     static let headingMinimumSize: CGFloat = 19
@@ -45,10 +65,12 @@ enum Typography {
     /// 和文の書体。本文は Zen Kaku Gothic New。見出し(19pt 以上の太字)だけはヒラギノ角ゴの W6 に palt(かなの詰め)を効かせる。
     /// Zen Kaku Gothic New には palt が無く(フォントの GPOS は kern・mark・mkmk だけ。2026-12-05 に確かめた)、
     /// 太い見出しのかなが等幅で並んで、「ましょう」の小さい「ょ」や「、」の後ろが浮いて見えていた。
-    private static func japaneseDescriptor(size: CGFloat, weight: SansFontName) -> UIFontDescriptor {
+    private static func japaneseDescriptor(size: CGFloat, weight: SansFontName, proportional: Bool = true) -> UIFontDescriptor {
         guard weight == .bold, size >= headingMinimumSize else {
             return UIFontDescriptor(fontAttributes: [.name: weight.rawValue])
         }
+        // 約物(？・（ など)だけは palt をかけない(`punctuationKept`)。
+        guard proportional else { return UIFontDescriptor(fontAttributes: [.name: "HiraginoSans-W6"]) }
         // kTextSpacingType(22)・kAltProportionalTextSelector(5) = OpenType の palt。
         let palt: [UIFontDescriptor.FeatureKey: Int] = [.type: 22, .selector: 5]
         return UIFontDescriptor(fontAttributes: [.name: "HiraginoSans-W6", .featureSettings: [palt]])

@@ -489,9 +489,11 @@ final class TimelineStore {
             break
         }
         // 前の起動で出したまま答えていないカードがあれば、それから。
-        // 練習(#155)だけはそのまま戻さない(練習の回は起動をまたがない)。
+        // 練習(#155)だけはそのまま戻さない(練習の回は起動をまたがない)。もう出さない種類(`Kind.isRetired`。前の版で出した
+        // タップで答えるカード)も戻さない(更新した直後に、外したカードが出ていた)。
         var resumedShown = false
-        if let shown = machine.cards.values.filter({ $0.status == "shown" && TimelineRules.day($0.updatedAt) == today && $0.origin != "history" && $0.origin != TimelineWarmup.origin && inScope($0.id) }).max(by: { $0.updatedAt < $1.updatedAt }) {
+        if let shown = machine.cards.values.filter({ $0.status == "shown" && TimelineRules.day($0.updatedAt) == today && $0.origin != "history" && $0.origin != TimelineWarmup.origin
+            && !TimelineCards.Kind.isRetired($0.kind) && inScope($0.id) }).max(by: { $0.updatedAt < $1.updatedAt }) {
             resumedShown = true
             show(shown.id)
         } else {
@@ -536,11 +538,6 @@ final class TimelineStore {
             let fromResult = ProcessInfo.processInfo.arguments.contains("-timeline-shortcut-from-result")
             show("shortcut-demo")
             shortcutRequest = TimelineShortcutRequest(cardID: "shortcut-demo", source: fromResult ? .result : .later)
-            return
-        }
-        // 読めなかった時のお知らせの確かめ(`-timeline-order-demo`)。講評に数式が入った形で出す。
-        if ProcessInfo.processInfo.arguments.contains("-timeline-order-demo") {
-            actionError = "字が読めませんでした。解答を書き直して、もう一度撮ってください。計算は $(3.0\\times10^{-9})\\times(9.0\\times10^{9})$ を、数字がはっきり見えるように書いてください。"
             return
         }
         #endif
@@ -843,9 +840,18 @@ final class TimelineStore {
 
     /// 結果の画面の「質問」から、判定に納得できないと伝える。その答案を見直しに回す。
     /// 判定に納得できない: 答案を見直しに回す。`attemptID` を渡さなければ、今の結果の答案(iPhone のページでは結果の行の答案を渡す)。
-    func dispute(_ text: String, attemptID given: String? = nil) async {
+    /// `images` は添えた画像(JPEG)。答案の写真と同じ所に置き、見直しの依頼に付ける。
+    func dispute(_ text: String, images: [Data] = [], attemptID given: String? = nil) async {
         guard let attemptID = given ?? lastAttempt?.id else { return }
-        await commit { machine in machine.recordDispute(attemptID: attemptID, text: text) }
+        var paths: [String] = []
+        if !images.isEmpty {
+            try? StruisPaths.prepare()
+            for data in images {
+                let relative = "timeline-dispute-\(LedgerID.make()).jpg"
+                if (try? data.write(to: StruisPaths.captures.appendingPathComponent(relative), options: .atomic)) != nil { paths.append(relative) }
+            }
+        }
+        await commit { machine in machine.recordDispute(attemptID: attemptID, text: text, imagePaths: paths) }
         await turns.startTimeline(kind: .timelineReview, targetID: attemptID, prefetch: true)
     }
 
@@ -961,7 +967,7 @@ final class TimelineStore {
     }
     #endif
 
-    /// 採点の結果が出た後、次の 1 枚を決める(AI を待たない)。カードの種類(並べ替え・間違い探しなど)は、今日の記録を
+    /// 採点の結果が出た後、次の 1 枚を決める(AI を待たない)。カードは解いて撮る問題だけで(`TimelineCards.Kind.isRetired`)、どの問題にするかは、今日の記録を
     /// 読んだモデルが5枚の中で決める(アプリの決まりで差し込まない)。
     private func decide() async {
         #if DEBUG
@@ -1030,7 +1036,7 @@ final class TimelineStore {
             await continueReview()
             return
         }
-        // 区切りに届いた時は、結果の画面の「次へ」で区切りの結果の画面を出し、その画面の「次へ」で次の問題へ進む。
+        // 区切りに届いた時は、結果の画面の「次へ」で区切りの結果の画面を出し、予告があれば「続ける」で次の問題へ進む。
         if goalReached != nil, !isGoalScreenPresented, case .result = phase {
             isGoalScreenPresented = true
             return
@@ -1655,6 +1661,7 @@ final class TimelineStore {
             try StruisPaths.prepare()
             try data.write(to: StruisPaths.captures.appendingPathComponent(relative), options: .atomic)
             #if DEBUG
+            await seedMarksForDemoIfNeeded()
             pageCaptureStartedAt = Date()
             #endif
             try await ledger.commit { db in
@@ -1718,21 +1725,36 @@ final class TimelineStore {
             warmupPillDismissed.insert(warmup)
             warmupPageID = nil
         }
-        let priority = pagePriority(after: pageID)
-        let usable: Set<String> = Set(priority.filter { machine.isFreshForPage($0) })
-        let ordered = priority.filter { usable.contains($0) }
-        // 戻す問題も、今の解く範囲(単元を選んでいればその単元)の中だけから選ぶ。
-        let pending = TimelinePageRules.pendingReturns(pages: machine.orderedPages, usable: { machine.isUsableForPage($0) && isInScope($0) })
+        let plan = nextPagePlan(after: pageID)
         let counted = machine.orderedAttempts.filter { machine.cards[$0.cardId]?.origin != TimelineWarmup.origin && TimelineRules.countsTowardWrongStreak($0) }
         let wantsBatch: Bool = pageWantsBatch || TimelineRules.twoWrongInARow(counted)
         pageWantsBatch = false
         await commit { machine in
             machine.closePage(pageID: pageID)
-            machine.openPage(returnCardID: pending.first, priorityIDs: ordered)
+            machine.openPage(returnCardID: plan.returnID, priorityIDs: plan.priority)
         }
         if wantsBatch || machine.queue.count < TimelinePageRules.size { await requestBatch(force: wantsBatch) }
         stepUp = nil
         show(nextPageCardID() ?? machine.queue.first?.id)
+    }
+
+    /// 区切りの予告には、次のページを開く時と同じ優先順を使う。「あとで」は⑸まで予約しておく。
+    var goalUpcoming: TimelineCardRecord? {
+        #if DEBUG
+        if Self.hidesUpcomingForLayoutCheck { return nil }
+        #endif
+        guard case .pageResult(let pageID) = phase else {
+            if usesPages, let id = nextPageCardID() { return machine.cards[id] }
+            return upcoming
+        }
+        let plan = nextPagePlan(after: pageID)
+        let id = plan.priority.first { $0 != plan.returnID } ?? machine.queue.first { $0.id != plan.returnID }?.id
+        return id.flatMap { machine.cards[$0] }
+    }
+
+    private func nextPagePlan(after pageID: String) -> (returnID: String?, priority: [String]) {
+        let pending = TimelinePageRules.pendingReturns(pages: machine.orderedPages, usable: { machine.isUsableForPage($0) && isInScope($0) })
+        return (pending.first, pagePriority(after: pageID).filter { machine.isFreshForPage($0) })
     }
 
     /// 次のページの ⑴ から先に出すカード: 解き方のステップの練習 → 区切りの直後の 1 枚 → 誤答の類題(2 問まで)。
@@ -1973,7 +1995,7 @@ final class TimelineStore {
         default:
             // 解いている途中: 出したまま答えていない問題、無ければ次の番号。
             let placed = Set(page.slots.map(\.cardId))
-            if let shown = machine.cards.values.filter({ $0.status == "shown" && !placed.contains($0.id) && isPageCard($0) }).max(by: { $0.updatedAt < $1.updatedAt }) {
+            if let shown = machine.cards.values.filter({ $0.status == "shown" && !placed.contains($0.id) && isPageCard($0) && !TimelineCards.Kind.isRetired($0.kind) }).max(by: { $0.updatedAt < $1.updatedAt }) {
                 show(shown.id)
             } else if page.slots.count >= TimelinePageRules.size, let last = page.slots.last {
                 // ⑸ まで記録した(⑸ を「あとで」にした)まま閉じた: ⑸ に戻して、撮れる状態にする。

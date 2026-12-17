@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// iPhone のページ単位の撮影(2026-12-14): 5 問を紙に解いて、⑸ で 1 枚撮り、このページの結果へ(AI はモック)。
@@ -7,10 +8,25 @@ final class TimelinePageCaptureUITests: XCTestCase {
 
     @MainActor
     func testFivePagesProblemsThenOnePhotoShowsThePageResult() throws {
+        try driveTimelinePage(reachingGoal: false)
+    }
+}
+
+extension XCTestCase {
+    /// 区切りの回帰テストでも、iPhone では実際のページ採点から次のページまで通す。
+    @MainActor
+    func driveTimelinePage(reachingGoal: Bool) throws {
         let app = UITestSupport.deviceApp(arguments: ["-skip-onboarding"])
+        if reachingGoal {
+            app.launchEnvironment["STRUIS_MOCK_TIMELINE_SEED_MARKS"] = "quad.vertex_form:oxoo"
+            app.launchEnvironment["STRUIS_MOCK_TIMELINE_GRADED_SKILL"] = "quad.vertex_form"
+        }
         // 起動の画面はタイムライン(ほかの UI テストは単元のホームから始める)。
         app.launchEnvironment["STRUIS_START_SCREEN"] = nil
         app.launchEnvironment["STRUIS_TEST_CAPTURE_FINISH_SECONDS"] = UITestSupport.captureFinishSecondsWithoutRace
+        // 番号ごとの判定(`TEST_RUNNER_STRUIS_MOCK_TIMELINE_PAGE_GRADES=correct,wrong,partial,...`)。結果の行の × と途中に誤りを撮る時。
+        let grades: String? = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_PAGE_GRADES"].flatMap { $0.isEmpty ? nil : $0 }
+        if let grades { app.launchEnvironment["STRUIS_MOCK_TIMELINE_PAGE_GRADES"] = grades }
         app.launch()
         let out: String? = ProcessInfo.processInfo.environment["STRUIS_PAGE_SHOTS"].flatMap { $0.isEmpty ? nil : $0 }
         if let out { try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true) }
@@ -94,12 +110,37 @@ final class TimelinePageCaptureUITests: XCTestCase {
         XCTAssertTrue(element("timeline-page-detail-close").appears(timeout: 5), "行から結果が開かない")
         shot("5-row-detail")
         app.buttons["timeline-page-detail-close"].tap()
+        // 判定を混ぜた時は、○ でない行の結果のシートも撮る。
+        if grades != nil {
+            XCTAssertTrue(element("timeline-page-detail-close").waitForNonExistence(timeout: 5), "結果のシートが閉じない")
+            for number in [3, 4] where app.buttons["timeline-page-row-\(number)"].exists {
+                app.buttons["timeline-page-row-\(number)"].tap()
+                XCTAssertTrue(element("timeline-page-detail-close").appears(timeout: 5), "行から結果が開かない")
+                sleep(1)
+                shot("5-row-detail-\(number)")
+                app.buttons["timeline-page-detail-close"].tap()
+                XCTAssertTrue(element("timeline-page-detail-close").waitForNonExistence(timeout: 5), "結果のシートが閉じない")
+            }
+        }
 
         // 次へ: 次のページの ⑴(区切りの画面が出たら、その「次へ」も押す)。
         // シートが閉じ切る前に押すと、押したことにならない。
         XCTAssertTrue(element("timeline-page-detail-close").waitForNonExistence(timeout: 5), "結果のシートが閉じない")
         app.buttons["timeline-page-next"].tap()
-        if app.buttons["timeline-goal-next"].waitForExistence(timeout: 3) { app.buttons["timeline-goal-next"].tap() }
+        let next = app.buttons["timeline-goal-next"]
+        if reachingGoal { XCTAssertTrue(next.appears(timeout: 15), "区切りに届いていない") }
+        if next.waitForExistence(timeout: 3) {
+            if out != nil { sleep(7); shot("goal-result") }
+            next.tap()
+            let resume = app.buttons["timeline-goal-continue"]
+            if reachingGoal { XCTAssertTrue(resume.appears(timeout: 10), "予告が出ない") }
+            if resume.waitForExistence(timeout: 3) {
+                XCTAssertTrue(element("timeline-goal-description").appears(timeout: 10))
+                shot("goal-intro")
+                resume.tap()
+                XCTAssertTrue(resume.waitForNonExistence(timeout: 10))
+            }
+        }
         // タップで答えるカード(ページの外)が先に出たら飛ばす。
         var advanced = false
         for _ in 0..<8 {

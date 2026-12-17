@@ -25,6 +25,8 @@ nonisolated enum LedgerSchema {
         ("v7-drill-templates", DrillTemplateStore.createTables),
         // ページ単位の撮影(iPhone、2026-12-14): ページの表と、答案のページ・番号・解き方の列を足すだけ。
         ("v8-timeline-pages", addTimelinePages),
+        // 判定に納得できない時に添えた画像(2026-12-16)。列を足すだけ。
+        ("v9-dispute-images", addDisputeImages),
     ]
 
     static var migrator: DatabaseMigrator {
@@ -117,6 +119,8 @@ nonisolated enum LedgerSchema {
         try addTimelineReview(db)
         try addTimelineLog(db)
         try addTimelinePages(db)
+        // 判定に納得できない時の画像の列(v9)。足し忘れると、作り直した台帳に答案を書けなかった(同期のテストで見つけた)。
+        try addDisputeImages(db)
     }
 
     static func addTimelinePages(_ db: Database) throws {
@@ -155,6 +159,12 @@ nonisolated enum LedgerSchema {
             t.column("skill_ids", .text).notNull().defaults(to: "[]")
             t.column("text", .text).notNull()
             t.column("created_at", .text).notNull()
+        }
+    }
+
+    static func addDisputeImages(_ db: Database) throws {
+        try db.alter(table: "timeline_attempts") { t in
+            t.add(column: "dispute_image_paths", .text)
         }
     }
 

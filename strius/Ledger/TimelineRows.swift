@@ -169,6 +169,8 @@ nonisolated struct TimelineAttemptRecord: LedgerRow {
     var reviewedAt: String? = nil
     /// 生徒が判定に納得できないと伝えた時刻。
     var disputedAt: String? = nil
+    /// 判定に納得できないと伝えた時に添えた画像(`StruisPaths.captures` からの相対パス。2026-12-16)。古い記録は nil。
+    var disputeImagePaths: [String]? = nil
     /// ページ単位の撮影(iPhone、2026-12-14)で撮ったページ(ウォームアップは回の ID)と、その中の番号。古い記録は nil。
     var pageId: String? = nil
     var pageNumber: Int? = nil

@@ -317,10 +317,52 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
     #if DEBUG && targetEnvironment(simulator)
     // Simulator has no capture device. Opt-in UI tests supply only the sensor
     // image; JPEG processing, completion, attachment and HTTP sending stay real.
+    // 画像を渡さずに起動した時(シミュレータのパネル・Xcode から起動した時)は、アプリの中で作った仮の答案を撮った体にする。
+    // `STRUIS_TEST_CAMERA_IMAGE=real` なら、本物のカメラの経路(許可を聞く・カメラが無いと出す)を通る。
     private var testPhoto: Data? {
-        guard let path = ProcessInfo.processInfo.environment["STRUIS_TEST_CAMERA_IMAGE"] else { return nil }
-        return try? Data(contentsOf: URL(fileURLWithPath: path))
+        switch ProcessInfo.processInfo.environment["STRUIS_TEST_CAMERA_IMAGE"] {
+        case "real": return nil
+        case let path?: return try? Data(contentsOf: URL(fileURLWithPath: path))
+        case nil: return Self.simulatorPaper
+        }
     }
+
+    /// 撮ってから撮影の完了までの秒数。画像を渡した UI テストは、撮影の途中の競合を確かめるので既定 3 秒。
+    /// 仮の答案(手で触って確かめる時)は待たせない。
+    private var testCaptureFinishSeconds: Double {
+        let environment = ProcessInfo.processInfo.environment
+        if let seconds = environment["STRUIS_TEST_CAPTURE_FINISH_SECONDS"].flatMap(Double.init) { return seconds }
+        return environment["STRUIS_TEST_CAMERA_IMAGE"] == nil ? 0.3 : 3
+    }
+
+    /// 仮の答案: 罫線の入った紙に、⑴〜⑸ の答えを書いた体の画像(A4 の縦長)。モックの採点は中身を読まない。
+    private static let simulatorPaper: Data? = {
+        let size = CGSize(width: 1240, height: 1754)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(red: 0.98, green: 0.97, blue: 0.94, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor(red: 0.78, green: 0.84, blue: 0.92, alpha: 1).setStroke()
+            for y in stride(from: 180.0, to: size.height - 80, by: 64) {
+                let line = UIBezierPath()
+                line.move(to: CGPoint(x: 70, y: y))
+                line.addLine(to: CGPoint(x: size.width - 70, y: y))
+                line.lineWidth = 2
+                line.stroke()
+            }
+            let ink = UIColor(red: 0.12, green: 0.14, blue: 0.22, alpha: 1)
+            let font = UIFont(name: "Noteworthy-Bold", size: 46) ?? .systemFont(ofSize: 46)
+            let answers = ["(1)  y = 2(x - 2)² - 5", "      最大値 3 (x = 0)、最小値 -5 (x = 2)",
+                           "(2)  a < 2 のとき 2a² - 8a + 3", "(3)  -5", "(4)  x = 2", "(5)  2a² - 4a - 3"]
+            for (index, text) in answers.enumerated() {
+                (text as NSString).draw(at: CGPoint(x: 100, y: 230 + Double(index) * 192), withAttributes: [.font: font, .foregroundColor: ink])
+            }
+            ("シミュレータの仮の答案" as NSString).draw(at: CGPoint(x: 100, y: 80),
+                                                    withAttributes: [.font: UIFont.systemFont(ofSize: 30), .foregroundColor: UIColor.gray])
+        }
+        return image.jpegData(compressionQuality: 0.85)
+    }()
     #endif
 
     override func viewDidLoad() {
@@ -727,8 +769,7 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
             // to exercise immediate-send races without a physical camera.
             // `STRUIS_TEST_CAPTURE_FINISH_SECONDS` lengthens it for a test that must act inside the interval
             // (on a slow CI runner, XCUITest's next tap can take more than 3 s to land).
-            let finish = ProcessInfo.processInfo.environment["STRUIS_TEST_CAPTURE_FINISH_SECONDS"].flatMap(Double.init) ?? 3
-            DispatchQueue.main.asyncAfter(deadline: .now() + finish) { [self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + testCaptureFinishSeconds) { [self] in
                 finishCapture(error: nil)
             }
             return

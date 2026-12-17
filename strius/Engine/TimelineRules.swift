@@ -305,6 +305,8 @@ nonisolated enum TimelineRules {
                 (chainPosition(card)?.position ?? 0) > (chainPosition(lastSolved)?.position ?? 0)
                     && answered[card.id]?.contains { $0.verdict == "correct" } != true
                     && card.status != "broken"
+                    // もう練習に出さない種類(タップで答えるカード)は、昨日の続きでも戻さない。
+                    && !TimelineCards.Kind.isRetired(card.kind)
             }) else { continue }
             if best == nil || solvedDay > best!.1 { best = (next, solvedDay) }
         }
