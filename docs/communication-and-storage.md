@@ -95,3 +95,7 @@ StruisのAPI base URLは`STRUIS_API_BASE_URL`で上書きできます(手元の�
 ### 内部版の OpenAI 接続テスト
 
 Debug と STRUIS_INTERNAL でだけ、設定の「開発者向け」に[接続テスト](../scripts/wif/README.md)がある。カメラで検証用 QR を端末内で読み取り、確認後に短命 JWT と発行元・サービスアカウントの ID を https://auth.openai.com/oauth/token に送る。交換したトークンで https://api.openai.com/v1/responses に固定の合成問題を1件だけ送る。store は false、ストリームを使用する。リダイレクトは拒否する。カメラ画像、学習履歴、既存アカウントの情報は送らない。認証情報はメモリのみで扱い、学習台帳、iCloud、Keychain に書き込まない。OpenAI の不正利用監視による保持は別途確認が必要。
+
+### 内部版で OpenAI API を学習に使う場合
+
+上の接続テストとは別に、「AI の送り先」で OpenAI API を選び、自分で発行した QR で認証して送信に同意できる。成人の内部テスト用。読み取り、採点、次の出題のため、答案画像、教材、指示、必要な会話履歴と学習記録、ツール定義・結果を端末から直接 OpenAI Responses API に送る。ほかの依頼は Claude のまま。選択は UserDefaults の settings.aiProvider に wif として残す。短期トークンはメモリだけで扱い、期限切れ・再起動後は再認証まで対象の送信を止める。送信先を自動で変更しない。実行監査の billing_source は openai_wif。使用量と推定原価を記録して Struis の利用枠に計上する。ChatGPT のログインとモデル設定は変更しない。App Store 版にはこの選択肢も WIF 通信も含めない。
