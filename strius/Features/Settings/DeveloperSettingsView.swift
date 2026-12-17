@@ -70,25 +70,16 @@ struct DeveloperSettingsView: View {
 
     @ViewBuilder
     private var claudeModelSection: some View {
-        @Bindable var bindable: SettingsStore = settings
         SettingsSection(header: "AI モデル") {
-            HStack(spacing: 12) {
-                Text("タイムライン")
-                    .font(Typography.body)
-                    .foregroundStyle(Theme.primaryText)
-                Spacer(minLength: 12)
-                Picker("タイムライン", selection: $bindable.timelineClaudeModel) {
-                    ForEach(TimelineModelPreference.choices, id: \.self) { (model: String) in
-                        Text(Self.shortName(model)).tag(model)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 200)
-                .accessibilityIdentifier("settings-timeline-model")
+            #if DEBUG || STRUIS_INTERNAL
+            if chatGPT.provider == .wif {
+                SettingsValueRow(title: "読み取り・採点・出題", value: "GPT-5 mini")
+            } else {
+                timelineModelPicker
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            #else
+            timelineModelPicker
+            #endif
             SettingsDivider()
             SettingsValueRow(title: "質問", value: Self.shortName(ClaudeModels.chatModel))
             SettingsDivider()
@@ -101,12 +92,42 @@ struct DeveloperSettingsView: View {
         }
     }
 
+    private var timelineModelPicker: some View {
+        @Bindable var bindable: SettingsStore = settings
+        return HStack(spacing: 12) {
+            Text("タイムライン")
+                .font(Typography.body)
+                .foregroundStyle(Theme.primaryText)
+            Spacer(minLength: 12)
+            Picker("タイムライン", selection: $bindable.timelineClaudeModel) {
+                ForEach(TimelineModelPreference.choices, id: \.self) { (model: String) in
+                    Text(Self.shortName(model)).tag(model)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 200)
+            .accessibilityIdentifier("settings-timeline-model")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var planExplanation: String {
+        #if DEBUG || STRUIS_INTERNAL
+        if chatGPT.provider == .wif {
+            return "OpenAI API の選択中は、採点に GPT-5 mini を使います。計画は Claude が作ります。"
+        }
+        #endif
+        return "オンにすると、その日最初に開いた時と採点の先生が頼んだ時(1 日 1 回まで)に Opus が計画を書き、採点は Sonnet が 1 時間続くスレッドで行います。答案ごとの見直しは走りません。上の「タイムライン」のモデルは採点には使いません。"
+    }
+
     // MARK: - タイムラインの新しい形
 
     private var planModeSection: some View {
         SettingsSection(
             header: "タイムラインの新しい形(試験)",
-            footer: "オンにすると、その日最初に開いた時と採点の先生が頼んだ時(1 日 1 回まで)に Opus が計画を書き、採点は Sonnet が 1 時間続くスレッドで行います。答案ごとの見直しは走りません。上の「タイムライン」のモデルは採点には使いません。"
+            footer: planExplanation
         ) {
             Toggle(isOn: $timelinePlanMode) {
                 Text("Opus の計画と Sonnet の続くスレッド")
@@ -124,7 +145,7 @@ struct DeveloperSettingsView: View {
     // MARK: - 料金
 
     private var costSection: some View {
-        SettingsSection(header: "今月の Claude の料金") {
+        SettingsSection(header: "今月の AI の料金") {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(totalCostText)
                     .font(Typography.sans(size: 30, weight: .bold, relativeTo: .largeTitle))
@@ -375,7 +396,7 @@ private struct WIFProbeSection: View {
                 notice = "OpenAI API は年齢確認と規約への同意を済ませた成人の内部テスト用です。"
                 return
             }
-            if session.token() != nil { chatGPT.provider = .wif }
+            if session.token() != nil { now = Date(); chatGPT.provider = .wif }
             else { scan(learning: true) }
         default: chatGPT.provider = provider
         }
