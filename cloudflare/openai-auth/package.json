@@ -1,0 +1,20 @@
+{
+  "name": "struis-openai-auth",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "wrangler deploy --dry-run --outdir dist && node --test test/*.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20260925.1",
+    "miniflare": "5.20260925.0-alpha",
+    "typescript": "5.8.3",
+    "wrangler": "4.141.0"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.0",
+    "cborg": "7.0.1"
+  }
+}
