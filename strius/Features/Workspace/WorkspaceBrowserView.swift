@@ -194,7 +194,16 @@ struct WorkspaceBrowserView: View {
         isLoading = true
         defer { isLoading = false }
         do {
+            #if DEBUG && targetEnvironment(simulator)
+            if let files = SimulatorFixtures.previewWorkspace {
+                let entries = files.map { $0.entry }.filter { ($0.path as NSString).deletingLastPathComponent == path }
+                listing = WorkspaceListingDTO(available: true, path: path, entries: entries, truncated: false)
+            } else {
+                listing = try await api.send(.workspaceListing(path: path))
+            }
+            #else
             listing = try await api.send(.workspaceListing(path: path))
+            #endif
             searchText = ""
             searchResults = nil
             searchTruncated = false
@@ -215,6 +224,13 @@ struct WorkspaceBrowserView: View {
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
         do {
+            #if DEBUG && targetEnvironment(simulator)
+            if let files = SimulatorFixtures.previewWorkspace {
+                searchResults = files.map { $0.entry }.filter { $0.name.localizedCaseInsensitiveContains(query) }
+                searchTruncated = false
+                return
+            }
+            #endif
             let response: WorkspaceSearchResultsDTO = try await api.send(.workspaceSearch(query: query))
             guard !Task.isCancelled else { return }
             searchResults = response.entries
@@ -238,9 +254,19 @@ struct WorkspaceBrowserView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            let response = try await api.fetchData(.workspaceContent(path: entry.path))
+            let data: Data
+            #if DEBUG && targetEnvironment(simulator)
+            if let files = SimulatorFixtures.previewWorkspace {
+                guard let contents = files.first(where: { $0.entry.id == entry.id })?.data else { throw CocoaError(.fileNoSuchFile) }
+                data = contents
+            } else {
+                data = try await api.fetchData(.workspaceContent(path: entry.path)).data
+            }
+            #else
+            data = try await api.fetchData(.workspaceContent(path: entry.path)).data
+            #endif
             if entry.previewKind == .text {
-                guard let text = String(data: response.data, encoding: .utf8) else {
+                guard let text = String(data: data, encoding: .utf8) else {
                     errorMessage = "このファイルはUTF-8テキストとして表示できません。"
                     return
                 }
@@ -251,7 +277,7 @@ struct WorkspaceBrowserView: View {
                 .appendingPathComponent("struis-workspace-preview-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
             let fileURL = directory.appendingPathComponent(entry.name)
-            try response.data.write(to: fileURL, options: .atomic)
+            try data.write(to: fileURL, options: .atomic)
             previewItem = WorkspacePreviewItem(entry: entry, text: nil, url: fileURL, temporaryDirectory: directory)
         } catch {
             errorMessage = "ファイルを開けませんでした。"

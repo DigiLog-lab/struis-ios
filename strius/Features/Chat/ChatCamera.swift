@@ -62,6 +62,9 @@ struct ChatAttachmentButton: UIViewRepresentable {
 /// The camera overlays the chat. While the keyboard is hidden, an equal safe
 /// area inset preserves the existing chat viewport and scroll position.
 struct ChatCameraPresentation: UIViewRepresentable {
+    #if DEBUG && targetEnvironment(simulator)
+    static var previewPaper: Data? { ChatCameraController.simulatorPaper }
+    #endif
     @Binding var isPresented: Bool
     /// まとめて撮る(一括採点)。シャッターの後もカメラを閉じずに撮った写真を束ね、「採点する」で全部を渡す。
     var batch: ChatCameraBatch? = nil
@@ -336,7 +339,7 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
     }
 
     /// 仮の答案: 罫線の入った紙に、⑴〜⑸ の答えを書いた体の画像(A4 の縦長)。モックの採点は中身を読まない。
-    private static let simulatorPaper: Data? = {
+    fileprivate static let simulatorPaper: Data? = {
         let size = CGSize(width: 1240, height: 1754)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

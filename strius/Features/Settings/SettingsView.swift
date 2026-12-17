@@ -6,6 +6,10 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(LearnerData.self) private var learnerData
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var previewDetail = false
+    @State private var didOpenPreviewDetail = false
+    #endif
     @State private var usage: UsageStatus = UsageStatus()
     /// 内部の配布か(Debug・TestFlight 向けのビルド・プロトタイプ)。ビルドで決まる。
     private let isInternalBuild: Bool = InternalBuild.isInternal
@@ -63,6 +67,29 @@ struct SettingsView: View {
                 }
             }
         }
+        #if DEBUG && targetEnvironment(simulator)
+        .task {
+            guard !didOpenPreviewDetail, let screen = SimulatorFixtures.previewScreen,
+                  SimulatorFixtures.previewSettingsDetails.contains(screen) else { return }
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            didOpenPreviewDetail = true
+            previewDetail = true
+        }
+        .navigationDestination(isPresented: $previewDetail) {
+            Group {
+                switch SimulatorFixtures.previewScreen {
+                case "icloud": ICloudSyncSettingsDetail()
+                case "records": LearningRecordSettingsDetail()
+                case "account": AccountSettingsDetail()
+                case "files": WorkspaceBrowserView()
+                case "model": ChatGPTSettingsView()
+                default: DeveloperSettingsView()
+                }
+            }
+            .onAppear { SimulatorFixtures.previewReady() }
+        }
+        #endif
         .task {
             usage.refresh()
         }

@@ -106,6 +106,15 @@ struct ChatView: View {
 
     private var isCreatingUnit: Bool { workbookContext?.purpose == .createUnit }
 
+    private func prepareConversationExport() {
+        let text = chat.messages.map { message in
+            let role = message.role == .user ? "あなた" : message.role == .assistant ? "Struis" : "システム"
+            return "[\(role)]\n\(message.conversationExportText)"
+        }.joined(separator: "\n\n")
+        exportCopied = false
+        exportSnapshot = ConversationExportSnapshot(text: text)
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let sidebarWidth = min(proxy.size.width * 0.82, 330)
@@ -208,12 +217,7 @@ struct ChatView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 if !embedded {
                     Button {
-                        let text = chat.messages.map { message in
-                            let role = message.role == .user ? "あなた" : message.role == .assistant ? "Struis" : "システム"
-                            return "[\(role)]\n\(message.conversationExportText)"
-                        }.joined(separator: "\n\n")
-                        exportCopied = false
-                        exportSnapshot = ConversationExportSnapshot(text: text)
+                        prepareConversationExport()
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                             .frame(width: 36, height: 36)
@@ -307,6 +311,19 @@ struct ChatView: View {
 
     private func prepareInitialThread() async {
         guard !didAdoptThread else { return }
+        #if DEBUG && targetEnvironment(simulator)
+        // 新規会話を開く処理と競合させず、プレビュー用の履歴をここで選ぶ。
+        if !embedded, let screen = SimulatorFixtures.previewScreen {
+            if screen == "history" { isHistoryPresented = true }
+            if ["conversation", "export"].contains(screen),
+               let id = UUID(uuidString: LedgerFixtures.chatThreadID) {
+                await chat.adoptThread(id: id)
+                didAdoptThread = true
+                if screen == "export" { prepareConversationExport() }
+                return
+            }
+        }
+        #endif
         if let threadBootstrap {
             await threadBootstrap(chat)
             // 用意できなかった時は、「再試行」でもう一度同じ用意をやり直す。
