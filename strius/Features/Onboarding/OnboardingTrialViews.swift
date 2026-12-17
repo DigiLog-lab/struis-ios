@@ -330,7 +330,12 @@ struct VerdictMark: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(correct ? Theme.growthColor : Theme.regressColor.opacity(0.2))
+            if correct && size >= 60 {
+                Color.clear.glassEffect(.regular.tint(Theme.growthColor), in: Circle())
+            } else {
+                // 計画作成中の小さな完了印と誤答は従来の塗りのまま。
+                Circle().fill(correct ? Theme.growthColor : Theme.regressColor.opacity(0.2))
+            }
             if correct {
                 Circle().strokeBorder(Theme.card, lineWidth: size * 0.075).frame(width: size * 0.38, height: size * 0.38)
             } else {
