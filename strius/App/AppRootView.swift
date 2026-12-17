@@ -211,10 +211,10 @@ struct AppRootView: View {
             // Fixtures may have just seeded the ledger; re-read the thread list.
             await bootstrap.refreshThreads()
             #if DEBUG && targetEnvironment(simulator)
-            if let screen = SimulatorFixtures.previewScreen {
+            if !Task.isCancelled, let screen = SimulatorFixtures.previewScreen {
                 if isUnitsPresented {
-                    await openPreview(screen)
-                    if !SimulatorFixtures.previewSettingsDetails.contains(screen) {
+                    if await openPreview(screen), !Task.isCancelled,
+                       !SimulatorFixtures.previewSettingsDetails.contains(screen) {
                         SimulatorFixtures.previewReady()
                     }
                 } else if screen.hasPrefix("on-") || ["usage", "limit"].contains(screen) {
@@ -244,16 +244,16 @@ struct AppRootView: View {
 
     #if DEBUG && targetEnvironment(simulator)
     /// プレビュー専用のメモリ台帳を読み込んでから実際の遷移先を開く。
-    private func openPreview(_ screen: String) async {
-        guard isUnitsPresented else { return }
+    private func openPreview(_ screen: String) async -> Bool {
+        guard isUnitsPresented else { return false }
         await workbook.refreshHome()
         for _ in 0..<240 {
             if Task.isCancelled || previewHomeAppeared { break }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        guard previewHomeAppeared, !Task.isCancelled else { return }
+        guard previewHomeAppeared, !Task.isCancelled else { return false }
         try? await Task.sleep(for: .milliseconds(550))
-        guard isUnitsPresented, !Task.isCancelled else { return }
+        guard isUnitsPresented, !Task.isCancelled else { return false }
         switch screen {
         case _ where screen == "settings" || SimulatorFixtures.previewSettingsDetails.contains(screen):
             isSettingsPresented = true
@@ -263,20 +263,24 @@ struct AppRootView: View {
         case "set", "problem", "count":
             guard let set = try? await learnerData.ledger.read({ db in
                 try WorkbookMachine(loading: db).sets.values.first { $0.status == "open" }
-            }) else { return }
+            }) else { return false }
             coordinator.path = [.unit("unit-1"), .subunit("sub-1"), .set(set.id)]
-            if screen == "problem", let id = set.problemIds.first { coordinator.open(.problem(id)) }
+            if screen == "problem" {
+                guard let id = set.problemIds.first else { return false }
+                coordinator.open(.problem(id))
+            }
         case "triage": coordinator.open(.triage("screens-triage"))
         case "capture": coordinator.open(.capture("demo-cap-1"))
         case "create", "university", "cost": coordinator.createUnit()
         case "camera": coordinator.capture(context: nil)
         case "papers":
-            if let paper = ChatCameraPresentation.previewPaper {
-                coordinator.pendingPages = WorkbookPendingPages(pages: [.init(data: paper)], context: nil)
-            }
+            guard let paper = ChatCameraPresentation.previewPaper else { return false }
+            coordinator.pendingPages = WorkbookPendingPages(pages: [.init(data: paper)], context: nil)
         case "chat", "history", "export", "conversation": coordinator.ask()
-        default: break
+        case "units", "heavy", "empty", "recent": break
+        default: return false
         }
+        return true
     }
     #endif
 

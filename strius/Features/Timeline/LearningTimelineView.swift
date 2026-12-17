@@ -287,7 +287,9 @@ struct LearningTimelineView: View {
             #endif
             await store.start()
             #if DEBUG && targetEnvironment(simulator)
-            if let screen = SimulatorFixtures.previewScreen { await openPreview(screen) }
+            if let screen = SimulatorFixtures.previewScreen, await openPreview(screen), !Task.isCancelled {
+                SimulatorFixtures.previewReady()
+            }
             #endif
         }
         #if DEBUG || STRUIS_INTERNAL
@@ -1609,41 +1611,40 @@ struct LearningTimelineView: View {
     }
 
     /// 普段と同じ台帳更新、採点、次の問題への遷移を通し、選んだ場面で操作を渡す。
-    private func openPreview(_ screen: String) async {
+    private func openPreview(_ screen: String) async -> Bool {
         guard ProcessInfo.processInfo.environment["STRUIS_START_SCREEN"] == nil,
-              !screen.hasPrefix("on-") else { return }
-        defer { SimulatorFixtures.previewReady() }
-        if ["guide", "settled", "shortcut", "warmup"].contains(screen) { return }
-        guard await waitForProblem(), let card = store.current else { return }
+              !screen.hasPrefix("on-") else { return false }
+        if ["guide", "settled", "shortcut", "warmup"].contains(screen) { return true }
+        guard await waitForProblem(), let card = store.current else { return false }
         switch screen {
-        case "first", "returning": return
-        case "finished": store.stopForToday(); return
+        case "first", "returning": return true
+        case "finished": store.stopForToday(); return true
         case "howto":
             if let example = store.toyCard { store.show(example.id) }
             store.openHowto()
-            return
-        case "ask": ask(card); return
-        case "explain": explain(card); return
-        case "scope": store.isScopeSheetPresented = true; return
-        case "stop": store.isStopSheetPresented = true; return
+            return true
+        case "ask": ask(card); return true
+        case "explain": explain(card); return true
+        case "scope": store.isScopeSheetPresented = true; return true
+        case "stop": store.isStopSheetPresented = true; return true
         default: break
         }
         if store.usesPages {
             let target = ["second": 2, "third": 3, "fourth": 4, "later": 3][screen] ?? 5
             for number in 1..<target {
-                guard !Task.isCancelled, store.pageNumber == number else { return }
+                guard !Task.isCancelled, store.pageNumber == number else { return false }
                 if number == 2 && !["second", "third", "fourth", "fifth", "shoot"].contains(screen) {
                     await store.postponeInPage()
                 } else {
                     await store.advanceInPage()
                 }
-                guard await waitForProblem(number: number + 1) else { return }
+                guard await waitForProblem(number: number + 1) else { return false }
             }
-            if ["second", "third", "fourth", "fifth", "later"].contains(screen) { return }
-            guard store.isPageReadyToCapture else { return }
+            if ["second", "third", "fourth", "fifth", "later"].contains(screen) { return true }
+            guard store.isPageReadyToCapture else { return false }
         }
-        if screen == "shoot" { isCameraPresented = true; return }
-        guard let paper = ChatCameraPresentation.previewPaper else { return }
+        if screen == "shoot" { isCameraPresented = true; return true }
+        guard let paper = ChatCameraPresentation.previewPaper else { return false }
         // 1問ずつ採点するiPadでは、最初の答えだけの照合ではスキルの判定が
         // 付かないことがある。既存の画面テストと同じく、必要なら次の1問まで解く。
         let wantsGoal = screen == "goal" || screen == "intro"
@@ -1652,31 +1653,49 @@ struct LearningTimelineView: View {
             if index > 0 {
                 guard store.phase == .result, store.goalReached == nil else { break }
                 await store.goNext()
-                guard await waitForProblem() else { return }
+                guard await waitForProblem() else { return false }
             }
             if store.usesPages { await store.submitPage(image: paper) }
             else { await store.submit(image: paper) }
-            if screen == "grading" || screen == "retry" { return }
-            for _ in 0..<240 {
-                if Task.isCancelled { return }
-                if case .pageResult = store.phase { break }
-                if store.phase == .result && store.decided != nil { break }
-                try? await Task.sleep(for: .milliseconds(50))
+            if screen == "grading" {
+                if case .grading = store.phase { return true }
+                return false
             }
-            if case .grading = store.phase { return }
+            guard await waitForPreviewResult(retry: screen == "retry") else { return false }
+            if screen == "retry" { return true }
             try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return false }
         }
         if wantsGoal || screen == "next" {
             await store.goNext()
+            if wantsGoal { return store.isGoalScreenPresented }
+            return await waitForProblem(number: 1)
         } else if case .pageResult(let id) = store.phase, screen != "results" {
             let number = screen == "correct" ? 1 : screen == "partial" ? 4 : 3
-            pageDetailAttemptID = store.pageRows(id).first { $0.number == number }?.attempt?.id
+            guard let attemptID = store.pageRows(id).first(where: { $0.number == number })?.attempt?.id else { return false }
+            pageDetailAttemptID = attemptID
         }
         if screen == "dispute" {
             try? await Task.sleep(for: .milliseconds(620))
+            guard !Task.isCancelled else { return false }
             isDisputePresented = true
         }
+        return true
+    }
+
+    private func waitForPreviewResult(retry: Bool) async -> Bool {
+        for _ in 0..<240 {
+            if Task.isCancelled { return false }
+            if retry {
+                if store.phase == .solving && store.pageRetryStatus == "unreadable" { return true }
+            } else if store.usesPages {
+                if case .pageResult = store.phase { return true }
+            } else if store.phase == .result && store.decided != nil {
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return false
     }
     #endif
 
