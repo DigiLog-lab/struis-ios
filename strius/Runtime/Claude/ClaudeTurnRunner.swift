@@ -209,7 +209,7 @@ nonisolated final class ClaudeTurn: @unchecked Sendable {
     init(plan: TurnPlan, child: DelegationWatcher.Child?, dependencies: ClaudeTurnRunner.Dependencies, deadline: TurnDeadline,
          progress: @escaping @Sendable (TurnProgressEvent) -> Void) {
         #if DEBUG || STRUIS_INTERNAL
-        let provider = ChatGPTPreferences.Provider.read()
+        let provider = dependencies.upstream.provider()
         usesWIF = provider.usesWIF(plan.kind)
         chatGPTModel = provider == .chatgpt && ChatGPTAccount.current?.canUsePlan == true ? (ChatGPTPreferences.model ?? "") : nil
         #else
@@ -1306,7 +1306,7 @@ extension ClaudeTurn {
             DispatchQueue.main.async { NotificationCenter.default.post(name: .usageLimitReached, object: hit) }
             throw TurnRuntimeError.turnFailed(denial.message)
         }
-        guard WIFSession.eligible else {
+        guard dependencies.upstream.wifEligible() else {
             throw TurnRuntimeError.turnFailed("OpenAI API の年齢確認と同意が必要です。")
         }
         var body = ResponsesRequest.body(model: model, effort: nil, system: system, messages: messages,
@@ -1316,7 +1316,7 @@ extension ClaudeTurn {
         guard !ClaudeUpstream.requestTooLarge(data.count) else {
             throw TurnRuntimeError.turnFailed("送る内容が大きすぎます。写真の枚数を減らしてください。")
         }
-        guard let token = await WIFSession.shared.token(), ChatGPTPreferences.Provider.read() == .wif else {
+        guard let token = await dependencies.upstream.wifToken(), dependencies.upstream.provider() == .wif else {
             throw TurnRuntimeError.turnFailed("設定の「開発者向け」で OpenAI API を再接続するか、別の送り先を選んでください。")
         }
         try Task.checkCancellation()
@@ -1330,7 +1330,7 @@ extension ClaudeTurn {
         let events = ResponsesEventTranslator(tools: toolNames)
         let translator = ClaudeStreamStatus()
         let reader = ClaudeMessageReader(keepsThinking: false)
-        let session = WIFProbe.makeSession()
+        let session = dependencies.upstream.wifSession()
         defer { session.invalidateAndCancel() }
         var options = ClaudeRequestOptions()
         options.schemaInInstructions = true
