@@ -12,8 +12,12 @@ final class ChatGPTSettingsModel {
     private(set) var signingIn = false
     private(set) var signInFailed: String?
     private(set) var lastFailure: ChatGPTFailureLog.Entry? = ChatGPTFailureLog.last
-    var prefersChatGPT: Bool = ChatGPTPreferences.prefersChatGPT {
-        didSet { ChatGPTPreferences.prefersChatGPT = prefersChatGPT }
+    var provider = ChatGPTPreferences.Provider.read() {
+        didSet { provider.save() }
+    }
+    var prefersChatGPT: Bool {
+        get { provider == .chatgpt }
+        set { provider = newValue ? .chatgpt : .claude }
     }
     var model: String? = ChatGPTPreferences.model {
         didSet { ChatGPTPreferences.model = model }
@@ -68,7 +72,7 @@ final class ChatGPTSettingsModel {
             await ChatGPTAccount.shared.signOut()
             credentials = nil
             models = []
-            prefersChatGPT = false
+            if prefersChatGPT { prefersChatGPT = false }
         }
     }
 

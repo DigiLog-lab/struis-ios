@@ -36,8 +36,7 @@ struct DeveloperSettingsView: View {
             if PrototypePresetConfig.isPrototypeRuntime() {
                 PrototypeTestSection()
             }
-            providerSection
-            WIFProbeSection()
+            WIFProbeSection(chatGPT: chatGPT)
             #endif
             modelSection
             planModeSection
@@ -50,38 +49,6 @@ struct DeveloperSettingsView: View {
     }
 
     // MARK: - AI モデル
-
-    #if DEBUG || STRUIS_INTERNAL
-    // MARK: - AI の送り先(ChatGPT でサインイン)
-
-    private var providerSection: some View {
-        SettingsSection(header: "AI の送り先") {
-            HStack(spacing: 12) {
-                Text("送り先")
-                    .font(Typography.body)
-                    .foregroundStyle(Theme.primaryText)
-                Spacer(minLength: 12)
-                Picker("送り先", selection: $chatGPT.prefersChatGPT) {
-                    Text("Claude").tag(false)
-                    Text("ChatGPT").tag(true)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 200)
-                // サインインしていない間は ChatGPT を選べない(選んでも Claude で動くため)。
-                .disabled(!chatGPT.isSignedIn)
-                .accessibilityIdentifier("settings-ai-provider")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            SettingsDivider()
-            SettingsLinkRow(title: "ChatGPT", value: chatGPT.isSignedIn ? "接続済み" : "未接続") {
-                ChatGPTSettingsView()
-            }
-            .accessibilityIdentifier("settings-row-chatgpt")
-        }
-    }
-    #endif
 
     @ViewBuilder
     private var modelSection: some View {
@@ -362,6 +329,12 @@ import Vision
 import VisionKit
 
 private struct WIFProbeSection: View {
+    let chatGPT: ChatGPTSettingsModel
+    @State private var session = WIFSession.shared
+    @State private var forLearning = false
+    @State private var showSignIn = false
+    @State private var notice: String?
+    @State private var now = Date()
     @State private var scanning = false
     @State private var ticket: String?
     @State private var scanned: String?
@@ -369,16 +342,93 @@ private struct WIFProbeSection: View {
     @State private var busy = false
     @Environment(\.scenePhase) private var phase
 
+    private var summary: String {
+        if let notice { return notice }
+        switch chatGPT.provider {
+        case .claude: return "Claude を使います。Struis の利用枠に含まれます。"
+        case .chatgpt: return chatGPT.isSignedIn ? "ご自身の ChatGPT プランを使います。" : "ChatGPT にサインインしてください。現在は Claude を使います。"
+        case .wif:
+            guard let end = session.expiry, end > now else {
+                return "認証が必要です。OpenAI API を押して再接続するか、別の送り先を選んでください。"
+            }
+            return "答案の読み取り・採点・次の出題には GPT-5 mini を使います。それ以外は Claude を使います。認証は " + end.formatted(date: .omitted, time: .standard) + " まで有効です。"
+        }
+    }
+
+    private func scan(learning: Bool) {
+        forLearning = learning
+        result = nil
+        guard DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
+            notice = "カメラを使用できません。端末とカメラの設定を確認してください。"
+            return
+        }
+        scanning = true
+    }
+
+    private func choose(_ provider: ChatGPTPreferences.Provider) {
+        notice = nil
+        switch provider {
+        case .chatgpt where !chatGPT.isSignedIn:
+            showSignIn = true
+        case .wif:
+            guard WIFSession.eligible else {
+                notice = "OpenAI API は年齢確認と規約への同意を済ませた成人の内部テスト用です。"
+                return
+            }
+            if session.token() != nil { chatGPT.provider = .wif }
+            else { scan(learning: true) }
+        default: chatGPT.provider = provider
+        }
+    }
+
+    private var providerSection: some View {
+        SettingsSection(header: "AI の送り先", footer: summary) {
+            HStack(spacing: 4) {
+                ForEach(ChatGPTPreferences.Provider.allCases, id: \.self) { provider in
+                    let selected = chatGPT.provider == provider
+                    Button { choose(provider) } label: {
+                        VStack(spacing: 3) {
+                            Text(provider.title).font(Typography.body)
+                            Text(provider == .chatgpt ? "個人プラン" : provider == .wif ? "Struis・WIF" : "Struis")
+                                .font(Typography.caption)
+                        }
+                        .foregroundStyle(selected ? Theme.accentColor : Theme.primaryText)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .contentShape(Rectangle())
+                        .background {
+                            if selected { RoundedRectangle(cornerRadius: 12).stroke(Theme.accentColor, lineWidth: 1.5) }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("settings-provider-" + provider.rawValue)
+                }
+            }
+            .padding(8)
+            .disabled(busy)
+            SettingsDivider()
+            SettingsLinkRow(title: "ChatGPT", value: chatGPT.isSignedIn ? "接続済み" : "未接続") {
+                ChatGPTSettingsView()
+            }
+            .accessibilityIdentifier("settings-row-chatgpt")
+        }
+        .task(id: session.expiry) {
+            now = Date()
+            if let end = session.expiry, end > now {
+                try? await Task.sleep(for: .seconds(end.timeIntervalSince(now)))
+                if !Task.isCancelled { now = Date() }
+            }
+        }
+        .navigationDestination(isPresented: $showSignIn) { ChatGPTSettingsView() }
+    }
+
     var body: some View {
-        SettingsSection(header: "OpenAI 接続テスト", footer: result ?? "検証用のQRコードを読み取った後、OpenAI に「2 + 3」の問題だけを送ります。検証用プロジェクトの利用料が発生する場合があります。") {
+        providerSection
+        SettingsSection(header: "OpenAI 接続テスト", footer: result ?? "合成問題「2 + 3」だけを送ります。学習の送り先は変わりません。") {
             SettingsButtonRow(title: busy ? "確認しています" : "検証用のQRコードを読み取る",
                               systemImage: "qrcode.viewfinder", disabled: busy) {
-                result = nil
-                guard DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
-                    result = "カメラを使用できません。端末とカメラの設定を確認してください。"
-                    return
-                }
-                scanning = true
+                notice = nil
+                scan(learning: false)
             }
             .accessibilityIdentifier("settings-wif-scan")
         }
@@ -398,20 +448,32 @@ private struct WIFProbeSection: View {
                 .toolbar { Button("閉じる") { scanning = false } }
             }
         }
-        .alert("OpenAI に合成問題を送りますか？", isPresented: Binding(get: { ticket != nil && !scanning }, set: { if !$0 { ticket = nil } }), presenting: ticket) { value in
-            Button("1問送る") {
+        .alert(forLearning ? "OpenAI API に切り替えますか？" : "OpenAI に合成問題を送りますか？", isPresented: Binding(get: { ticket != nil && !scanning }, set: { if !$0 { ticket = nil } }), presenting: ticket) { value in
+            Button(forLearning ? "同意して切り替える" : "1問送る") {
                 ticket = nil
                 busy = true
                 Task {
                     defer { busy = false }
-                    do { result = try await WIFProbe.live(value) }
-                    catch let failure as WIFProbe.Failure { result = failure.message }
-                    catch { result = "通信を完了できませんでした。利用状況を確認してください。" }
+                    do {
+                        if forLearning {
+                            try await session.connect(value)
+                            now = Date()
+                            chatGPT.provider = .wif
+                        } else {
+                            result = try await WIFProbe.live(value)
+                        }
+                    } catch {
+                        notice = (error as? WIFProbe.Failure)?.message ?? "通信を完了できませんでした。利用状況を確認してください。"
+                    }
                 }
             }
             Button("キャンセル", role: .cancel) { ticket = nil }
         } message: { _ in
-            Text("「2 + 3」だけを送信します。学習記録は送りません。検証用プロジェクトの利用料が発生する場合があります。")
+            if forLearning {
+                Text("ご自身で発行した GPT-5 mini のQRだけを使ってください。次の依頼から、答案画像、教材、会話や学習記録を読み取り・採点・出題のため OpenAI に直接送信します。Struis の利用枠に含まれます。それ以外は Claude を使います。")
+            } else {
+                Text("「2 + 3」だけを送信します。学習記録は送りません。検証用プロジェクトの利用料が発生する場合があります。")
+            }
         }
         .onChange(of: phase) { _, next in if next == .background { ticket = nil; scanned = nil; scanning = false } }
     }

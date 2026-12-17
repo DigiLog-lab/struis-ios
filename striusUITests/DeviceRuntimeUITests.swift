@@ -15,6 +15,7 @@ final class DeviceRuntimeUITests: XCTestCase {
         app.launchArguments += ["-skip-onboarding"]
         app.launchEnvironment["STRUIS_DEVICE_RUNTIME"] = "0"
         app.launchEnvironment["STRUIS_DEVICE_TURNS"] = "mock"
+        app.launchEnvironment["STRUIS_CHATGPT_PREVIEW"] = "signed-in"
         app.launch()
         let gear = app.buttons["workbook-open-settings"].firstMatch
         XCTAssertTrue(gear.appears(timeout: 20))
@@ -22,6 +23,17 @@ final class DeviceRuntimeUITests: XCTestCase {
         let developer = app.buttons["settings-row-developer"].firstMatch
         XCTAssertTrue(developer.appears(timeout: 10))
         developer.tap()
+        let claude = app.buttons["settings-provider-claude"].firstMatch
+        let personal = app.buttons["settings-provider-chatgpt"].firstMatch
+        let wif = app.buttons["settings-provider-wif"].firstMatch
+        XCTAssertTrue(claude.appears(timeout: 10))
+        XCTAssertTrue(personal.isSelected)
+        claude.tap()
+        XCTAssertTrue(claude.isSelected)
+        personal.tap()
+        XCTAssertTrue(personal.isSelected)
+        XCTAssertTrue(wif.exists)
+        claude.tap()
         let scan = app.buttons["settings-wif-scan"].firstMatch
         XCTAssertTrue(scan.appears(timeout: 10))
         XCTAssertFalse(app.alerts.firstMatch.exists)
@@ -30,6 +42,9 @@ final class DeviceRuntimeUITests: XCTestCase {
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
         }
         #if targetEnvironment(simulator)
+        wif.tap()
+        XCTAssertTrue(claude.isSelected)
+        XCTAssertFalse(wif.isSelected)
         scan.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "カメラを使用できません")).firstMatch.appears(timeout: 5))
         XCTAssertFalse(app.buttons["1問送る"].exists)

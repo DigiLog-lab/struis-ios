@@ -1,6 +1,6 @@
 #if DEBUG || STRUIS_INTERNAL
 import Foundation
-import SwiftUI
+import Observation
 
 /// 内部の疎通試験専用。学習画面・アカウント・台帳から入力を受け取らない。
 nonisolated enum WIFProbe {
@@ -51,7 +51,8 @@ nonisolated enum WIFProbe {
             completionHandler(nil)
         }
     }
-    static func run(_ raw: String, send: @Sendable (URLRequest) async throws -> (Data, Int)) async throws -> String {
+    typealias Send = @Sendable (URLRequest) async throws -> (Data, Int)
+    static func exchange(_ raw: String, send: Send) async throws -> (Ticket, Token, Date, Int) {
         let start = Date()
         let (t, expiry) = try validate(raw, now: Int(start.timeIntervalSince1970))
         var auth = URLRequest(url: URL(string: "https://auth.openai.com/oauth/token")!)
@@ -71,6 +72,11 @@ nonisolated enum WIFProbe {
               start.timeIntervalSince1970 + token.expires_in <= Double(expiry) + 5 else { throw Failure.lifetime }
         guard Date().timeIntervalSince1970 < min(Double(expiry), start.timeIntervalSince1970 + token.expires_in) else { throw Failure.expired }
         try Task.checkCancellation()
+        return (t, token, min(Date(timeIntervalSince1970: Double(expiry)), start.addingTimeInterval(token.expires_in)), elapsed)
+    }
+
+    static func run(_ raw: String, send: Send) async throws -> String {
+        let (t, token, _, elapsed) = try await exchange(raw, send: send)
         var request = URLRequest(url: URL(string: "https://api.openai.com/v1/responses")!)
         request.httpMethod = "POST"
         request.setValue("Bearer " + token.access_token, forHTTPHeaderField: "Authorization")
@@ -107,23 +113,78 @@ nonisolated enum WIFProbe {
     }
 
     static func live(_ raw: String) async throws -> String {
+        try await run(raw, send: transport)
+    }
+
+    static func makeSession() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.urlCache = nil
         config.timeoutIntervalForResource = 45
-        let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+        return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+    }
+
+    static let transport: Send = { request in
+        let session = makeSession()
         defer { session.invalidateAndCancel() }
-        return try await run(raw) { request in
-            let (bytes, response) = try await session.bytes(for: request)
-            guard let http = response as? HTTPURLResponse, http.url == request.url else { throw Failure.invalid }
-            guard http.statusCode == 200 else { return (Data(), http.statusCode) }
-            var data = Data()
-            for try await byte in bytes {
-                guard data.count < 512_000 else { throw Failure.incomplete }
-                data.append(byte)
-            }
-            return (data, http.statusCode)
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, http.url == request.url else { throw Failure.invalid }
+        guard http.statusCode == 200 else { return (Data(), http.statusCode) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < 512_000 else { throw Failure.incomplete }
+            data.append(byte)
         }
+        return (data, http.statusCode)
+    }
+}
+
+/// 選択だけを端末に残し、学習用の権限は確認したセッションに限る。
+@MainActor @Observable
+final class WIFSession {
+    static let shared = WIFSession()
+    nonisolated static let model = "gpt-5-mini"
+    private var credential: String?
+    private(set) var expiry: Date?
+
+    nonisolated static var eligible: Bool {
+        let records = OnboardingRecords.shared
+        guard let age = records.age else { return false }
+        return age.band == .adult && !age.needsRecheck() && records.allowsAI
+    }
+
+    func connect(_ raw: String, send: WIFProbe.Send = WIFProbe.transport) async throws {
+        let (ticket, _) = try WIFProbe.validate(raw, now: Int(Date().timeIntervalSince1970))
+        guard ticket.model == Self.model else { throw WIFProbe.Failure.invalid }
+        let (_, token, end, _) = try await WIFProbe.exchange(raw, send: send)
+        try Task.checkCancellation()
+        credential = token.access_token
+        expiry = end
+    }
+
+    func token(at now: Date = Date()) -> String? {
+        guard let expiry, expiry > now else { return nil }
+        return credential
+    }
+
+    func invalidate(_ value: String) {
+        guard value == credential else { return }
+        credential = nil
+        expiry = nil
+    }
+}
+
+nonisolated enum WIFBilling {
+    /// GPT-5 mini の標準料金で概算。書き込みは通常入力に含め、推論分も出力に含める。
+    static func cost(model: String, usage: [String: Any]) -> Double? {
+        guard [WIFSession.model, "gpt-5-mini-2025-08-07"].contains(model),
+              let input = usage["input_tokens"] as? Int, input > 0,
+              let output = usage["output_tokens"] as? Int, output >= 0 else { return nil }
+        let details = usage["input_tokens_details"] as? [String: Any]
+        let cached = details?["cached_tokens"] as? Int ?? 0
+        let written = details?["cache_write_tokens"] as? Int ?? 0
+        guard (0...input).contains(cached), (0...(input - cached)).contains(written) else { return nil }
+        return (Double(input - cached) * 0.25 + Double(cached) * 0.025 + Double(output) * 2) / 1_000_000
     }
 }
 #endif

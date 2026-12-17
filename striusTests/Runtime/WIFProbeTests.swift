@@ -13,6 +13,57 @@ final class WIFProbeTests: XCTestCase {
         """
     }
 
+    func testPreferenceSurvivesRelaunchAndIsScopedToTimeline() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        typealias Provider = ChatGPTPreferences.Provider
+        XCTAssertEqual(Provider.read(defaults), .claude)
+        defaults.set("chatgpt", forKey: ChatGPTPreferences.providerKey)
+        XCTAssertEqual(Provider.read(defaults), .chatgpt)
+        for choice in [Provider.wif, .claude, .chatgpt, .wif] {
+            choice.save(defaults)
+            let restored = Provider.read(try XCTUnwrap(UserDefaults(suiteName: suite)))
+            XCTAssertEqual(restored, choice)
+            for kind in [TurnPlan.Kind.timelineBatch, .timelineGrading, .timelinePageRead, .timelineAnswer] {
+                XCTAssertEqual(restored.usesWIF(kind), choice == .wif)
+            }
+            for kind in [TurnPlan.Kind.chat, .workbookUnit, .onboardingGrading, .timelineGraph, .timelineReview] {
+                XCTAssertFalse(restored.usesWIF(kind))
+            }
+        }
+    }
+
+    @MainActor
+    func testWIFSessionExpiresAndDoesNotUseTheChatGPTAccount() async throws {
+        let session = WIFSession()
+        XCTAssertNil(session.token())
+        let raw = ticket().replacingOccurrences(of: #""model":"test""#, with: #""model":"gpt-5-mini""#)
+        try await session.connect(raw) { request in
+            XCTAssertEqual(request.url?.host, "auth.openai.com")
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            return (Data(#"{"access_token":"fake","expires_in":180}"#.utf8), 200)
+        }
+        let end = try XCTUnwrap(session.expiry)
+        XCTAssertEqual(session.token(at: end.addingTimeInterval(-1)), "fake")
+        XCTAssertNil(session.token(at: end))
+        session.invalidate("different")
+        XCTAssertEqual(session.token(), "fake")
+        session.invalidate("fake")
+        XCTAssertNil(session.token())
+    }
+
+    func testWIFBillingCountsCacheWritesAndReasoningOnce() throws {
+        let usage: [String: Any] = ["input_tokens": 1000, "output_tokens": 100,
+            "input_tokens_details": ["cached_tokens": 200, "cache_write_tokens": 300],
+            "output_tokens_details": ["reasoning_tokens": 50]]
+        let usd = try XCTUnwrap(WIFBilling.cost(model: "gpt-5-mini-2025-08-07", usage: usage))
+        XCTAssertEqual(usd, 0.000405, accuracy: 1e-10)
+        XCTAssertNil(WIFBilling.cost(model: "unknown", usage: usage))
+        XCTAssertNil(WIFBilling.cost(model: "gpt-5-mini", usage: [:]))
+        XCTAssertGreaterThan(UsageRules.charge(record: ["cost_status": "usage_unavailable"], requestBytes: 1024), 0)
+    }
+
     func testDirectExchangeAndCompletion() async throws {
         let result = try await WIFProbe.run(ticket()) { request in
             let body = try XCTUnwrap(request.httpBody)

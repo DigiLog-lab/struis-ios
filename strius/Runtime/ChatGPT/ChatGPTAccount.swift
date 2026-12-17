@@ -43,6 +43,25 @@ nonisolated struct ChatGPTCredentials: Codable, Sendable, Equatable {
 
 /// 開発者向けの設定で選ぶ、送り先とモデル。App Store のビルドにはこの型が無く、常に Claude で動く。
 nonisolated enum ChatGPTPreferences {
+    enum Provider: String, CaseIterable, Sendable {
+        case claude, chatgpt, wif
+        var title: String {
+            switch self {
+            case .claude: "Claude"
+            case .chatgpt: "ChatGPT"
+            case .wif: "OpenAI API"
+            }
+        }
+        static func read(_ defaults: UserDefaults = .standard) -> Self {
+            Self(rawValue: defaults.string(forKey: providerKey) ?? "") ?? .claude
+        }
+        func save(_ defaults: UserDefaults = .standard) { defaults.set(rawValue, forKey: providerKey) }
+
+        func usesWIF(_ kind: TurnPlan.Kind) -> Bool {
+            self == .wif && [.timelineAnswer, .timelinePageRead, .timelineGrading, .timelineBatch].contains(kind)
+        }
+    }
+
     static let providerKey = "settings.aiProvider"
     static let modelKey = "settings.chatGPTModel"
 
@@ -124,7 +143,7 @@ actor ChatGPTAccount {
         refreshing = nil
         Self.keychain.delete(Self.credentialsAccount)
         Self.cache.value = nil
-        ChatGPTPreferences.prefersChatGPT = false
+        if ChatGPTPreferences.prefersChatGPT { ChatGPTPreferences.prefersChatGPT = false }
     }
 
     /// 送る前のアクセストークン。期限が近ければ更新してから返す。
