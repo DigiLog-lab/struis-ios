@@ -36,3 +36,24 @@ iframe{width:100%;height:100%;display:block;border:0}
 @media(max-width:490px){.brand{gap:9px}.brand span{padding-left:9px}#switch button,.bar button{padding:7px 9px}.bar{padding:0 6px}.bar strong{font-size:12px}nav{gap:0}nav button{font-size:12px;padding:6px 8px}}
 
 #display>img{display:block;margin:auto;max-width:95%;height:100%;object-fit:contain;opacity:.55}
+
+body:has(#swiftui[open]){overflow:hidden}
+#swiftPick{margin-left:auto;max-width:35%;background:#f3e8d9;color:#674124;border:1px solid #e3d7c6;border-radius:9px;padding:8px 12px;font-size:13px;font-weight:600;font-family:inherit}
+#swiftui{max-width:none;max-height:none;width:100%;height:100dvh;overflow:auto;padding:0;border:0;background:var(--paper);color:inherit}
+#swiftui .bar{border-bottom:1px solid var(--edge)}
+.swiftMeta{display:flex;justify-content:center;gap:12px;margin:16px 0 8px;font-weight:600;font-size:13px;color:#735032}
+#swiftStatus{font-variant-numeric:tabular-nums;font-weight:400;color:var(--muted)}
+#swiftGrid{display:flex;align-items:flex-start;justify-content:center;gap:clamp(6px,2vw,30px);padding:0 2vw 18px}
+#swiftGrid button{min-width:0;flex:0 1 auto;padding:4px 0;font-size:15px;font-weight:600;cursor:zoom-in}
+#swiftGrid button:hover{background:none}
+#swiftGrid img{display:block;max-width:100%;max-height:calc(100dvh - 155px);margin:10px auto 0;filter:drop-shadow(0 3px 7px #36281517)}
+#swiftGrid:has(.enlarged) button:not(.enlarged){display:none}
+#swiftGrid .enlarged{cursor:zoom-out}
+#swiftGrid .enlarged img{max-height:none;width:min(92vw,620px)}
+@media(max-width:600px){#swiftui .bar strong{white-space:normal}#swiftPick{margin-left:0;max-width:60%}#gallery .tools{flex-wrap:wrap}}
+
+#swiftGrid img.simulator{border-radius:9% / 4%}
+.swiftMeta{align-items:center;margin:7px 10px 4px;flex-wrap:wrap}
+#swiftRefresh{padding:5px 12px;border-radius:8px;color:#674124;background:#f3e8d9;border:1px solid #e3d7c6}
+#swiftGrid img{max-height:calc(100dvh - 166px)}
+@media(max-width:510px){.swiftMeta{gap:6px}.swiftMeta,#swiftStatus,#swiftRefresh{font-size:11px}#swiftPick{max-width:60%}}
