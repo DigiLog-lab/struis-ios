@@ -1,0 +1,5 @@
+Monitoring boot status for iPhone 17 (05C22DCA-6EC8-42A1-8643-809849D2E8EC).
+Device already booted, nothing to do.
+
+Xcode 27.1
+Build version 27A9275
