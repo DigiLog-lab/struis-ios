@@ -1,0 +1,5 @@
+Note: No display specified. Defaulting to display: 25C46FD4-8546-4988-8FE3-C135C9580A60 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T064502-669811-74f8e4/files/trial.jpg
+IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+/Users/runner/work/_temp/devbox/out-20261218T064502-669811-74f8e4/files/trial.jpg
+  /Users/runner/work/_temp/devbox/out-20261218T064502-669811-74f8e4/files/trial.jpg
