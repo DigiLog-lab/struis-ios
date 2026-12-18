@@ -1,0 +1,8 @@
+com.digiloglab.strius: 27474
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: C167AA04-2124-474E-A6D2-062E901C5A4E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T092646-726300-37000f/files/card.png
+com.digiloglab.strius: 28171
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: C167AA04-2124-474E-A6D2-062E901C5A4E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T092646-726300-37000f/files/list.png
