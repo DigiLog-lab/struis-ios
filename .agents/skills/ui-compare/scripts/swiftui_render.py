@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run Xcode's RenderPreview for a gallery route. The caller supplies a local, generated project."""
 import json
-import re
+import os
 import selectors
 import subprocess
 import time
@@ -11,8 +11,9 @@ from pathlib import Path
 class XcodeBridge:
     def __enter__(self):
         self.process = subprocess.Popen(['xcrun','mcpbridge'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL, text=True)
+                                        stderr=subprocess.DEVNULL)
         self.sequence = 0
+        self.pending = bytearray()
         try:
             self.call('initialize', {'protocolVersion':'2025-03-26','capabilities':{},
                                      'clientInfo':{'name':'Struis Preview','version':'1'}})
@@ -31,24 +32,33 @@ class XcodeBridge:
         data = dict(jsonrpc='2.0',method=method,params=params)
         if not notification:
             data['id'] = self.sequence
-        self.process.stdin.write(json.dumps(data)+'\n')
+        self.process.stdin.write((json.dumps(data)+'\n').encode())
         self.process.stdin.flush()
         if notification:
             return
         deadline = time.monotonic()+timeout
         with selectors.DefaultSelector() as selector:
             selector.register(self.process.stdout, selectors.EVENT_READ)
-            while selector.select(timeout=max(0,deadline-time.monotonic())):
-                line = self.process.stdout.readline()
-                if not line:
-                    raise RuntimeError('Xcode bridge closed')
+            # Inspect every complete message already received before polling the pipe again.
+            while True:
+                end = self.pending.find(b'\n')
+                if end < 0:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0 or not selector.select(timeout=remaining):
+                        raise TimeoutError(method)
+                    chunk = os.read(self.process.stdout.fileno(), 65536)
+                    if not chunk:
+                        raise RuntimeError('Xcode bridge closed')
+                    self.pending.extend(chunk)
+                    continue
+                line = self.pending[:end]
+                del self.pending[:end+1]
                 msg = json.loads(line)
                 if msg.get('id') != self.sequence:
                     continue
                 if 'error' in msg:
                     raise RuntimeError(msg['error'])
                 return msg['result']
-        raise TimeoutError(method)
 
     def tool(self, name, **args):
         result = self.call('tools/call', dict(name=name,arguments=args), args.get('timeout',60)+15)

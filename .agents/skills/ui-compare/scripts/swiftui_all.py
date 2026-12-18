@@ -113,11 +113,14 @@ def generate(root, items):
                                          '}\n')
     pbx = 'strius.xcodeproj/project.pbxproj'
     sources[pbx] = project((root/pbx).read_text(), files)
-    return sources
-
-
-def digest(text):
-    return hashlib.sha256(text.encode()).hexdigest()
+    # Validate the same inputs on initial generation and on sync, including binary assets.
+    contents = {name: text.encode() for name, text in sources.items()}
+    contents['Info.plist'] = (root/'Info.plist').read_bytes()
+    for folder in ('strius', 'NativeRuntime/Resources', 'NativeRuntime/Licenses'):
+        for file in (root/folder).rglob('*'):
+            if file.is_file() and file.name != '.DS_Store' and file.suffix != '.swift':
+                contents[str(file.relative_to(root))] = file.read_bytes()
+    return contents
 
 
 def prepare(args):
@@ -125,27 +128,28 @@ def prepare(args):
     host = args.sync.resolve() if args.sync else Path(tempfile.mkdtemp(prefix='StruisGallery-')).resolve()
     items = catalog(root)
     sources = generate(root,items)
+    hashes = {path: hashlib.sha256(data).hexdigest() for path, data in sources.items()}
     meta = host/'gallery.json'
     if args.sync:
         old = json.loads(meta.read_text())
         if old['checkout'] != str(root) or set(old['hashes']) != set(sources):
             raise SystemExit('プロジェクト構成が変わりました。新規生成してください。')
-        for file,text in sources.items():
-            if digest((host/file).read_text()) not in [old['hashes'][file],digest(text)]:
+        for file in sources:
+            dest = host/file
+            if not dest.is_file() or hashlib.sha256(dest.read_bytes()).hexdigest() not in (old['hashes'][file],hashes[file]):
                 raise SystemExit('未反映の案を保護するため同期を中止しました。'+file)
     else:
         for folder in ['strius','strius.xcodeproj','Config','NativeRuntime/Resources','NativeRuntime/Licenses','NativeRuntime/Shared','NativeRuntime/Worker','NativeRuntime/NativeLibrary/include-operations']:
             shutil.copytree(root/folder,host/folder,ignore=shutil.ignore_patterns('xcuserdata','.build'))
-        shutil.copy2(root/'Info.plist',host/'Info.plist')
         vendor = (args.vendor or root/'NativeRuntime/Vendor').resolve()/'NativeOperations.xcframework'
         if not vendor.is_dir():
             raise SystemExit('NativeOperations.xcframework がある --vendor を指定してください。')
         shutil.copytree(vendor,host/'NativeRuntime/Vendor/NativeOperations.xcframework')
-    for file,text in sources.items():
+    for file,data in sources.items():
         dest = host/file
-        if not dest.exists() or dest.read_text() != text:
-            dest.write_text(text)
-    meta.write_text(json.dumps(dict(checkout=str(root),screens=items,hashes={p:digest(v) for p,v in sources.items()}),ensure_ascii=False,indent=2))
+        if not dest.exists() or dest.read_bytes() != data:
+            dest.write_bytes(data)
+    meta.write_text(json.dumps(dict(checkout=str(root),screens=items,hashes=hashes),ensure_ascii=False,indent=2))
     print({d: sum(d in s['routes'] for s in items.values()) for d in DEVICES})
     if getattr(args,'register',False):
         from swiftui import register
