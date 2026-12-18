@@ -87,9 +87,10 @@ struct ChatThinkingRow: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let elapsed = Self.elapsedSeconds(from: startedAt, now: context.date)
             HStack(spacing: 8) {
-                StruisLoadingIndicator()
-                    .controlSize(.mini)
-                StruisShimmerText(text: summary ?? Self.label, font: Typography.body)
+                StudyLoupe(width: 64)
+                Text(summary ?? Self.label)
+                    .font(Typography.body)
+                    .foregroundStyle(Theme.secondaryText)
                 if let seconds = Self.visibleSeconds(elapsed) {
                     Text("\(seconds)秒")
                         .font(Typography.caption.monospacedDigit())

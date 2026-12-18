@@ -30,31 +30,47 @@ struct OnboardingPlanView: View {
     // MARK: - 待つ
 
     private var waiting: some View {
-        OnboardingScaffold(isPad: isPad) {
-            VStack(alignment: .leading, spacing: 18) {
-                OnboardingTitle(title: "\(subject)の計画を作っています")
-                VStack(alignment: .leading, spacing: 14) {
-                    if !model.profile.trial.isEmpty { doneRow("お試しの\(model.profile.trial.count)問の結果を読みました") }
-                    if !model.materials.isEmpty {
-                        doneRow(model.profile.route == .university ? "資料を読みました(\(model.materials.count)件)" : "撮ったページを読みました(\(model.materials.count)枚)")
-                    }
-                    if let error = model.planError {
-                        TrialErrorText(text: error)
-                    } else {
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            HStack(spacing: 10) {
-                                StruisLoadingIndicator().controlSize(.regular)
-                                Text("小単元を並べています").font(Typography.sans(size: 15, weight: .medium)).foregroundStyle(Theme.primaryText)
-                                Text("\(max(0, Int(context.date.timeIntervalSince(model.planStartedAt ?? context.date))))秒")
-                                    .font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.tertiaryText).monospacedDigit()
+        let unit = model.purpose == .unitCreation
+        let title = "\(subject)の計画を作っています"
+        return OnboardingScaffold(isPad: isPad, centersVertically: !unit && model.planError == nil) {
+            if let error = model.planError {
+                VStack(alignment: .leading, spacing: 18) {
+                    OnboardingTitle(title: title)
+                    completedSteps
+                    TrialErrorText(text: error)
+                }
+                .padding(.top, isPad ? 60 : 20)
+            } else if let start = model.planStartedAt {
+                if unit {
+                    // 単元ホームから渡された一覧を、閉じる操作がある作成シート内で見せる。
+                    VStack(alignment: .leading, spacing: 14) {
+                        OnboardingTitle(title: "単元")
+                        HStack(spacing: 10) {
+                            StudyLoupe(width: isPad ? 144 : 96)
+                            VStack(alignment: .leading, spacing: 8) {
+                                OnboardingTitle(title: title, size: 17)
+                                completedSteps
+                                planProgress(start)
                             }
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("onboarding-plan-waiting")
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .struisSurface(radius: Theme.Radius.card)
+                        ForEach(Array(model.existingUnits.enumerated()), id: \.offset) { _, name in
+                            Text(WorkbookUnitTitle.display(name))
+                                .font(Typography.bodyEmphasized)
+                                .padding(16)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .struisSurface(radius: Theme.Radius.card)
+                        }
+                    }
+                } else {
+                    OnboardingWait(title: title, mathematics: subject.contains("数学")) {
+                        completedSteps
+                        planProgress(start)
                     }
                 }
             }
-            .padding(.top, isPad ? 60 : 20)
         } footer: {
             if model.planError != nil {
                 OnboardingPrimaryButton(title: "もう一度作る", identifier: "onboarding-plan-retry") {
@@ -62,6 +78,18 @@ struct OnboardingPlanView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var completedSteps: some View {
+        if !model.profile.trial.isEmpty { doneRow("お試しの\(model.profile.trial.count)問の結果を読みました") }
+        if !model.materials.isEmpty {
+            doneRow(model.profile.route == .university ? "資料を読みました(\(model.materials.count)件)" : "撮ったページを読みました(\(model.materials.count)枚)")
+        }
+    }
+
+    private func planProgress(_ start: Date) -> some View {
+        OnboardingWaitProgress(text: "小単元を並べています", startedAt: start)
+            .accessibilityIdentifier("onboarding-plan-waiting")
     }
 
     private func doneRow(_ text: String) -> some View {

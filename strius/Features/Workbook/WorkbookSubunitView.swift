@@ -110,6 +110,9 @@ struct WorkbookSubunitView: View {
                     onHighlightFrame: { exampleWait.sourceFrame = $0 }
                 )
                 .environment(chat)
+                .environment(\.exampleLoupeMath, isWaitingForExample(subunit, chat: chat)
+                    && (hiddenReply != nil || TurnActivityBoard.shared.firstLive(exampleLiveKeys(subunit)) != nil)
+                    ? subunit.unitTitle.contains("数学") : nil)
                 .onAppear { startExampleWaitIfNeeded(subunit, chat: chat) }
                 .onChange(of: isWaitingForExample(subunit, chat: chat)) { _, _ in startExampleWaitIfNeeded(subunit, chat: chat) }
                 .onChange(of: kickoffState(subunit, chat: chat) == .failed) { _, failed in
@@ -596,7 +599,6 @@ struct WorkbookExampleCard: View {
                 .transition(.opacity)
             } else {
                 HStack(spacing: 8) {
-                    if !isFailed { StruisLoadingIndicator().controlSize(.small) }
                     Text(isFailed ? "例題を出せませんでした" : "例題を用意しています")
                         .font(Typography.caption)
                         .foregroundStyle(Theme.secondaryText)

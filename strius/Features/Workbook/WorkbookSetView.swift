@@ -6,6 +6,7 @@ struct WorkbookSetView: View {
     @Environment(WorkbookCoordinator.self) private var coordinator
     @Environment(LearnerData.self) private var learnerData
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let setID: String
     @State private var isCountSheetPresented = false
 
@@ -25,30 +26,11 @@ struct WorkbookSetView: View {
                     }
                     switch set.status {
                     case .generating:
-                        // 組んでいる様子は問題の上に出す(問題が増えても画面の外へ押し出されないように)。
-                        HStack(spacing: 10) {
-                            StruisLoadingIndicator()
-                                .controlSize(.small)
-                            Text(generatingText(set))
-                                .font(Typography.body)
-                                .foregroundStyle(Theme.secondaryText)
-                                .accessibilityIdentifier("workbook-set-generating")
-                            Spacer()
-                            Button("止める") {
-                                Task { await learnerData.turns.interrupt(targetID: set.id) }
-                            }
-                            .struisSecondaryButton()
-                            .accessibilityIdentifier("workbook-set-stop")
+                        // 最初の問題が届いたら、解く場所を空けて残りの進捗を上に戻す。
+                        if !waitingForFirst(set) {
+                            generationStatus(set, large: false)
+                                .padding(.vertical, set.problems.isEmpty ? 24 : 8)
                         }
-                        .padding(.top, set.problems.isEmpty ? 24 : 8)
-                        // 組んでいるターンで実際に起きた出来事と、書き終わった問題の数(A5・信頼性計画 P2)。
-                        TurnLiveLine(keys: [TurnActivityKey.target(set.id)], partialText: { done in
-                            let total = set.count ?? set.problems.count
-                            let made = min(total, set.problems.count + done)
-                            return total > 1 ? "\(total) 問中 \(made) 問できました" : "問題ができました。仕上げています"
-                        })
-                        .padding(.bottom, set.problems.isEmpty ? 24 : 8)
-                        .accessibilityIdentifier("workbook-set-live")
                         // §3.2: できた問題から出す(1 問目から解き始められる)。残りは解いている間に届く。
                         ForEach(Array(set.problems.enumerated()), id: \.element.id) { index, tile in
                             problemCard(index: index, tile: tile, set: set)
@@ -87,6 +69,22 @@ struct WorkbookSetView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 96)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !TimelineLayout.isPad(sizeClass), let set = currentSet, waitingForFirst(set) {
+                generationStatus(set, large: true)
+                    .padding(20)
+                    .struisSurface(radius: Theme.Radius.cardLarge)
+                    .padding(.horizontal, 12)
+            }
+        }
+        .overlay {
+            if TimelineLayout.isPad(sizeClass), let set = currentSet, waitingForFirst(set) {
+                generationStatus(set, large: true)
+                    .frame(maxWidth: 360)
+                    .padding(20)
+                    .background(Theme.ground)
+            }
         }
         .background(Theme.ground.ignoresSafeArea())
         .navigationTitle(currentSet?.kind.label ?? "一枚")
@@ -135,6 +133,43 @@ struct WorkbookSetView: View {
             }
         }
         .struisRefreshable { _ = await store.loadSet(id: setID) }
+    }
+
+    private func waitingForFirst(_ set: WorkbookSetDTO) -> Bool {
+        set.kind == .practice && set.status == .generating && set.problems.isEmpty && arrivedPrompts(set).isEmpty
+    }
+
+    private func generationStatus(_ set: WorkbookSetDTO, large: Bool) -> some View {
+        let isMath = subunit?.unitTitle.contains("数学") == true
+        return VStack(spacing: 10) {
+            if large {
+                StudyLoupe(mathematics: isMath, width: TimelineLayout.isPad(sizeClass) ? 280 : 180)
+            }
+            HStack(spacing: 10) {
+                if set.kind == .example {
+                    StruisLoadingIndicator().controlSize(.small)
+                } else if !large {
+                    StudyLoupe(mathematics: isMath, width: 68)
+                }
+                Text(generatingText(set))
+                    .font(Typography.body)
+                    .foregroundStyle(Theme.secondaryText)
+                    .accessibilityIdentifier("workbook-set-generating")
+                Spacer()
+                Button("止める") {
+                    Task { await learnerData.turns.interrupt(targetID: set.id) }
+                }
+                .struisSecondaryButton()
+                .accessibilityIdentifier("workbook-set-stop")
+            }
+            // 組んでいるターンで実際に起きた出来事と、書き終わった問題の数(A5・信頼性計画 P2)。
+            TurnLiveLine(keys: [TurnActivityKey.target(set.id)], partialText: { done in
+                let total = set.count ?? set.problems.count
+                let made = min(total, set.problems.count + done)
+                return total > 1 ? "\(total) 問中 \(made) 問できました" : "問題ができました。仕上げています"
+            })
+            .accessibilityIdentifier("workbook-set-live")
+        }
     }
 
     /// 組んでいる間の一言。1 問目ができていれば、残りの数。

@@ -3,10 +3,11 @@ import SwiftUI
 /// 読み込み中の挿絵。レンズと記号を同じ座標系で動かす。
 struct StudyLoupe: View {
     var mathematics = false
-    @Environment(\.accessibilityReduceMotion) private var reduced
+    var width: CGFloat = 320
+    @Environment(\.struisAnimatesWaiting) private var animates
     @State private var start = Date()
 
-    @State private var route = Route()
+    @State private var route: Route?
     private static let targets = [CGPoint(x: 151, y: 103), CGPoint(x: 220, y: 62),
                                CGPoint(x: 226, y: 131), CGPoint(x: 105, y: 151),
                                CGPoint(x: 72, y: 73)]
@@ -104,10 +105,18 @@ struct StudyLoupe: View {
     }
 
     var body: some View {
-        TimelineView(.animation(paused: reduced)) { timeline in
-            Artwork(math: mathematics, point: route.position(at: reduced ? 0 : timeline.date.timeIntervalSince(start)))
+        TimelineView(.animation(paused: !animates)) { timeline in
+            Artwork(math: mathematics, point: animates
+                    ? route?.position(at: timeline.date.timeIntervalSince(start)) ?? Self.targets[0]
+                    : Self.targets[0])
         }
         .frame(width: 320, height: 224)
+        .scaleEffect(width / 320)
+        .frame(width: width, height: width * 0.7)
+        // 秒数や進捗の更新ごとに経路を作り直さない。
+        .onChange(of: animates, initial: true) { _, active in
+            if active, route == nil { route = Route() }
+        }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }

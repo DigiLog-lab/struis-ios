@@ -116,7 +116,7 @@ struct OnboardingTrialView: View {
                 .padding(.horizontal, OnboardingMetrics.horizontal)
                 .padding(.top, 20)
             Spacer()
-            GradingStatus(startedAt: model.gradingStartedAt, vertical: true)
+            GradingStatus(startedAt: model.gradingStartedAt, mathematics: model.problem?.label.contains("数学") == true, vertical: true)
             Spacer()
             Spacer()
         }
@@ -218,7 +218,7 @@ struct OnboardingTrialView: View {
                 Spacer()
             case .grading, .checkGrading:
                 if let problem = model.problem { TrialProblemCard(problem: problem, compact: true).padding(.top, 72) }
-                GradingStatus(startedAt: model.gradingStartedAt, vertical: false).padding(.top, 20)
+                GradingStatus(startedAt: model.gradingStartedAt, mathematics: model.problem?.label.contains("数学") == true, vertical: false).padding(.top, 20)
                 Spacer()
             default:
                 if let problem = model.problem { TrialProblemCard(problem: problem, compact: true).padding(.top, 72) }
@@ -389,6 +389,7 @@ struct VerdictComment: View {
 /// 「答えを読んでいます 4秒」。
 struct GradingStatus: View {
     let startedAt: Date?
+    let mathematics: Bool
     let vertical: Bool
 
     var body: some View {
@@ -396,7 +397,7 @@ struct GradingStatus: View {
             let seconds = max(0, Int(context.date.timeIntervalSince(startedAt ?? context.date)))
             let layout = vertical ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                StruisLoadingIndicator().controlSize(vertical ? .large : .regular)
+                if startedAt != nil { StudyLoupe(mathematics: mathematics, width: vertical ? 160 : 100) }
                 if vertical {
                     Text("答えを読んでいます").font(Typography.sans(size: 15, weight: .medium)).foregroundStyle(Theme.primaryText)
                     Text("\(seconds)秒").font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.tertiaryText).monospacedDigit()

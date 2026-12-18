@@ -1,5 +1,10 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// nil は例題待ち以外。要点の下の余白にだけ虫眼鏡を出す。
+    @Entry var exampleLoupeMath: Bool? = nil
+}
+
 /// 会話の本文。自動で下へ送るのは、学習者が送った直後と、返事が出来上がった時(学習者が下の方を
 /// 見ている時)だけ。内容の高さの変化には反応しない。
 ///
@@ -24,6 +29,7 @@ struct ChatTimeline: View {
     /// 数式・強調に色をつける返事と、その数(§6)。
     var highlight: (messageID: UUID, count: Int)?
     var onHighlightFrame: ((CGRect) -> Void)?
+    @Environment(\.exampleLoupeMath) private var exampleLoupeMath
     @State private var isNearBottom = true
     /// 今の返事が始まってから、学習者が自分で動かしたか(読み返し中は引き戻さない)。
     @State private var learnerScrolled = false
@@ -60,6 +66,10 @@ struct ChatTimeline: View {
                             folded: folded.contains(message.id)
                         )
                             .id(message.id)
+                    }
+                    if let exampleLoupeMath, !messages.contains(where: { $0.role == .assistant && $0.status == .pending }) {
+                        StudyLoupe(mathematics: exampleLoupeMath, width: 156)
+                            .frame(maxWidth: .infinity)
                     }
                     Color.clear.frame(height: 12 + bottomInset).id(Self.bottomAnchor)
                 }
