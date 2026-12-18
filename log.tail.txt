@@ -1,0 +1,400 @@
+nonisolated struct TimelinePageRecord: LedgerRow {
+                   ^
+                                       @MainActor 
+/Users/runner/work/struis-ios/struis-ios/strius/Engine/TimelinePage.swift:13:20: note: turn data races into runtime errors with '@preconcurrency'
+nonisolated struct TimelinePageRecord: LedgerRow {
+                   ^
+                                       @preconcurrency 
+/Users/runner/work/struis-ios/struis-ios/strius/Ledger/LedgerRows.swift:16:16: note: main actor-isolated static property 'databaseTableName' cannot satisfy nonisolated requirement
+    static var databaseTableName: String { entity.rawValue }
+               ^
+/Users/runner/work/struis-ios/struis-ios/strius/Ledger/LedgerRows.swift:16:16: note: mark static property 'databaseTableName' 'nonisolated'
+    static var databaseTableName: String { entity.rawValue }
+               ^
+    nonisolated 
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/strius/Design/StruisWaiting.swift:198:38: warning: Storing a closure in '@Entry var turnLiveRevealChoice' may invalidate dependents on every update because closures may not be comparable. (from macro 'Entry ')
+    @Entry var turnLiveRevealChoice: (@MainActor () -> Void)? = nil
+                                     ^~~~~~~~~~~~~~~~~~~~~~~~
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Onboarding/OnboardingComponents.swift:406:33: warning: Storing a closure in '@Entry var onboardingClose' may invalidate dependents on every update because closures may not be comparable. (from macro 'Entry ')
+    @Entry var onboardingClose: (() -> Void)? = nil
+                                ^~~~~~~~~~~~~
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookHomeView.swift:68:52: warning: main actor-isolated static property 'free' can not be referenced from a nonisolated context
+    func ask(_ context: WorkbookQuestionContext = .free) {
+                                                   ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookHomeView.swift:41:16: note: static property declared here
+    static let free = WorkbookQuestionContext(subunitId: nil, setId: nil, title: nil, stageLabel: nil, initialDraft: nil)
+               ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookHomeView.swift:741:17: warning: '+' was deprecated in iOS 26.0: Use string interpolation on `Text` instead: `Text("Hello \(name)")` [#DeprecatedDeclaration]
+                + Text(" / \(summary.total)").foregroundStyle(Theme.tertiaryText))
+                ^
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/strius/striusApp.swift (in target 'strius' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/strius/Features/Timeline/TimelineGoalReachedView.swift (in target 'strius' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/strius/Features/Settings/PrototypeTestPresets.swift (in target 'strius' from project 'strius')
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/strius/State/SubscriptionStore.swift:62:129: warning: main actor-isolated property 'purchaseOptions' can not be referenced from a nonisolated context
+    init(meter: UsageMeter = .shared, purchaseOptions: @escaping () -> Set<Product.PurchaseOption> = { OnboardingRecords.shared.purchaseOptions },
+                                                                                                                                ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Onboarding/GuardianConsent.swift:162:9: note: property declared here
+    var purchaseOptions: Set<Product.PurchaseOption> {
+        ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Timeline/TimelineGoalReachedView.swift:427:21: warning: '+' was deprecated in iOS 26.0: Use string interpolation on `Text` instead: `Text("Hello \(name)")` [#DeprecatedDeclaration]
+                    + Text(" / \(goal.unit.count)").font(Typography.sans(size: 14, weight: .medium)).foregroundStyle(Theme.secondaryText))
+                    ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Timeline/TimelineGoalReachedView.swift:483:44: warning: '+' was deprecated in iOS 26.0: Use string interpolation on `Text` instead: `Text("Hello \(name)")` [#DeprecatedDeclaration]
+        Text(figure).font(Self.figureFont) + Text(unit).font(Self.unitFont)
+                                           ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Timeline/TimelineGoalReachedView.swift:487:85: warning: '+' was deprecated in iOS 26.0: Use string interpolation on `Text` instead: `Text("Hello \(name)")` [#DeprecatedDeclaration]
+        seconds < 60 ? value("\(seconds)", "秒") : value("\(seconds / 60)", "分") + value("\(seconds % 60)", "秒")
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Settings/PrototypeTestPresets.swift:333:32: warning: main actor-isolated static method 'requestObject(from:)' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+            let request = Self.requestObject(from: plan)
+                          ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~
+                          await 
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Settings/PrototypeTestPresets.swift:342:32: warning: main actor-isolated static method 'requestObject(from:)' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+            let request = Self.requestObject(from: plan)
+                          ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~
+                          await 
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/strius/Features/ProblemCatalog/ProblemCatalogSheetsHomeView.swift (in target 'strius' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/strius/App/AppRootView.swift (in target 'strius' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/strius/Features/Chat/MessageBubble.swift (in target 'strius' from project 'strius')
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/strius/Features/ProblemCatalog/ProblemCatalogSheetsHomeView.swift:245:13: warning: '+' was deprecated in iOS 26.0: Use string interpolation on `Text` instead: `Text("Hello \(name)")` [#DeprecatedDeclaration]
+            + Text(" \(counts.notStarted) 未着手")
+/Users/runner/work/struis-ios/struis-ios/strius/Features/ProblemCatalog/ProblemCatalogSheetsHomeView.swift:243:13: warning: '+' was deprecated in iOS 26.0: Use string interpolation on `Text` instead: `Text("Hello \(name)")` [#DeprecatedDeclaration]
+            + Text("○")
+/Users/runner/work/struis-ios/struis-ios/strius/Features/ProblemCatalog/ProblemCatalogSheetsHomeView.swift:242:13: warning: '+' was deprecated in iOS 26.0: Use string interpolation on `Text` instead: `Text("Hello \(name)")` [#DeprecatedDeclaration]
+            + Text(" \(counts.retry) 解き直し待ち  ")
+/Users/runner/work/struis-ios/struis-ios/strius/Features/ProblemCatalog/ProblemCatalogSheetsHomeView.swift:240:13: warning: '+' was deprecated in iOS 26.0: Use string interpolation on `Text` instead: `Text("Hello \(name)")` [#DeprecatedDeclaration]
+            + Text("●")
+/Users/runner/work/struis-ios/struis-ios/strius/Features/ProblemCatalog/ProblemCatalogSheetsHomeView.swift:239:13: warning: '+' was deprecated in iOS 26.0: Use string interpolation on `Text` instead: `Text("Hello \(name)")` [#DeprecatedDeclaration]
+            + Text(" \(counts.solved) 正解済み(濃いほど定着)  ")
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookHomeView.swift:68:52: warning: main actor-isolated static property 'free' can not be referenced from a nonisolated context
+    func ask(_ context: WorkbookQuestionContext = .free) {
+                                                   ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookHomeView.swift:41:16: note: static property declared here
+    static let free = WorkbookQuestionContext(subunitId: nil, setId: nil, title: nil, stageLabel: nil, initialDraft: nil)
+               ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Chat/MessageBubble.swift:624:35: warning: main actor-isolated static property 'prefix' cannot be accessed from outside of the actor; this is an error in the Swift 6 language mode
+        guard assetPath.hasPrefix(prefix) else { return nil }
+              ~~~~~~~~~~~~~~~~~~~~^~~~~~~
+              await 
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Chat/MessageBubble.swift:625:51: warning: main actor-isolated static property 'prefix' cannot be accessed from outside of the actor; this is an error in the Swift 6 language mode
+        let relative = String(assetPath.dropFirst(prefix.count))
+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~
+                       await 
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/strius/Features/Timeline/LearningTimelineView.swift (in target 'strius' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookUnitView.swift (in target 'strius' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookVerdictView.swift (in target 'strius' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/UnitCreationSieve.swift (in target 'strius' from project 'strius')
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Timeline/LearningTimelineView.swift:1555:31: warning: no 'async' operations occur within 'await' expression [#UnnecessaryEffectMarker]
+            if wrote { Task { await store.noteInkExportFailed() } }
+                              ^~~~~~
+                              
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookUnitView.swift:121:37: warning: Storing a closure in '@Entry var solveUnitInTimeline' may invalidate dependents on every update because closures may not be comparable. (from macro 'Entry ')
+    @Entry var solveUnitInTimeline: (@MainActor (String) -> Void)? = nil
+                                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookHomeView.swift:68:52: warning: main actor-isolated static property 'free' can not be referenced from a nonisolated context
+    func ask(_ context: WorkbookQuestionContext = .free) {
+                                                   ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookHomeView.swift:41:16: note: static property declared here
+    static let free = WorkbookQuestionContext(subunitId: nil, setId: nil, title: nil, stageLabel: nil, initialDraft: nil)
+               ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookVerdictView.swift:41:48: warning: call to main actor-isolated static method 'learnerFacingError' in a synchronous nonisolated context [#ActorIsolatedCall]
+                        Text(capture.error.map(WorkbookFormatting.learnerFacingError) ?? "判定できませんでした")
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookComponents.swift:263:17: note: calls to static method 'learnerFacingError' from outside of its actor context are implicitly asynchronous
+    static func learnerFacingError(_ raw: String) -> String {
+                ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/WorkbookVerdictView.swift:521:42: warning: call to main actor-isolated static method 'positionsText' in a synchronous nonisolated context [#ActorIsolatedCall]
+        return "\(WorkbookSetProgressDTO.positionsText(progress.missingPositions)) が見つかりませんでした"
+/Users/runner/work/struis-ios/struis-ios/strius/DTO/WorkbookDTO.swift:228:17: note: calls to static method 'positionsText' from outside of its actor context are implicitly asynchronous
+    static func positionsText(_ positions: [Int]) -> String {
+                ^
+/Users/runner/work/struis-ios/struis-ios/strius/Features/Workbook/UnitCreationSieve.swift:377:51: warning: 'appendInterpolation' is deprecated: Localized string interpolation produces an unlocalized, debug description for this type of value. Use a type supported by LocalizedStringKey.StringInterpolation or initialize a LocalizedStringResource instead with an interpolated value that conforms to CustomLocalizedStringResourceConvertible. [#DeprecatedDeclaration]
+                .accessibilityValue("\(stateKey)|\(model.phase)")
+                                                  ^
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 (in target 'striusTests' from project 'strius')
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/ClaudeTurnRunnerTests.swift:514:35: warning: conformance of 'OpenUsageGate' to protocol 'UsageGate' crosses into main actor-isolated code and can cause data races; this is an error in the Swift 6 language mode [#ConformanceIsolation]
+nonisolated struct OpenUsageGate: UsageGate {
+                                  ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/ClaudeTurnRunnerTests.swift:514:35: note: isolate this conformance to the main actor with '@MainActor'
+nonisolated struct OpenUsageGate: UsageGate {
+                                  ^
+                                  @MainActor 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/ClaudeTurnRunnerTests.swift:514:35: note: turn data races into runtime errors with '@preconcurrency'
+nonisolated struct OpenUsageGate: UsageGate {
+                                  ^
+                                  @preconcurrency 
+strius.UsageGate.record:2:26: note: main actor-isolated instance method 'record(_:requestBytes:setup:turnID:)' cannot satisfy nonisolated requirement
+@MainActor internal func record(_ attempt: [String : Any], requestBytes: Int, setup: strius.UsageSetup?, turnID: String)}
+                         ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/UsageGateTests.swift:579:45: warning: conformance of 'ClosedGate' to protocol 'UsageGate' crosses into main actor-isolated code and can cause data races; this is an error in the Swift 6 language mode [#ConformanceIsolation]
+nonisolated private final class ClosedGate: UsageGate, @unchecked Sendable {
+                                            ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/UsageGateTests.swift:579:45: note: isolate this conformance to the main actor with '@MainActor'
+nonisolated private final class ClosedGate: UsageGate, @unchecked Sendable {
+                                            ^
+                                            @MainActor 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/UsageGateTests.swift:579:45: note: turn data races into runtime errors with '@preconcurrency'
+nonisolated private final class ClosedGate: UsageGate, @unchecked Sendable {
+                                            ^
+                                            @preconcurrency 
+strius.UsageGate.record:2:26: note: main actor-isolated instance method 'record(_:requestBytes:setup:turnID:)' cannot satisfy nonisolated requirement
+@MainActor internal func record(_ attempt: [String : Any], requestBytes: Int, setup: strius.UsageSetup?, turnID: String)}
+                         ^
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineDecompositionTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineFigureLiveTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelinePlanModeLiveTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineReviewTests.swift (in target 'striusTests' from project 'strius')
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineDecompositionTests.swift:165:83: warning: main actor-isolated initializer 'init()' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+        let turns = TurnCoordinator(ledger: ledger, assets: AssetCache(), runner: MockTurnRunner())
+                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~
+                    await 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineFigureLiveTests.swift:118:84: warning: tuple conversion from '(events: [LedgerEvent], followUp: TimelineTurns.FollowUp)' to '(events: [LedgerEvent], result: TimelineTurns.FollowUp)' mismatches labels; this will be an error in a future Swift language mode
+                    let followUp: TimelineTurns.FollowUp = try await ledger.commit { db in
+                                                                                   ^~~~~~~
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelinePlanModeLiveTests.swift:120:37: warning: tuple conversion from '(events: [LedgerEvent], followUp: TimelineTurns.FollowUp)' to '(events: [LedgerEvent], result: TimelineTurns.FollowUp)' mismatches labels; this will be an error in a future Swift language mode
+        _ = try await ledger.commit { db in
+                                    ^~~~~~~
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelinePlanModeLiveTests.swift:157:80: warning: tuple conversion from '(events: [LedgerEvent], followUp: TimelineTurns.FollowUp)' to '(events: [LedgerEvent], result: TimelineTurns.FollowUp)' mismatches labels; this will be an error in a future Swift language mode
+                let followUp: TimelineTurns.FollowUp = try await ledger.commit { db in
+                                                                               ^~~~~~~
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelinePlanModeLiveTests.swift:179:49: warning: tuple conversion from '(events: [LedgerEvent], followUp: TimelineTurns.FollowUp)' to '(events: [LedgerEvent], result: TimelineTurns.FollowUp)' mismatches labels; this will be an error in a future Swift language mode
+                    _ = try await ledger.commit { db in
+                                                ^~~~~~~
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelinePlanModeLiveTests.swift:142:88: warning: reference to captured var 'paths' in concurrently-executing code; this is an error in the Swift 6 language mode [#SendableClosureCaptures]
+                let id = timeline.recordCapture(cardID: "card-\(item.n)", capturePath: paths[item.n] ?? "", seconds: 60, assisted: false)
+                                                                                       ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineReviewTests.swift:473:14: warning: concurrently-executed local function 'outcome' must be marked as '@Sendable'; this is an error in the Swift 6 language mode
+        func outcome(_ round: Int, _ text: String) -> TurnOutcome {
+             ^
+        @Sendable 
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineTurnSafetyTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineTurnsTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineUsageLimitTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/LoadingPerformanceTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/VirtualPythonFilesystemTests.swift (in target 'striusTests' from project 'strius')
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineTurnSafetyTests.swift:59:83: warning: main actor-isolated initializer 'init()' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+        let turns = TurnCoordinator(ledger: ledger, assets: AssetCache(), runner: MockTurnRunner())
+                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~
+                    await 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineTurnSafetyTests.swift:97:27: warning: no 'async' operations occur within 'await' expression [#UnnecessaryEffectMarker]
+        let interrupted = await runner.interrupted
+                          ^~~~~~
+                          
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineTurnsTests.swift:125:83: warning: main actor-isolated initializer 'init()' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+        let turns = TurnCoordinator(ledger: ledger, assets: AssetCache(), runner: MockTurnRunner())
+                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~
+                    await 
+/Users/runner/work/struis-ios/struis-ios/striusTests/LoadingPerformanceTests.swift:126:22: warning: 'init(frame:)' was deprecated in iOS 26.0: Use init(windowScene:) instead. [#DeprecatedDeclaration]
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+                     ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/VirtualPythonFilesystemTests.swift:62:25: warning: 'init(frame:)' was deprecated in iOS 26.0: Use init(windowScene:) instead. [#DeprecatedDeclaration]
+        else { window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240)) }
+                        ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineUsageLimitTests.swift:70:16: warning: 'denial' mutated after capture by sendable closure
+        denial = nil
+               ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineUsageLimitTests.swift:47:13: note: variable defined here
+        var denial: UsageDenial? = .limitReached
+            ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineUsageLimitTests.swift:48:31: note: variable captured by sendable closure
+        store.newWorkDenial = { denial }
+                              ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Timeline/TimelineUsageLimitTests.swift:48:33: note: capturing use
+        store.newWorkDenial = { denial }
+                                ^
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/striusTests/Engine/LearnerIDTests.swift:31:41: warning: main actor-isolated property 'plans' can not be referenced from a nonisolated autoclosure
+        let plan = try XCTUnwrap(runner.plans.first)
+                                        ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Engine/LearnerIDTests.swift:13:13: note: property declared here
+        var plans: [TurnPlan] { lock.withLock { seen } }
+            ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Engine/LearnerIDTests.swift:23:22: warning: main actor-isolated initializer 'init()' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+        let runner = CapturingRunner()
+                     ^~~~~~~~~~~~~~~~~
+                     await 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Engine/LearnerIDTests.swift:30:22: warning: main actor-isolated property 'plans' cannot be accessed from outside of the actor; this is an error in the Swift 6 language mode
+        while runner.plans.isEmpty, clock.now < deadline { try await Task.sleep(for: .milliseconds(25)) }
+              ~~~~~~~^~~~~~~~~~~~~
+              await 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Engine/TurnActivityTests.swift:155:57: warning: '#require(_:_:)' is redundant because 'SkillWaiting.parse(skillMarkdown: text)' never equals 'nil' (from macro 'require')
+        skills.labels["struis-document"] = try #require(SkillWaiting.parse(skillMarkdown: text))
+                                                        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/ChatKickoffTests.swift:155:36: warning: main actor-isolated property 'exampleProblem' can not be referenced from a nonisolated autoclosure
+            XCTAssertEqual(summary.exampleProblem, "y = x^2 - 4x + 3 の頂点の座標を求めよ")
+strius.WorkbookSubunitDTO.exampleProblem:2:25: note: property declared here
+@MainActor internal var exampleProblem: String?}
+                        ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/ChatKickoffTests.swift:156:36: warning: main actor-isolated property 'exampleReady' can not be referenced from a nonisolated autoclosure
+            XCTAssertEqual(summary.exampleReady, false, "例題を出しただけでは「先に進む」を出さない")
+strius.WorkbookSubunitDTO.exampleReady:2:25: note: property declared here
+@MainActor internal var exampleReady: Bool?}
+                        ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/ChatKickoffTests.swift:170:36: warning: main actor-isolated property 'exampleReady' can not be referenced from a nonisolated autoclosure
+            XCTAssertEqual(summary.exampleReady, true)
+                                   ^
+strius.WorkbookSubunitDTO.exampleReady:2:25: note: property declared here
+@MainActor internal var exampleReady: Bool?}
+                        ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/ChatKickoffTests.swift:182:34: warning: main actor-isolated property 'exampleProblem' can not be referenced from a nonisolated autoclosure
+            XCTAssertNil(summary.exampleProblem, "前の回の例題は出さない")
+strius.WorkbookSubunitDTO.exampleProblem:2:25: note: property declared here
+@MainActor internal var exampleProblem: String?}
+                        ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/ChatKickoffTests.swift:183:36: warning: main actor-isolated property 'kickoffKey' can not be referenced from a nonisolated autoclosure
+            XCTAssertEqual(summary.kickoffKey, "2:1")
+                                   ^
+strius.WorkbookSubunitDTO.kickoffKey:2:25: note: property declared here
+@MainActor internal var kickoffKey: String?}
+                        ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/ChatKickoffTests.swift:184:34: warning: main actor-isolated property 'kickoffMessageId' can not be referenced from a nonisolated autoclosure
+            XCTAssertNil(summary.kickoffMessageId)
+                                 ^
+strius.WorkbookSubunitDTO.kickoffMessageId:2:25: note: property declared here
+@MainActor internal var kickoffMessageId: String?}
+                        ^
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/UnitDeletionTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/UnitMaterialAttachTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/WaitingExperienceTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/WorkbookRulesTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/WorkbookStoreRefreshTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/ClaudeTurnRunnerTests.swift (in target 'striusTests' from project 'strius')
+/Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/WorkbookRulesTests.swift:363:42: warning: main actor-isolated conformance of 'WorkbookSetDTO.Kind' to 'Decodable' cannot be used in nonisolated context; this is an error in the Swift 6 language mode [#IsolatedConformances]
+        XCTAssertEqual(try JSONDecoder().decode(WorkbookSetDTO.Kind.self, from: Data("\"remedial\"".utf8)), .practice)
+                                         ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/WorkbookRulesTests.swift:478:21: warning: result of call to 'set(machine:setID:outcome:avoidExpressions:)' is unused [#NoUsage]
+        TurnApplier.set(machine: &machine, setID: setID, outcome: failed)
+                    ^  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/struis-ios/struis-ios/striusTests/Ledger/WorkbookStoreRefreshTests.swift:34:20: warning: expression of type 'WorkbookProposalDTO?' is unused [#NoUsage]
+        await load.value
+              ~~~~~^~~~~
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/ClaudeTurnRunnerTests.swift:514:35: warning: conformance of 'OpenUsageGate' to protocol 'UsageGate' crosses into main actor-isolated code and can cause data races; this is an error in the Swift 6 language mode [#ConformanceIsolation]
+nonisolated struct OpenUsageGate: UsageGate {
+                                  ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/ClaudeTurnRunnerTests.swift:514:35: note: isolate this conformance to the main actor with '@MainActor'
+nonisolated struct OpenUsageGate: UsageGate {
+                                  ^
+                                  @MainActor 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/ClaudeTurnRunnerTests.swift:514:35: note: turn data races into runtime errors with '@preconcurrency'
+nonisolated struct OpenUsageGate: UsageGate {
+                                  ^
+                                  @preconcurrency 
+strius.UsageGate.record:2:26: note: main actor-isolated instance method 'record(_:requestBytes:setup:turnID:)' cannot satisfy nonisolated requirement
+@MainActor internal func record(_ attempt: [String : Any], requestBytes: Int, setup: strius.UsageSetup?, turnID: String)}
+                         ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/ClaudeTurnRunnerTests.swift:139:40: warning: main actor-isolated initializer 'init(assets:conversations:upstream:tools:timeouts:contextStore:prepareCommands:)' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+        let runner: ClaudeTurnRunner = ClaudeTurnRunner(assets: assets, conversations: conversations, upstream: upstream, contextStore: context, prepareCommands: {})
+                                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                                       await 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/ClaudeTurnRunnerTests.swift:319:40: warning: main actor-isolated initializer 'init(assets:conversations:upstream:tools:timeouts:contextStore:prepareCommands:)' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+        let runner: ClaudeTurnRunner = ClaudeTurnRunner(assets: assets, conversations: conversations, upstream: upstream, contextStore: context, prepareCommands: {})
+                                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                                       await 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/ClaudeTurnRunnerTests.swift:363:40: warning: main actor-isolated initializer 'init(assets:conversations:upstream:tools:timeouts:contextStore:prepareCommands:)' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+        let runner: ClaudeTurnRunner = ClaudeTurnRunner(assets: assets, conversations: conversations, upstream: upstream, timeouts: timeouts,
+                                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                                       await 
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/SubscriptionStoreTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/UsageGateTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/VirtualPythonPlatformTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/WIFProbeTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/WKProviderTransportTests.swift (in target 'striusTests' from project 'strius')
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 /Users/runner/work/struis-ios/struis-ios/striusTests/Settings/PrototypePresetTests.swift (in target 'striusTests' from project 'strius')
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/SubscriptionStoreTests.swift:37:17: warning: 'failTransactionsEnabled' was deprecated in iOS 17.0: No longer supported. Use simulatedError(forAPI:). [#DeprecatedDeclaration]
+        session.failTransactionsEnabled = false
+                ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/SubscriptionStoreTests.swift:63:24: warning: 'failTransactionsEnabled' was deprecated in iOS 17.0: No longer supported. Use simulatedError(forAPI:). [#DeprecatedDeclaration]
+            if session.failTransactionsEnabled { throw StoreKitError.unknown }
+                       ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/SubscriptionStoreTests.swift:443:17: warning: 'failTransactionsEnabled' was deprecated in iOS 17.0: No longer supported. Use simulatedError(forAPI:). [#DeprecatedDeclaration]
+        session.failTransactionsEnabled = true
+                ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/SubscriptionStoreTests.swift:458:17: warning: 'failTransactionsEnabled' was deprecated in iOS 17.0: No longer supported. Use simulatedError(forAPI:). [#DeprecatedDeclaration]
+        session.failTransactionsEnabled = false
+                ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/SubscriptionStoreTests.swift:468:17: warning: 'failTransactionsEnabled' was deprecated in iOS 17.0: No longer supported. Use simulatedError(forAPI:). [#DeprecatedDeclaration]
+        session.failTransactionsEnabled = true
+                ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/UsageGateTests.swift:579:45: warning: conformance of 'ClosedGate' to protocol 'UsageGate' crosses into main actor-isolated code and can cause data races; this is an error in the Swift 6 language mode [#ConformanceIsolation]
+nonisolated private final class ClosedGate: UsageGate, @unchecked Sendable {
+                                            ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/UsageGateTests.swift:579:45: note: isolate this conformance to the main actor with '@MainActor'
+nonisolated private final class ClosedGate: UsageGate, @unchecked Sendable {
+                                            ^
+                                            @MainActor 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/UsageGateTests.swift:579:45: note: turn data races into runtime errors with '@preconcurrency'
+nonisolated private final class ClosedGate: UsageGate, @unchecked Sendable {
+                                            ^
+                                            @preconcurrency 
+strius.UsageGate.record:2:26: note: main actor-isolated instance method 'record(_:requestBytes:setup:turnID:)' cannot satisfy nonisolated requirement
+@MainActor internal func record(_ attempt: [String : Any], requestBytes: Int, setup: strius.UsageSetup?, turnID: String)}
+                         ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/VirtualPythonPlatformTests.swift:230:22: warning: 'init(frame:)' was deprecated in iOS 26.0: Use init(windowScene:) instead. [#DeprecatedDeclaration]
+            window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+                     ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/WIFProbeTests.swift:104:26: warning: main actor-isolated initializer 'init(assets:conversations:upstream:tools:timeouts:contextStore:prepareCommands:)' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+            let runner = ClaudeTurnRunner(assets: assets, conversations: try ClaudeConversationStore.temporary(),
+                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                         await 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Runtime/WKProviderTransportTests.swift:173:162: warning: 'init(frame:)' was deprecated in iOS 26.0: Use init(windowScene:) instead. [#DeprecatedDeclaration]
+        if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first { window = UIWindow(windowScene: scene) } else { window = UIWindow(frame: view.frame) }
+                                                                                                                                                                 ^
+/Users/runner/work/struis-ios/struis-ios/striusTests/Settings/PrototypePresetTests.swift:112:20: warning: main actor-isolated initializer 'init()' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+        let live = MockTurnRunner()
+                   ^~~~~~~~~~~~~~~~
+                   await 
+/Users/runner/work/struis-ios/struis-ios/striusTests/Settings/PrototypePresetTests.swift:113:21: warning: main actor-isolated initializer 'init(live:modeProvider:)' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+        let proxy = PrototypeTurnRunnerProxy(live: live, modeProvider: { .wrongRedPen })
+                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                    await 
+note: Disabling hardened runtime with ad-hoc codesigning. (in target 'strius' from project 'strius')
+note: Run script build phase 'Package Python' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'strius' from project 'strius')
+warning: Skipping duplicate build file in Copy Bundle Resources build phase: /Users/runner/work/struis-ios/struis-ios/striusUITests/Fixtures/handwritten_eigenvalue.jpeg (in target 'striusUITests' from project 'strius')
+2026-12-18 06:34:11.818 xcodebuild[22870:71650] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 06:35:02.951 xcodebuild[22870:71650] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 06:35:03.356 xcodebuild[22870:71650] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 06:35:03.547 xcodebuild[22870:71650] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 06:35:04.204 xcodebuild[22870:71650] [MT] IDETestOperationsObserverDebug: 55.560 elapsed -- Testing started completed.
+2026-12-18 06:35:04.204 xcodebuild[22870:71650] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-18 06:35:04.204 xcodebuild[22870:71650] [MT] IDETestOperationsObserverDebug: 55.561 sec, +55.561 sec -- end
+Testing started
