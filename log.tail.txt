@@ -1,0 +1,57 @@
+2026-12-18 09:21:23.212 xcodebuild[7208:291830] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:21:54.064 xcodebuild[7208:291830] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:21:54.069 xcodebuild[7208:291830] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:21:54.139 xcodebuild[7208:291830] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:21:54.698 xcodebuild[7208:291830] [MT] IDETestOperationsObserverDebug: 31.726 elapsed -- Testing started completed.
+2026-12-18 09:21:54.698 xcodebuild[7208:291830] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-18 09:21:54.698 xcodebuild[7208:291830] [MT] IDETestOperationsObserverDebug: 31.726 sec, +31.726 sec -- end
+Testing started
+{
+  "devicesAndConfigurations" : [
+    {
+      "device" : {
+        "architecture" : "arm64",
+        "deviceId" : "05C22DCA-6EC8-42A1-8643-809849D2E8EC",
+        "deviceName" : "iPhone 17",
+        "modelName" : "iPhone 17",
+        "osBuildNumber" : "24B8117",
+        "osVersion" : "27.2",
+        "platform" : "iOS Simulator"
+      },
+      "expectedFailures" : 0,
+      "failedTests" : 0,
+      "passedTests" : 46,
+      "skippedTests" : 0,
+      "testPlanConfiguration" : {
+        "configurationId" : "1",
+        "configurationName" : "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription" : "strius · Built with macOS 27.0.1",
+  "expectedFailures" : 0,
+  "failedTests" : 0,
+  "finishTime" : 1797585714.708,
+  "passedTests" : 46,
+  "result" : "Passed",
+  "runtimeWarnings" : [
+
+  ],
+  "skippedTests" : 0,
+  "startTime" : 1797585682.906,
+  "statistics" : [
+
+  ],
+  "testFailures" : [
+
+  ],
+  "title" : "Test - strius",
+  "topInsights" : [
+    {
+      "category" : "Longest Test Runs",
+      "impact" : "49% of duration",
+      "text" : "2 longest test runs with outlier durations exceeding 0.88s (three standard deviations)"
+    }
+  ],
+  "totalTestCount" : 46
+}
