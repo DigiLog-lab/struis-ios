@@ -192,7 +192,7 @@ struct LearningTimelineView: View {
                     .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8), value: pill)
             }
             TimelinePullGlassLayer(pullOut: pullOut, cameraIsProminent: !layout.isPad)
-            TimelinePullPanel(pullOut: pullOut, kind: .scope, closesOnOutsideTap: true, tintOpacity: 0.9) {
+            TimelinePullPanel(pullOut: pullOut, kind: .scope, closesOnOutsideTap: true, tintOpacity: 0.12) {
                 TimelineScopeSheet(store: store, asDropdown: true)
             }
             .background(alignment: .topLeading) {
@@ -646,7 +646,7 @@ struct LearningTimelineView: View {
                     .timelinePullGesture(pullOut: pullOut, kind: .scope, isDragging: $isScopeDragging)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("解く範囲: \(unit.displayTitle)")
-                    .accessibilityHint("引っぱって開く")
+                    .accessibilityHint("タップまたは下に引いて開く")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { pullOut.open(.scope) }
                     .accessibilityIdentifier("timeline-scope-chip")
@@ -660,7 +660,7 @@ struct LearningTimelineView: View {
                 .accessibilityIdentifier("timeline-scope-clear")
             }
             .buttonStyle(.plain)
-            // 下に引くと、このチップが単元の一覧の形まで伸びる(タップでは少し顔を出すだけ)。
+            // 下に引くと、このチップが単元の一覧の形まで伸びる。
             .glassEffect(.regular.tint(Theme.accentColor.opacity(0.22)).interactive(), in: Capsule())
             .timelinePullOrigin(.scope)
             .opacity(pullOut.active == .scope ? 0 : 1)
@@ -676,7 +676,7 @@ struct LearningTimelineView: View {
             .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 14)
             .frame(height: 40)
-            .glassEffect(.regular.interactive(), in: Capsule())
+            .glassEffect(.regular.tint(Theme.accentColor.opacity(0.10)).interactive(), in: Capsule())
             .timelinePullOrigin(.scope)
             .opacity(pullOut.active == .scope ? 0 : 1)
             .contentShape(Capsule())
@@ -684,7 +684,7 @@ struct LearningTimelineView: View {
             .timelineInkPassThrough()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("解く範囲: おまかせ")
-            .accessibilityHint("引っぱって開く")
+            .accessibilityHint("タップまたは下に引いて開く")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { pullOut.open(.scope) }
             .accessibilityIdentifier("timeline-scope-chip")
@@ -923,6 +923,8 @@ struct LearningTimelineView: View {
                     ScrollView {
                         solvingCard(card, height: proxy.size.height).frame(minHeight: proxy.size.height, alignment: .top)
                     }
+                    // 収まる時は先頭のチップが押下で広がる分を切り取らない。
+                    .scrollClipDisabled(!isProblemScrolling)
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(isProblemScrolling ? .visible : .hidden)
                     .scrollPosition($problemScroll)

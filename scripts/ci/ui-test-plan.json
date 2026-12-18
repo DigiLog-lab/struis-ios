@@ -237,7 +237,7 @@
       "property": "学習タイムライン: 起動したらタイムラインが出る、単元ホームを重ねて戻る、撮る・指で書く・飛ばす・2択カード・やめどき、誤答の画面の2つの答えと判定への申し出、書く面の誤答で判定と一緒に出る赤ペンと結果の画面のスクロール、入りきらない結果の列のスクロール、質問と単元のチップは押しただけでは開かず引くと開く、初回のカメラの許可は枠が開いてから、iPhone は答えを見て自分で丸付けし、× の問題だけを見直しで撮る、並び替えカードの手順が切れずに収まり、数式入りのお知らせは問題が変わると消え、飛ばした理由に「問題がおかしい」がある、スキルが区切りに届いた時の結果の画面は「次へ」で閉じて次の問題へ進む",
       "tests": [
         "TimelineUITests/testLaunchShowsTimelineAndUnitsHomeCoversIt",
-        "TimelineUITests/testAskAndScopeOpenOnlyWhenPulled",
+        "TimelineUITests/testAskRequiresPullAndScopeOpensByTapOrPull",
         "TimelinePageCaptureUITests/testFivePagesProblemsThenOnePhotoShowsThePageResult",
         "TimelineSkillDropsShotsUITests/testGoalScreenOpensAndItsNextGoesToTheNextProblem"
       ],
@@ -441,7 +441,7 @@
     "striusUITests/testLaunchPerformance": 77,
     "striusUITestsLaunchTests/testLaunch": 15,
     "TimelineUITests/testLaunchShowsTimelineAndUnitsHomeCoversIt": 40,
-    "TimelineUITests/testAskAndScopeOpenOnlyWhenPulled": 50,
+    "TimelineUITests/testAskRequiresPullAndScopeOpensByTapOrPull": 50,
     "TimelinePageCaptureUITests/testFivePagesProblemsThenOnePhotoShowsThePageResult": 45,
     "OnboardingFlowUITests/testOnboardingTrialPurchaseAndPlanLeadToTimelineAndAreNotShownAgain": 55,
     "OnboardingScreenshotUITests/testIPhoneScreens": 0,

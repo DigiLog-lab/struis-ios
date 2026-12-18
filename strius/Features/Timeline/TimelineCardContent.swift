@@ -5,7 +5,7 @@ struct TimelineProblemView: View {
     let card: TimelineCardRecord
     let store: TimelineStore
     var compact = false
-    /// 幅の狭い画面(iPhone)では「紙に ⑷ と書いて解く」などの一行を出さない(2026-12-16、スマホでは邪魔との指摘)。
+    /// 幅の狭い画面(iPhone)では「紙に (4) と書いて解く」などの一行を出さない(2026-12-16、スマホでは邪魔との指摘)。
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// iPhone で自分で丸付けするカード(撮らずに、解いたら答えを見る)。
     var selfGrades = false
@@ -16,7 +16,7 @@ struct TimelineProblemView: View {
     var figureAvailableHeight: CGFloat? = nil
     /// iPhone のページの間: このページでの番号(1...5)。
     var pageNumber: Int? = nil
-    /// 前のページで「あとで」にして、このページの ⑸ に戻ってきた問題: 前のページでの番号。
+    /// 前のページで「あとで」にして、このページの (5) に戻ってきた問題: 前のページでの番号。
     var returnedFrom: Int? = nil
     @State private var measuredTotal: CGFloat = 0
     @State private var measuredFigure: CGFloat = 0
@@ -54,16 +54,16 @@ struct TimelineProblemView: View {
                 .accessibilityIdentifier("timeline-problem")
             }
             if !card.prompt.isEmpty {
-                TimelineQuestionText(text: card.prompt, changed: card.chain?["changed"]?.stringValue, size: compact ? 15 : (problem == nil ? 22 : 20))
+                TimelineQuestionText(text: card.prompt, size: compact ? 15 : (problem == nil ? 22 : 20))
                     .accessibilityIdentifier("timeline-prompt")
             }
             if !card.math.isEmpty, card.kind == "solve" || card.kind == "predict" {
-                TimelineMath(latex: card.math, size: compact ? 20 : 34, changed: card.chain?["changed"]?.stringValue)
+                TimelineMath(latex: card.math, size: compact ? 20 : 34)
             }
             // 「理由を選ぶ」「2つの解き方を比べる」は、問いの文(`reason.question`・`compare.question`)を問題文として上に出している。
             // カードの `question` も出すと、同じ問いが 2 回並ぶ(2026-11-12 の実使用テスト)。
             if !card.question.isEmpty, card.kind != TimelineCards.Kind.reason.rawValue, card.kind != TimelineCards.Kind.compare.rawValue {
-                TimelineQuestionText(text: card.question, changed: card.chain?["changed"]?.stringValue, size: compact ? 15 : 20)
+                TimelineQuestionText(text: card.question, size: compact ? 15 : 20)
             }
             // 図形の問題の図・グラフ。問題文・式・問いの下に置く。上に置くと、その下の長い式が右下のボタンの列(質問・飛ばす・
             // 答え・撮る)の高さに入って切れた(2026-11-19 の画面の確かめ)。図は右にボタンの列の幅を空ける。
@@ -84,7 +84,7 @@ struct TimelineProblemView: View {
             if !compact, card.kind == "solve" {
                 if card.level >= 3, card.skills.count > 1 { TimelineProcedureList(card: card, store: store) }
                 if sizeClass != .compact {
-                Label(pageNumber.map { "紙に \(TimelinePageRules.numeral($0)) と書いて解く" } ?? (selfGrades ? "解いたら答えを見る" : (card.level <= 1 || card.origin == "rapid" ? "答えだけでOK" : (card.level >= 3 ? "途中まででOK" : "書いて撮る"))), systemImage: TimelineSymbol.pencil)
+                Label(pageNumber.map { "紙に (\($0)) と書いて解く" } ?? (selfGrades ? "解いたら答えを見る" : (card.level <= 1 || card.origin == "rapid" ? "答えだけでOK" : (card.level >= 3 ? "途中まででOK" : "書いて撮る"))), systemImage: TimelineSymbol.pencil)
                     .font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
                 }
             }
@@ -97,12 +97,14 @@ struct TimelineProblemView: View {
     private var chips: some View {
         HStack(spacing: 8) {
             if let pageNumber {
-                TimelineChip(text: TimelinePageRules.numeral(pageNumber), tinted: true)
+                TimelineChip(text: "(\(pageNumber))", tinted: true)
+                    .monospacedDigit()
                     .accessibilityLabel("このページの \(pageNumber) 問目")
                     .accessibilityIdentifier("timeline-page-number")
             }
             if let returnedFrom {
-                TimelineChip(text: "前のページの \(TimelinePageRules.numeral(returnedFrom))", symbol: TimelineSymbol.past, tinted: true)
+                TimelineChip(text: "前のページの (\(returnedFrom))", symbol: TimelineSymbol.past, tinted: true)
+                    .monospacedDigit()
                     .accessibilityIdentifier("timeline-page-returned")
             } else if store.badge == .resume, store.currentID == card.id {
                 TimelineChip(text: "昨日", symbol: TimelineSymbol.past, tinted: true)

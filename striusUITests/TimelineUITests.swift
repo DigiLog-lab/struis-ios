@@ -1,6 +1,6 @@
 import XCTest
 
-/// 学習タイムライン(Issue #46)の画面: 起動したらタイムラインが出る、単元ホームを重ねて戻る、質問と範囲は引いた時だけ開く。
+/// 学習タイムライン(Issue #46)の画面: 起動したらタイムラインが出る、単元ホームを重ねて戻る、質問は引いて開き、範囲はタップでも開く。
 /// iPhone のページ単位の撮影は `TimelinePageCaptureUITests`。モデルの応答はモック(`STRUIS_DEVICE_TURNS=mock`)。
 final class TimelineUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -58,9 +58,9 @@ final class TimelineUITests: XCTestCase {
         XCTAssertTrue(app.buttons["timeline-units-button"].appears(timeout: 10), "タイムラインに戻らない")
     }
 
-    /// 質問と単元のチップは、押しただけでは開かず、引っぱると開く。
+    /// 質問は引いて開く。解く範囲はタップと下へのドラッグで開き、見出しと行の選択で閉じる。
     @MainActor
-    func testAskAndScopeOpenOnlyWhenPulled() throws {
+    func testAskRequiresPullAndScopeOpensByTapOrPull() throws {
         let app = launchTimeline()
         waitForProblem(app)
         let close = app.buttons["question-close"]
@@ -75,8 +75,10 @@ final class TimelineUITests: XCTestCase {
         let auto = app.buttons["timeline-scope-auto"]
         XCTAssertTrue(app.buttons["timeline-scope-chip"].appears(timeout: 5))
         app.buttons["timeline-scope-chip"].tap()
-        Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertFalse(auto.exists, "押しただけで単元の一覧が開いた")
+        XCTAssertTrue(auto.appears(timeout: 6), "タップしても単元の一覧が開かない")
+        app.buttons["解く範囲を閉じる"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(auto.waitForNonExistence(timeout: 5), "見出しの右端で閉じない")
+        XCTAssertTrue(app.buttons["timeline-scope-chip"].appears(timeout: 5))
         app.buttons["timeline-scope-chip"].drag(by: CGVector(dx: 0, dy: 380))
         XCTAssertTrue(auto.appears(timeout: 6), "引いても単元の一覧が開かない")
         auto.tap()
