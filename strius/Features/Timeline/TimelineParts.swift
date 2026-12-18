@@ -127,6 +127,11 @@ struct TimelineChip: View {
     var symbol: String? = nil
     var tinted = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // 一度スクロールに移ったら、指が戻っても離すまでは拡大しない。
+    private enum Press { case idle, down, cancelled }
+    @GestureState private var press = Press.idle
+
     var body: some View {
         HStack(spacing: 6) {
             if let symbol { Image(systemName: symbol).font(.system(size: 13, weight: .semibold)) }
@@ -134,8 +139,19 @@ struct TimelineChip: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .foregroundStyle(Theme.primaryText)
-        .background(tinted ? Theme.accentColor.opacity(0.16) : Theme.hairline, in: Capsule())
+        .foregroundStyle(Theme.primaryText.opacity(tinted ? 1 : 0.75))
+        .glassEffect(.regular.interactive(), in: Capsule())
+        .contentShape(Capsule())
+        .timelineInkPassThrough()
+        .scaleEffect(!reduceMotion && press == .down ? 1.10 : 1)
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.58), value: press)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .updating($press) { value, state, _ in
+                    guard state != .cancelled else { return }
+                    state = hypot(value.translation.width, value.translation.height) > 18 ? .cancelled : .down
+                }
+        )
     }
 }
 
@@ -1941,7 +1957,7 @@ struct TimelineScopeMarks: View {
 /// 解く範囲のシート: 先頭に「おまかせ」、その下に科目ごとの単元(単元ホームと同じ順)。選ぶとその単元に固定する。
 struct TimelineScopeSheet: View {
     let store: TimelineStore
-    /// チップから下へ伸びるプルダウンの中身として出す(見出しを省き、余白を詰める)。
+    /// チップから下へ伸びるプルダウンの中身として出す(見出しで閉じられるようにし、余白を詰める)。
     var asDropdown = false
     /// 中身の高さを知らせる(プルダウンの形を中身の高さで止めるため)。
     var onContentHeight: ((CGFloat) -> Void)?
@@ -1951,15 +1967,20 @@ struct TimelineScopeSheet: View {
             VStack(alignment: .leading, spacing: asDropdown ? 16 : 24) {
                 if asDropdown {
                     // チップと同じ場所・大きさの見出し(チップがそのまま伸びて一覧になったように見せる)。
-                    HStack(spacing: 4) {
-                        Text(store.pinnedUnit?.displayTitle ?? "おまかせ").lineLimit(1)
-                        Image(systemName: "chevron.up").font(.system(size: 11, weight: .bold))
+                    Button { store.isScopeSheetPresented = false } label: {
+                        HStack(spacing: 4) {
+                            Text(store.pinnedUnit?.displayTitle ?? "おまかせ").lineLimit(1)
+                            Image(systemName: "chevron.up").font(.system(size: 11, weight: .bold))
+                        }
+                        .font(Typography.sans(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(height: 40)
+                        .padding(.leading, 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .font(Typography.sans(size: 15, weight: .medium))
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(height: 40)
-                    .padding(.leading, 2)
-                    .accessibilityLabel("解く範囲")
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("解く範囲を閉じる")
                 } else {
                     Text("解く範囲").font(Typography.heading2).foregroundStyle(Theme.primaryText)
                 }
@@ -1975,12 +1996,12 @@ struct TimelineScopeSheet: View {
                         }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 14)
-                    .background(store.pinnedUnit == nil ? Theme.accentColor.opacity(0.10) : Theme.cardLow,
-                                in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                        .stroke(store.pinnedUnit == nil ? Theme.accentColor : Theme.hairline, lineWidth: store.pinnedUnit == nil ? 1.5 : 1))
+                    .glassEffect(.regular.tint(store.pinnedUnit == nil ? Theme.accentColor.opacity(0.10) : nil).interactive(),
+                                 in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(store.pinnedUnit == nil ? .isSelected : [])
                 .accessibilityIdentifier("timeline-scope-auto")
                 let duplicated = duplicatedTitles
                 ForEach(store.scopeSections) { section in
@@ -1992,7 +2013,7 @@ struct TimelineScopeSheet: View {
                                 row(unit, showsDate: duplicated.contains(unit.displayTitle))
                             }
                         }
-                        .background(Theme.cardLow, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                        .background(Theme.cardLow.opacity(asDropdown ? 0.44 : 1), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
                     }
                 }

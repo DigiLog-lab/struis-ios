@@ -5,7 +5,7 @@ import SwiftUI
 // 質問・撮る・単元のチップを、引っぱって開く。
 // - ボタン(チップ)を、開く画面の方へ引くと、Liquid Glass のままその画面の形まで伸びる。指を止めればその形で止まる。
 //   離した位置と速さで、開くか戻るかを決める。開く時は、形が画面の大きさになったところで本物の画面に入れ替える。
-// - タップでは開かない。引く方向に少しだけ顔を出して戻る(送るボタンと同じく、動かし方を形で伝える)。
+// - タップで単元の一覧は開く。質問と撮るは引く方向に少しだけ顔を出して戻る。
 // - VoiceOver では、ボタンとして実行すれば開く。
 // - 形は2つのバネで動かす。先を行く形(指についていく)と、少し遅れてついてくる形をガラスで溶け合わせると、
 //   伸びる時に液体のように先がふくらむ。
@@ -404,7 +404,7 @@ struct TimelinePullPanel<Content: View>: View {
     var dims = false
     /// 開いている間、外側を押したら閉じる(単元の一覧)。
     var closesOnOutsideTap = false
-    /// ガラスに重ねる地の色の濃さ。文字の並ぶ一覧は濃くして、後ろの問題やボタンが透けないようにする。
+    /// ガラスに重ねる地の色の濃さ。解く範囲は薄くして、背後の問題がぼんやり透けるようにする。
     var tintOpacity: Double = 0.6
     @ViewBuilder let content: () -> Content
     @State private var layerOrigin: CGPoint = .zero
@@ -520,6 +520,8 @@ enum TimelinePullGesture {
                 } else if pullOut.active == kind, pullOut.isOpen {
                     // 開いている時に押したら閉じる(単元のチップ)。
                     pullOut.close(kind)
+                } else if kind == .scope {
+                    pullOut.open(kind)
                 } else {
                     pullOut.peek(kind)
                 }
