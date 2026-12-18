@@ -1,0 +1,242 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>画面一覧</title><style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--paper:#f6f5f0;--ink:#292b27;--muted:#71736c;--edge:#e2e1d9;--pad:clamp(14px,3.8vw,52px);font:14px -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;color:var(--ink);background:var(--paper)}
+body{margin:0}button,input{font:inherit;color:inherit;outline-offset:3px}
+button{border:0;background:none;cursor:pointer;border-radius:8px;white-space:nowrap;font-weight:500;font-size:13px;padding:8px 12px}
+button:hover{background:#0000000b}button:disabled{opacity:.36;cursor:default}
+header,.brand,.tools,.bar,#switch,nav,h2{display:flex;align-items:center}
+header{height:68px;justify-content:space-between;padding:0 var(--pad);border-bottom:1px solid var(--edge);background:#fcfbf7}
+.brand{gap:14px}.brand strong{font:italic 600 31px/1 Georgia,serif;letter-spacing:-1.5px}.brand span{font-weight:600;font-size:13px;border-left:1px solid #d3d3cd;padding:1px 0 1px 14px}
+#switch{background:#edece6;padding:3px;border-radius:12px}
+#switch button{padding:7px 16px;color:#77756d}
+#switch .selected{background:white;color:#222;box-shadow:0 1px 4px #0001;font-weight:600}
+main{max-width:1600px;margin:auto;padding:23px var(--pad) 70px}
+.tools{justify-content:space-between;gap:12px}
+input{width:min(420px,65%);border:1px solid #dadad2;border-radius:12px;padding:11px 16px;background:#fff;font-size:14px}
+#count,h2 small{color:var(--muted);font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+nav{gap:5px;flex-wrap:wrap;margin:15px 0}
+nav button{color:#615f58;padding:7px 11px;border-radius:22px}
+nav button.selected{background:#2f3530;color:white}
+h2{font-size:17px;gap:10px;letter-spacing:.01em;margin:30px 0 16px}h2:after{content:"";height:1px;background:var(--edge);flex:1;margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(42%,168px),1fr));gap:24px clamp(14px,2.2vw,30px)}
+.pad .grid{grid-template-columns:repeat(auto-fill,minmax(min(45%,250px),1fr))}
+.card{display:flex;flex-direction:column;min-width:0;text-align:left;gap:10px;white-space:normal;padding:0;font-size:13px;line-height:1.5}
+.card:hover{background:none}.card:hover .shot{transform:translateY(-3px);box-shadow:0 6px 18px #26201520;outline:2px solid #927254}
+.shot{display:grid;place-items:center;width:100%;background:#eceae3;aspect-ratio:0.461;border-radius:9% / 4.2%;overflow:hidden;box-shadow:0 1px 4px #372e1912;outline:1px solid #0000000d;transition:transform .2s,box-shadow .2s}
+.pad .shot{aspect-ratio:.695;border-radius:5% / 3.5%}
+.shot img{width:100%;height:100%;object-fit:contain;min-height:0;min-width:0}
+.card .caption{display:flex;align-items:baseline;gap:7px}.caption small{font:11px ui-monospace,monospace;color:#84796a}
+.shot span{color:#858178;font-size:12px}
+.bar{height:56px;padding:0 12px;gap:3px;background:#fff}
+.bar strong{flex:1;text-align:center;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar button{background:var(--paper)}
+#live{position:relative}
+#display{height:calc(100dvh - 124px);background:#0a0a0a}
+iframe{width:100%;height:100%;display:block;border:0}
+#notice:not(:empty){position:absolute;top:64px;left:50%;transform:translateX(-50%);background:#fff;color:var(--ink);padding:10px 18px;border-radius:10px;box-shadow:0 2px 12px #0003;white-space:nowrap;font-size:12px}
+@media(max-width:490px){.brand{gap:9px}.brand span{padding-left:9px}#switch button,.bar button{padding:7px 9px}.bar{padding:0 6px}.bar strong{font-size:12px}nav{gap:0}nav button{font-size:12px;padding:6px 8px}}
+
+#display>img{display:block;margin:auto;max-width:95%;height:100%;object-fit:contain;opacity:.55}
+
+
+[hidden]{display:none!important}
+#cmpEntry{display:inline-flex;align-items:center;gap:6px;color:#674124;background:#f2e8da;border:1px solid #e3d7c6;padding:7px 12px;border-radius:10px;font-size:13px;font-weight:600}
+#cmpEntry:hover{background:#eadac6}
+#cmpEntry svg{width:17px;height:17px}
+#switch{max-width:46vw;overflow:auto}
+.brand strong{max-width:26vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.grid,.pad .grid{grid-template-columns:repeat(auto-fill,minmax(min(43%,var(--card)),1fr))}
+.shot,.pad .shot{aspect-ratio:var(--ratio)}
+#display{display:grid;place-items:center;overflow:hidden;position:relative;background:#ebeae6}
+#display iframe{background:white;position:absolute;inset:0;margin:auto;transform-origin:center}
+#display iframe.web{inset:0 auto auto 0;transform-origin:top left}
+#comparison{inset:0;width:100%;height:100dvh;max-width:none;max-height:none;padding:0;border:0;background:var(--paper)}
+#comparison[open]{display:flex;flex-direction:column}
+#comparison iframe{flex:1;min-height:0}body:has(dialog[open]){overflow:hidden}
+#comparison .bar{border-bottom:1px solid var(--edge)}
+#choose{font:inherit;max-width:62%;padding:5px 8px;background:#fff;color:inherit;border:1px solid #ddd;border-radius:9px}
+@media(max-width:620px){.brand span{display:none}header{gap:4px;padding:0 10px}.brand strong{font-size:22px}#cmpEntry{padding:7px}#switch button{font-size:12px;padding:7px 8px}}
+</style>
+<header><div class="brand"><strong id="brand"></strong><span>画面一覧</span></div>
+<button id="cmpEntry" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/></svg>比較</button>
+<div id="switch"></div></header>
+<main id="gallery">
+<div class="tools"><input id="search" type="search" placeholder="画面を検索" aria-label="画面を検索"><span id="count"></span></div>
+<nav id="groups"></nav><div id="cards"></div></main>
+<section hidden id="live">
+<div class="bar"><button id="back">‹ 一覧へ</button><strong id="title"></strong>
+<button id="prev" title="前の画面" aria-label="前の画面">←</button><button id="next" title="次の画面" aria-label="次の画面">→</button><button id="again">↻ 再開</button></div>
+<div id="display"></div><div id="notice" role="status"></div>
+</section>
+<dialog id="comparison" aria-label="デザイン比較">
+<div class="bar"><button id="return">‹ 戻る</button><select id="choose" aria-label="比較する画面"></select></div>
+<iframe title="デザイン比較" id="compareFrame"></iframe>
+</dialog>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const headers={'X-Preview':'gallery','X-Preview-Tab':crypto.randomUUID()}
+const post=path=>fetch(path,{method:'POST',headers,keepalive:path==='/release'})
+const all='すべて'
+const dialog=$('comparison'),box=$('display')
+let data,device,group=all,visible=[],current=null,sequence=0,offset=0,tag
+function button(text,action,selected) {
+  const b=document.createElement('button')
+  b.textContent=text
+  b.onclick=action
+  if(selected!==undefined) {
+    b.classList.toggle('selected',selected)
+    b.setAttribute('aria-pressed',String(selected))
+  }
+  return b
+}
+const normalize=s=>s.normalize('NFKC').toLocaleLowerCase().trim()
+function render() {
+  const view=data.devices[device]
+  document.body.style.setProperty('--ratio',view.width+'/'+view.height)
+  document.body.style.setProperty('--card',view.width<600?'168px':'250px')
+  document.body.classList.toggle('pad',view.width>=600)
+  $('switch').replaceChildren(...Object.entries(data.devices).map(([key,dev])=>{
+    const b=button(dev.label,()=>{
+      if(device===key)return
+      device=key
+      if(current)show(current)
+      else render()
+    },device===key)
+    b.disabled=!!current&&!current.devices.includes(key)
+    return b
+  }))
+  const rows=data.rows.filter(r=>r.devices.includes(device))
+  const groups=[...new Set(rows.map(r=>r.group))]
+  if(!groups.includes(group))group=all
+  const q=normalize($('search').value)
+  visible=rows.filter(r=>(group===all||r.group===group)&&normalize(r.group+r.title).includes(q))
+  $('count').textContent=visible.length+' 画面'
+  $('groups').replaceChildren(...[all,...groups].map(g=>button(g,()=>{group=g;render()},g===group)))
+  const comps=(current?[current]:rows).filter(r=>r.comparisons.includes(device))
+  $('cmpEntry').disabled=!comps.length
+  $('cmpEntry').title=comps.length?'デザイン比較':'この画面の比較案はまだありません'
+  $('choose').replaceChildren(...comps.map(r=>new Option(r.title,r.key)))
+  $('cards').replaceChildren()
+  if(current)return
+  if(!visible.length)$('cards').textContent='一致する画面がありません'
+  for(const g of groups){
+    const items=visible.filter(r=>r.group===g)
+    if(!items.length)continue
+    const h=document.createElement('h2'),grid=document.createElement('div')
+    h.textContent=g
+    h.append(Object.assign(document.createElement('small'),{textContent:items.length}))
+    grid.className='grid'
+    items.forEach((r,i)=>{
+      const b=button('',()=>show(r))
+      b.className='card'
+      b.setAttribute('aria-label',r.title)
+      b.innerHTML='<span class="shot"></span><span class="caption"><small></small></span>'
+      const shot=b.firstChild,version=r.images[device]
+      const pending=()=>shot.replaceChildren(Object.assign(document.createElement('span'),{textContent:'撮影待ち'}))
+      if(version){
+        const img=new Image()
+        img.loading='lazy'
+        img.alt=''
+        img.onerror=pending
+        img.src='/shot/'+device+'/'+r.key+'?v='+version
+        shot.append(img)
+      }else pending()
+      b.lastChild.firstChild.textContent=String(i+1).padStart(2,'0')
+      b.lastChild.append(r.title)
+      grid.append(b)
+    })
+    $('cards').append(h,grid)
+  }
+}
+function fit(){
+  const f=box.querySelector('.web')
+  if(!f)return
+  const {width,height}=data.devices[device]
+  const scale=Math.min(1,box.clientWidth/width,box.clientHeight/height)
+  f.style.width=width+'px';f.style.height=height+'px'
+  f.style.transform='translate('+(box.clientWidth-width*scale)/2+'px,'+(box.clientHeight-height*scale)/2+'px) scale('+scale+')'
+}
+async function show(row){
+  if(!row)return
+  if(!current)offset=scrollY
+  const req=++sequence
+  current=row
+  $('gallery').hidden=true
+  $('live').hidden=false
+  $('title').textContent=row.title
+  $('notice').textContent='開いています…'
+  box.replaceChildren()
+  render()
+  $('prev').disabled=visible.indexOf(row)<=0
+  $('next').disabled=visible.indexOf(row)>=visible.length-1
+  try{
+    const response=await post('/open/'+device+'/'+row.key)
+    if(req!==sequence)return
+    if(response.status===204)return back()
+    if(!response.ok)throw Error()
+    const {url,bridge}=await response.json()
+    if(req!==sequence)return
+    const frame=document.createElement('iframe')
+    frame.title=row.title+' · '+data.devices[device].label
+    if(!bridge)frame.className='web'
+    frame.onload=()=>{if(req===sequence)$('notice').textContent=''}
+    frame.src=url
+    box.replaceChildren(frame)
+    fit()
+  }catch{
+    if(req===sequence)$('notice').textContent='起動できませんでした。もう一度お試しください。'
+  }
+}
+function release(){if(current&&data.bridge)post('/release').catch(()=>{})}
+function back(){
+  ++sequence
+  release()
+  current=null
+  box.replaceChildren()
+  $('live').hidden=true
+  $('gallery').hidden=false
+  render()
+  window.scrollTo(0,offset)
+  load()
+}
+async function load() {
+  if(current||dialog.open||document.hidden)return
+  try{
+    const res=await fetch('/screens',{cache:'no-store',headers:tag?{'If-None-Match':tag}:{}})
+    if(current||dialog.open)return
+    if(res.status===304){$('count').textContent=visible.length+' 画面';return}
+    if(!res.ok)throw Error()
+    const next=await res.json()
+    if(current||dialog.open)return
+    data=next
+    if(!data.devices[device])device=Object.keys(data.devices)[0]
+    document.title=data.name+' · 画面一覧'
+    $('brand').textContent=data.name
+    render()
+    tag=res.headers.get('ETag')
+  }catch{$('count').textContent='接続を確認中'}
+}
+$('back').onclick=back
+$('prev').onclick=()=>show(visible[visible.indexOf(current)-1])
+$('next').onclick=()=>show(visible[visible.indexOf(current)+1])
+$('again').onclick=()=>show(current)
+$('search').oninput=()=>{if(data)render()}
+function compare(){
+  if(!$('choose').value)return
+  $('compareFrame').src='/compare/'+device+'/'+$('choose').value
+  if(!dialog.open)dialog.showModal()
+}
+$('cmpEntry').onclick=compare
+$('choose').onchange=compare
+$('return').onclick=()=>dialog.close()
+dialog.onclose=()=>{$('compareFrame').removeAttribute('src');load()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.open&&current)back()})
+window.addEventListener('pagehide',release)
+window.addEventListener('resize',fit)
+document.addEventListener('visibilitychange',load)
+load()
+setInterval(load,3500)
+</script>
+</html>

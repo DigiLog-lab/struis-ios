@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>デザイン比較</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#2a2a27;background:#f6f5f1;font:14px -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif}
+[hidden]{display:none!important}button,select,input{color:inherit;font:inherit;cursor:pointer;accent-color:#935523}
+button,select{background:transparent;border:0;border-radius:8px;padding:7px 11px;white-space:nowrap}
+button:hover{background:#28261c0d}button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #302b2220;font-weight:600}
+header,nav,section,.row,footer,.buttons,#shelf div{display:flex;gap:10px;align-items:center}
+header{justify-content:space-between;border-bottom:1px solid #dddcd5;padding:12px 3vw;background:#fffefa}
+header strong{letter-spacing:.02em}header select,#shelf button,#saved{background:#f5f3ed;font-size:13px}
+#scene{font-weight:600;font-size:clamp(15px,2vw,20px);min-width:0;text-overflow:ellipsis;padding-left:0}
+main{margin:auto;width:min(94vw,1720px)}section{justify-content:space-between;margin:16px 0}
+.buttons{background:#e9e7df;border-radius:11px;padding:3px;gap:2px;font-size:13px}
+#board{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));margin:auto;gap:var(--gap);--gap:clamp(10px,1.6vw,30px)}
+article{min-width:0}.row{height:38px;gap:4px;margin-bottom:5px}
+.row strong,.row select{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;font-size:13px}
+.row select{padding:4px 0}.row button{padding:5px;color:#786f64;line-height:0}.row button[aria-pressed=true]{color:#965628}
+.row svg{width:17px;height:17px}.row button[aria-pressed=true] svg{fill:currentColor}
+.screen{position:relative;width:100%;overflow:hidden;box-shadow:0 0 0 1px #24190017,0 9px 20px -14px #412c1944;background:white}
+.screen iframe{position:absolute;inset:0;transform-origin:top left;border:0;pointer-events:none}
+.screen button{position:absolute;inset:0;width:100%;cursor:zoom-in;padding:0}.screen button:hover{background:none}
+.screen button:focus-visible{outline-offset:-4px}.zoom .screen button{cursor:zoom-out}
+#shelf{background:#fffefa;padding:12px 16px;border:1px solid #e1ded5;border-radius:14px}
+#shelf div{flex-wrap:wrap;margin:5px 0}#shelf span{flex:1;overflow-wrap:anywhere}
+footer{position:sticky;bottom:10px;width:min(550px,100%);margin:20px auto 0;padding:7px 10px;border-radius:40px;background:#fffefbf5;box-shadow:0 2px 14px #38210717;border:1px solid #e0ded7;gap:6px}
+footer button{padding:5px;min-width:32px;font-size:17px}#play{border-radius:50%;background:#302b27;color:white;font-size:14px;height:32px}
+#seek{flex:1;min-width:24px}output{font:12px ui-monospace,monospace;color:#574d40}
+#status{text-align:center;color:#736d65;font-size:12px;line-height:1.6;margin:14px auto 24px;min-height:20px}
+@media(max-width:640px){header{flex-wrap:wrap}header strong{font-size:13px}header select,#saved,.buttons button,footer select{padding:6px;font-size:12px}nav{gap:3px}.row{gap:0}.row button{padding:3px}.row strong,.row select{font-size:11px}#shelf{padding:8px}#shelf div{gap:4px}}
+</style>
+<header><strong>デザイン比較</strong><nav>
+<select id="size" aria-label="表示サイズ"></select>
+<button id="saved" aria-expanded="false">保存済み</button>
+</nav></header>
+<main>
+<section>
+<select id="scene" aria-label="画面を選ぶ"></select>
+<div class="buttons"><button id="all">すべて</button><button id="two">2案を比較</button><button id="back" hidden>拡大を終了</button></div>
+</section>
+<div id="shelf" hidden></div>
+<div id="board"></div>
+<footer hidden>
+<button id="play"></button><button id="start" aria-label="最初から" title="最初から">↺</button>
+<output id="clock"></output><input id="seek" type="range" min="0" step=".01" aria-label="再生位置">
+<select id="speed" aria-label="再生速度"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+</footer>
+<p role="status" id="status"></p>
+</main>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const scene = $('scene'), size = $('size'), board = $('board'), shelf = $('shelf')
+const icons = {
+  save:'M5 3h14v18l-7-5-7 5z',
+  zoom:'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6',
+  shrink:'M10 4v6H4m10-6v6h6m0 4h-6v6m-4 0v-6H4'
+}
+function button(text, action, icon) {
+  const el=document.createElement('button')
+  el.onclick=action
+  if(icon) {
+    el.setAttribute('aria-label',text)
+    el.title=text
+    el.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[icon]+'"/></svg>'
+  } else el.textContent=text
+  return el
+}
+const pressed = (el,on) => el.setAttribute('aria-pressed',String(on))
+const message = text => $('status').textContent=text
+const identity = v => v.id+'@'+v.rev
+const title = v => (v.id==='0'?'':v.id+'　')+v.name
+const label = v => title(v)+(v.date?' ・ '+new Date(v.date).toLocaleString('ja-JP') : v.old?'（前版）':'')
+let model, key, versions=[], saved=[], prior={}, pair=[], enlarged=null, two=false
+let slots=[], elapsed=0, playing=false, last, raf, tag, fetching=false
+const current = () => model.scenes[scene.value]
+function available() {
+  const seen=new Map()
+  for(const v of [...current(),...(prior[scene.value]||[]),...saved]) {
+    if(!seen.has(identity(v)))seen.set(identity(v),v)
+  }
+  return Array.from(seen.values())
+}
+function sync(slot) {
+  for(const anim of slot.anims) anim.currentTime=elapsed*1000
+  const stamp=Math.floor(elapsed)+'秒'
+  for(const clock of slot.clocks) if(clock.textContent!==stamp)clock.textContent=stamp
+}
+function seek(seconds) {
+  elapsed=seconds
+  $('seek').value=seconds
+  $('clock').textContent=seconds.toFixed(1)+'s'
+  for(const slot of slots) sync(slot)
+}
+function tick(now) {
+  seek((elapsed+(now-last)/1000*Number($('speed').value))%model.seconds)
+  last=now
+  raf=requestAnimationFrame(tick)
+}
+function run(on) {
+  cancelAnimationFrame(raf)
+  playing=on && model.seconds>0
+  $('play').textContent=playing?'Ⅱ':'▶'
+  $('play').setAttribute('aria-label',playing?'一時停止':'再生')
+  if(playing&&!document.hidden){last=performance.now();raf=requestAnimationFrame(tick)}
+}
+function showShelf(on) {
+  shelf.hidden=!on
+  $('saved').setAttribute('aria-expanded',String(on))
+}
+function updateShelf() {
+  $('saved').textContent='保存済み '+saved.length
+  shelf.replaceChildren()
+  if(!saved.length) shelf.textContent='しおりを付けた案がここに残ります。'
+  for(const v of saved){
+    const row=document.createElement('div'), text=document.createElement('span')
+    text.textContent=label(v)
+    row.append(text,button('開く',()=>zoom(v)),button('並べる',()=>{
+      const other=current().find(w=>w.id===v.id && w.rev!==v.rev)||current().find(w=>w.id!==v.id)
+      pair=[v,other];two=true;zoom(null)
+    }),button('保存を解除',()=>bookmark(v)))
+    shelf.append(row)
+  }
+}
+function bookmark(v) {
+  const filtered=saved.filter(w=>identity(w)!==identity(v))
+  const adding=filtered.length===saved.length
+  if(adding) filtered.unshift({...v,date:Date.now()})
+  try {localStorage.setItem(key,JSON.stringify(filtered))}
+  catch {message('保存できませんでした。ブラウザの空き容量と設定をご確認ください。');return}
+  saved=filtered
+  draw()
+  message(title(v)+(adding?' をこのブラウザに保存しました。':' の保存を解除しました。'))
+}
+function zoom(v) {
+  enlarged=v
+  showShelf(false)
+  draw()
+  window.scrollTo(0,0)
+}
+function render(v,index) {
+  const card=document.createElement('article'), row=document.createElement('div')
+  row.className='row'
+  if(two&&!enlarged){
+    const select=document.createElement('select')
+    select.setAttribute('aria-label',index?'右の案':'左の案')
+    const options=[...versions]
+    if(!options.some(item=>identity(item)===identity(v)))options.push(v)
+    for(const w of options)select.add(new Option(label(w),identity(w),false,identity(w)===identity(v)))
+    select.onchange=()=>{
+      const choice=options[select.selectedIndex]
+      if(identity(pair[1-index])===identity(choice)) pair[1-index]=v
+      pair[index]=choice
+      draw()
+    }
+    row.append(select)
+  } else {
+    const text=document.createElement('strong')
+    text.textContent=text.title=label(v)
+    row.append(text)
+  }
+  const marked=saved.some(w=>identity(w)===identity(v))
+  const mark=button(title(v)+(marked?' の保存を解除':' を保存'),()=>bookmark(v),'save')
+  pressed(mark,marked)
+  const expand=()=>zoom(enlarged?null:v)
+  row.append(mark,button(enlarged?'元の大きさに戻す':title(v)+' を拡大',expand,enlarged?'shrink':'zoom'))
+  const screen=document.createElement('div'), frame=document.createElement('iframe')
+  screen.className='screen'
+  const [width,height]=size.value.split('x').map(Number)
+  screen.style.aspectRatio=width+'/'+height
+  screen.style.borderRadius=width<height?'7% / 3.5%':'8px'
+  frame.width=width;frame.height=height;frame.title=label(v);frame.tabIndex=-1
+  frame.setAttribute('sandbox','allow-same-origin')
+  const slot={frame,anims:[],clocks:[]}
+  slots.push(slot)
+  frame.onload=()=>{
+    if(!frame.isConnected)return
+    const doc=frame.contentDocument
+    if(!doc)return
+    slot.anims=doc.getAnimations()
+    slot.clocks=doc.querySelectorAll('[data-seconds]')
+    for(const anim of slot.anims)anim.pause()
+    sync(slot)
+  }
+  frame.srcdoc=`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'"><style>html,body{margin:0;height:100%;overflow:hidden}</style><body>${v.html}</body>`
+  const inspect=button('',expand)
+  inspect.setAttribute('aria-label',enlarged?'縮小':title(v)+' の詳細を見る')
+  screen.append(frame,inspect)
+  card.append(row,screen)
+  board.append(card)
+}
+function layout() {
+  if(!slots.length)return
+  const [w,h]=size.value.split('x').map(Number)
+  const n=enlarged?1:Math.min(slots.length,Math.max(2,Math.floor(board.parentElement.clientWidth/210)))
+  const gap=parseFloat(getComputedStyle(board).columnGap)
+  const maxW=enlarged?w:Math.max(172,(innerHeight-(model.seconds?260:196))*w/h)
+  board.style.setProperty('--cols',n)
+  board.style.maxWidth=(Math.min(w,maxW)*n+gap*(n-1))+'px'
+  const scale=slots[0].frame.parentElement.getBoundingClientRect().width/w
+  for(const {frame} of slots) frame.style.transform='scale('+scale+')'
+}
+function draw() {
+  versions=available()
+  slots=[]
+  board.replaceChildren()
+  board.classList.toggle('zoom',!!enlarged)
+  $('back').hidden=!enlarged
+  $('two').hidden=$('all').hidden=!!enlarged
+  pressed($('two'),two);pressed($('all'),!two)
+  updateShelf()
+  ;(enlarged?[enlarged]:two?pair:current()).forEach(render)
+  layout()
+  message(model.seconds?'再生位置はすべての案で共通です。':'画面を押すと拡大します。')
+}
+function openScene(name,refresh=false){
+  scene.value=name
+  document.title=name+' · デザイン比較'
+  history.replaceState(null,'','#'+encodeURIComponent(name))
+  key='ui-compare:v1:'+model.group+':'+name
+  saved=[]
+  try { saved=JSON.parse(localStorage.getItem(key)||'[]').filter(v=>typeof v?.html==='string'&&typeof v.id==='string'&&typeof v.rev==='string'&&Number.isFinite(v.date)) } catch {}
+  const find=v=>v && ((v.date||v.old)?(refresh?v:null):current().find(w=>w.id===v.id))
+  pair=pair.map(find)
+  if(pair.length<2||pair.some(v=>!v)||identity(pair[0])===identity(pair[1]))pair=current().slice(0,2)
+  enlarged=find(enlarged)
+  if(!refresh)showShelf(false)
+  draw()
+}
+async function reload() {
+  if(fetching||document.hidden)return
+  fetching=true
+  try {
+    const url=location.pathname.startsWith('/compare/')?location.pathname.replace('/compare/','/variants/'):'/scenes'
+    const response=await fetch(url,{cache:'no-store',headers:tag?{'If-None-Match':tag}:{}})
+    if(response.status===304)return
+    if(!response.ok)throw Error()
+    const data=await response.json(), initial=!model
+    const active=scene.value
+    if(model)for(const [name,items] of Object.entries(data.scenes)){
+      const old=model.scenes[name]||[]
+      const changed=old.filter(v=>items.some(w=>w.id===v.id&&w.rev!==v.rev))
+      if(changed.length)prior[name]=changed.map(v=>({...v,old:true}))
+    }
+    model=data
+    if(initial){
+      for(const s of model.sizes) size.add(new Option(s.replace('x',' × '),s))
+      size.hidden=model.sizes.length<2
+      document.querySelector('footer').hidden=!model.seconds
+      $('seek').max=model.seconds
+      seek(0)
+      run(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    }
+    const names=Object.keys(model.scenes)
+    scene.replaceChildren(...names.map(n=>new Option(n,n)))
+    let name=active
+    if(initial){try{name=decodeURIComponent(location.hash.slice(1))}catch{}}
+    openScene(names.includes(name)?name:names[0],!initial)
+    tag=response.headers.get('ETag')
+    if(!initial)message(prior[scene.value]?.length?'変更を反映しました。「2案を比較」から前版を選べます。':'変更を反映しました。')
+  } catch {message('比較用のファイルを確認しています。')}
+  finally {fetching=false}
+}
+$('saved').onclick=()=>showShelf(shelf.hidden)
+$('two').onclick=()=>{two=true;draw()}
+$('all').onclick=()=>{two=false;draw()}
+$('back').onclick=()=>zoom(null)
+$('play').onclick=()=>run(!playing)
+$('start').onclick=()=>{seek(0);run(true)}
+$('seek').oninput=()=>{run(false);seek(Number($('seek').value))}
+scene.onchange=()=>openScene(scene.value)
+size.onchange=draw
+window.onresize=layout
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(!shelf.hidden)showShelf(false);else if(enlarged)zoom(null)}
+})
+document.addEventListener('visibilitychange',()=>{run(playing);if(!document.hidden)reload()})
+reload()
+setInterval(reload,1500)
+</script>
+</html>

@@ -34,6 +34,10 @@ xcodebuild archive -project strius.xcodeproj -scheme strius \
 
 実際に使用するSDK・署名・依存は[ビルドの説明](docs/build.md)を参照してください。
 
+## 画面一覧と UI の比較
+
+ビルドの準備後に [Struis の画面一覧](scripts/dev/preview/README.md)を起動すると、テスト用の学習記録から各画面を開いて操作できます。Codex ではリポジトリ内の [`$ui-compare`](.agents/skills/ui-compare/SKILL.md) を使い、同じ状態で現行と A・B 案を並べ、選んだ画面だけを SwiftUI で再描画できます。
+
 ## テスト
 
 ```sh

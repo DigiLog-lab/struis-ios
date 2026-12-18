@@ -1,0 +1,4 @@
+interface:
+  display_name: "画面一覧とUI比較"
+  short_description: "アプリの全画面を端末別に並べ、選んだ画面を操作して改善案を比較する"
+  default_prompt: "$ui-compare で、このアプリの全画面をStruisと同じ形式で一覧にして、選んだ画面を実際に操作できるようにしてください。改善する画面には現行に加えてA案・B案を用意してください。"

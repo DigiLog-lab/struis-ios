@@ -3,11 +3,16 @@
 <header><div class="brand"><strong>Struis</strong><span>画面一覧</span></div>
 <div id="switch"><button data-device="phone">iPhone</button><button data-device="pad">iPad</button></div></header>
 <main id="gallery">
-<div class="tools"><input id="search" type="search" placeholder="画面を検索" aria-label="画面を検索"><span id="count"></span></div>
+<div class="tools"><input id="search" type="search" placeholder="画面を検索" aria-label="画面を検索"><select id="swiftPick" aria-label="SwiftUI" hidden></select><span id="count"></span></div>
 <nav id="groups"></nav><div id="cards"></div></main>
 <section hidden id="live">
 <div class="bar"><button id="back">‹ 一覧へ</button><strong id="title"></strong>
 <button id="prev" title="前の画面" aria-label="前の画面">←</button><button id="next" title="次の画面" aria-label="次の画面">→</button><button id="again">↻ 再開</button></div>
 <div id="display"></div><div id="notice" role="status"></div>
 </section>
+<dialog id="swiftui" aria-labelledby="swiftTitle">
+  <div class="bar"><button id="swiftBack">‹ 一覧へ</button><strong id="swiftTitle"></strong><button id="swiftOpen">シミュレータを開く</button></div>
+  <div class="swiftMeta">SwiftUI<span id="swiftStatus" role="status"></span><button id="swiftRefresh">再描画</button></div>
+  <div id="swiftGrid"></div>
+</dialog>
 <script src="/app.js"></script></html>

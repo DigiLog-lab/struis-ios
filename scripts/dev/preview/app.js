@@ -14,6 +14,7 @@ function imageURL(item) {
 }
 function render() {
   document.body.className=device
+  window.dispatchEvent(new Event('struis-render'))
   document.querySelectorAll('[data-device]').forEach(b=>{
     const active=b.dataset.device===device
     b.classList.toggle('selected',active)
@@ -112,7 +113,7 @@ document.querySelectorAll('[data-device]').forEach(b=>b.onclick=()=>{
   if(current)show(current)
   else render()
 })
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&current)back()})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&current&&!$('swiftui').open)back()})
 async function load() {
   if(current) return
   try {
@@ -123,6 +124,7 @@ async function load() {
       const name=focus?.closest('.card')?.getAttribute('aria-label')
       rows=data
       render()
+      window.dispatchEvent(new Event('struis-rows'))
       if(name) Array.from(document.querySelectorAll('.card')).find(b=>b.getAttribute('aria-label')===name)?.focus({preventScroll:true})
     } else $('count').textContent=visible.length+' 画面'
   }catch{$('count').textContent='接続を確認中'}
@@ -132,3 +134,148 @@ window.addEventListener('pagehide',()=>{
 })
 load()
 setInterval(load,6000)
+
+
+// SwiftUI snapshots are separate from the installed simulator build.
+;(() => {
+  const modal=$('swiftui'), grid=$('swiftGrid'), status=$('swiftStatus')
+  const slots={base:'現行', A:'A案', B:'B案'}
+  let active, timer
+  const refresh=$('swiftRefresh')
+  const origin='http://127.0.0.1:3327', pick=$('swiftPick')
+  let available=[]
+  function choices() {
+    const items=rows.filter(x=>available.includes(device+'/'+x.key))
+    pick.hidden=!items.length
+    const grouped=new Map()
+    for(const item of items) {
+      if(!grouped.has(item.group)) grouped.set(item.group,Object.assign(document.createElement('optgroup'),{label:item.group}))
+      grouped.get(item.group).append(new Option(item.title,device+'/'+item.key))
+    }
+    pick.replaceChildren(new Option('SwiftUI · '+items.length+'画面',''),...grouped.values())
+  }
+  pick.onchange=()=>{
+    if(pick.value) location.hash='swiftui/'+pick.value
+    pick.value=''
+  }
+  async function discover() {
+    if(current || active || document.hidden || location.hash.startsWith('#compare/')) return
+    try {
+      const result=await fetch(origin+'/available',{cache:'no-store',signal:AbortSignal.timeout(1500)})
+      if(!result.ok) return
+      const list=await result.json()
+      if(Array.isArray(list)&&JSON.stringify(available)!==JSON.stringify(list)) {
+        available=list
+        choices()
+      }
+    } catch { /* The gallery also works without the local snapshot service. */ }
+  }
+  window.addEventListener('struis-render',choices)
+  window.addEventListener('focus',discover)
+  setInterval(discover,6000)
+  discover()
+  refresh.onclick=async()=>{
+    const view=active
+    if(!view || view.pending) return
+    view.pending=true
+    view.note='Xcodeで描画中…'
+    status.textContent=view.note
+    refresh.disabled=true
+    try {
+      const response=await fetch(origin+'/render/'+view.scene,{
+        method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'swiftui=refresh',
+        signal:AbortSignal.timeout(150000)
+      })
+      if(response.status===409) view.note='別の画面を描画中です'
+      else if(!response.ok) throw Error()
+      else view.note=''
+    } catch { view.note='描画できませんでした。もう一度お試しください' }
+    finally {
+      view.pending=false
+      if(view===active) refresh.disabled=false
+    }
+  }
+  function close() {
+    clearTimeout(timer)
+    active=null
+    modal.close()
+    discover()
+    grid.replaceChildren()
+    status.textContent=''
+  }
+  function leave() {
+    history.replaceState(null,'',location.pathname+location.search)
+    close()
+  }
+  async function update(view) {
+    if(view!==active) return
+    if(!document.hidden || !grid.querySelector("img")) {
+      try {
+        const response=await fetch(origin+'/state/'+view.scene,{cache:'no-store',signal:AbortSignal.timeout(3500)})
+        if(!response.ok) throw Error()
+        const {versions,native}=await response.json()
+        if(view!==active) return
+        await Promise.all(Object.entries(slots).map(async ([slot,label])=>{
+          const v=versions[slot], button=view.buttons[slot]
+          if(!v || v===button.dataset.version) return
+          const img=new Image()
+          img.crossOrigin='anonymous'
+          img.alt=view.title+' '+label
+          img.src=view.url+'/'+slot+'?v='+v
+          await img.decode()
+          if(view!==active) return
+          if(slot==='base') img.classList.toggle('simulator',!native)
+          button.setAttribute('aria-label',img.alt)
+          button.replaceChildren(label,img)
+          button.dataset.version=v
+          button.hidden=false
+        }))
+        if(view!==active) return
+        const newest=Math.max(...Object.values(versions).map(Number))
+        const message=view.note || (Number.isFinite(newest)
+          ? (native?(view.scene.startsWith('pad/')?'Xcode · iPadサイズ · 更新 ':'Xcode · 更新 '):'シミュレータ · 撮影 ')+new Date(newest/1e6).toLocaleTimeString('ja-JP',{hour12:false})
+          : 'プレビューを待っています')
+        if(status.textContent!==message) status.textContent=message
+      } catch {
+        if(view===active) status.textContent='更新を再試行中…'
+      }
+    }
+    if(view===active) timer=setTimeout(()=>update(view),document.hidden?1500:400)
+  }
+  function route() {
+    const path=location.hash.match(/^#swiftui\/(phone|pad)\/([\w-]+)$/)
+    if(!path) { if(active) close(); return }
+    if(!rows.length) return
+    const [,target,key]=path
+    const item=rows.find(x=>x.key===key && (!x.only||x.only===target))
+    if(!item || active?.path===path[0]) return
+    if(active) close()
+    refresh.disabled=false
+    const view=active={path:path[0],title:item.title,buttons:{},scene:target+'/'+key,url:origin+'/'+target+'/'+key}
+    $('swiftTitle').textContent=item.title+' · '+(target==='phone'?'iPhone':'iPad')
+    $('swiftOpen').onclick=()=>{
+      leave()
+      device=target
+      if(!visible.includes(item)) { group=all; $('search').value='' }
+      render()
+      show(item)
+    }
+    for(const slot of Object.keys(slots)) {
+      const b=button('',()=>{
+        const enlarged=b.classList.contains('enlarged')
+        for(const other of grid.children) other.classList.toggle('enlarged',!enlarged&&other===b)
+      })
+      b.hidden=true
+      view.buttons[slot]=b
+      grid.append(b)
+    }
+    modal.showModal()
+    modal.scrollTop=0
+    status.textContent='プレビューを待っています'
+    update(view)
+  }
+  $('swiftBack').onclick=leave
+  modal.oncancel=e=>{e.preventDefault();leave()}
+  window.addEventListener('hashchange',route)
+  window.addEventListener('struis-rows',route)
+})()
