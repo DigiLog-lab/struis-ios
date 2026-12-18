@@ -26,6 +26,23 @@ final class WaitingExperienceTests: XCTestCase {
         XCTFail("timed out: \(label)")
     }
 
+    @MainActor
+    func testLoupeMovesAtConstantSpeedAndLoopsAfterTwelveSeconds() {
+        let route = StudyLoupe.Route()
+        let start = route.position(at: 0)
+        let end = route.position(at: 12)
+        XCTAssertEqual(start.x, end.x, accuracy: 0.0001)
+        XCTAssertEqual(start.y, end.y, accuracy: 0.0001)
+
+        // 1/120 秒ごとの弦の長さ。カーブの内側を通る分の差を許容する。
+        var previous = start
+        for tick in 1...1440 {
+            let point = route.position(at: Double(tick) / 120)
+            XCTAssertEqual(hypot(point.x - previous.x, point.y - previous.y), 0.5, accuracy: 0.01)
+            previous = point
+        }
+    }
+
     // MARK: - §4.1 分解
 
     func testDecomposerPicksOnlyWhatTheLearnerWrote() {

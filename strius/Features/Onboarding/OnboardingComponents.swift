@@ -314,9 +314,7 @@ struct OnboardingScaffold<Content: View, Footer: View>: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if centersVertically { Spacer(minLength: 0) }
                     content
-                    if centersVertically { Spacer(minLength: 0) }
                 }
                 .frame(maxWidth: isPad ? columnWidth : .infinity, alignment: .leading)
                 .frame(maxWidth: .infinity)
@@ -325,6 +323,7 @@ struct OnboardingScaffold<Content: View, Footer: View>: View {
                 .padding(.bottom, 24)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(centersVertically ? .center : .top, for: .alignment)
 
             VStack(spacing: 10) { footer }
                 .frame(maxWidth: isPad ? min(columnWidth, 400) : .infinity)
@@ -333,6 +332,44 @@ struct OnboardingScaffold<Content: View, Footer: View>: View {
                 .padding(.bottom, 12)
         }
         .background(Theme.ground.ignoresSafeArea())
+    }
+}
+
+/// 教材の読み取り・お試しの出題・計画作成で、実際の進捗を見出しの下に置く。
+struct OnboardingWait<Progress: View>: View {
+    let title: String
+    let mathematics: Bool
+    @ViewBuilder let progress: Progress
+
+    var body: some View {
+        VStack(spacing: 14) {
+            StudyLoupe(mathematics: mathematics, width: 280)
+            Text(title)
+                .font(Typography.sans(size: 26, weight: .bold, relativeTo: .title))
+                .foregroundStyle(Theme.primaryText)
+                .accessibilityAddTraits(.isHeader)
+            progress
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct OnboardingWaitProgress: View {
+    let text: String
+    let startedAt: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            HStack(spacing: 10) {
+                Text(text).font(Typography.sans(size: 15, weight: .medium)).foregroundStyle(Theme.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(max(0, Int(context.date.timeIntervalSince(startedAt))))秒")
+                    .font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.tertiaryText).monospacedDigit()
+                    .fixedSize()
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

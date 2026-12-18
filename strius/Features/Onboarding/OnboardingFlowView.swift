@@ -489,26 +489,19 @@ struct OnboardingFlowView: View {
 
     private var trialMaking: some View {
         let fromMaterial: Bool = model.profile.trialReading != nil
-        return OnboardingScaffold(isPad: isPad) {
-            VStack(alignment: .leading, spacing: 18) {
-                OnboardingTitle(title: "お試しの問題を作っています")
-                if let error = model.makingError {
+        return OnboardingScaffold(isPad: isPad, centersVertically: model.makingError == nil) {
+            if let error = model.makingError {
+                VStack(alignment: .leading, spacing: 18) {
+                    OnboardingTitle(title: "お試しの問題を作っています")
                     TrialErrorText(text: error)
-                } else {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        HStack(spacing: 10) {
-                            StruisLoadingIndicator().controlSize(.regular)
-                            Text("\(model.trialMakingSubject)から3問作っています").font(Typography.sans(size: 15, weight: .medium)).foregroundStyle(Theme.primaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text("\(max(0, Int(context.date.timeIntervalSince(model.makingStartedAt ?? context.date))))秒")
-                                .font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.tertiaryText).monospacedDigit()
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("onboarding-trial-making")
+                }
+                .padding(.top, 20)
+            } else if let start = model.makingStartedAt {
+                OnboardingWait(title: "お試しの問題を作っています", mathematics: model.trialMakingSubject.contains("数学")) {
+                    OnboardingWaitProgress(text: "\(model.trialMakingSubject)から3問作っています", startedAt: start)
+                        .accessibilityIdentifier("onboarding-trial-making")
                 }
             }
-            .padding(.top, 20)
         } footer: {
             if model.makingError != nil {
                 OnboardingPrimaryButton(title: "もう一度作る", identifier: "onboarding-trial-making-retry") {
@@ -555,25 +548,19 @@ struct OnboardingFlowView: View {
     }
 
     private var readingWait: some View {
-        OnboardingScaffold(isPad: isPad) {
-            VStack(alignment: .leading, spacing: 18) {
-                OnboardingTitle(title: "範囲を読み取っています")
-                if let error = model.readingError {
+        OnboardingScaffold(isPad: isPad, centersVertically: model.readingError == nil) {
+            if let error = model.readingError {
+                VStack(alignment: .leading, spacing: 18) {
+                    OnboardingTitle(title: "範囲を読み取っています")
                     TrialErrorText(text: error)
-                } else {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        HStack(spacing: 10) {
-                            StruisLoadingIndicator().controlSize(.regular)
-                            Text("\(model.materials.count)枚を読んでいます").font(Typography.sans(size: 15, weight: .medium)).foregroundStyle(Theme.primaryText)
-                            Text("\(max(0, Int(context.date.timeIntervalSince(model.readingStartedAt ?? context.date))))秒")
-                                .font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.tertiaryText).monospacedDigit()
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("unit-creation-reading")
+                }
+                .padding(.top, 20)
+            } else if let start = model.readingStartedAt {
+                OnboardingWait(title: "範囲を読み取っています", mathematics: false) {
+                    OnboardingWaitProgress(text: "\(model.materials.count)枚を読んでいます", startedAt: start)
+                        .accessibilityIdentifier("unit-creation-reading")
                 }
             }
-            .padding(.top, 20)
         } footer: {
             if model.readingError != nil {
                 OnboardingPrimaryButton(title: "もう一度読み取る", identifier: "unit-creation-read-retry") {
