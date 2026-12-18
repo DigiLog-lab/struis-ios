@@ -1,5 +1,10 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// nil は例題待ち以外。要点の下の余白にだけ虫眼鏡を出す。
+    @Entry var exampleLoupeMath: Bool? = nil
+}
+
 /// 会話の本文。自動で下へ送るのは、学習者が送った直後と、返事が出来上がった時(学習者が下の方を
 /// 見ている時)だけ。内容の高さの変化には反応しない。
 ///
@@ -24,6 +29,12 @@ struct ChatTimeline: View {
     /// 数式・強調に色をつける返事と、その数(§6)。
     var highlight: (messageID: UUID, count: Int)?
     var onHighlightFrame: ((CGRect) -> Void)?
+    @Environment(\.exampleLoupeMath) private var exampleLoupeMath
+    // 例題の本文が届き始めたら返信行に切り替え、虫眼鏡が重ならないようにする。
+    private var showsExampleLoupe: Bool {
+        exampleLoupeMath != nil && !messages.contains { $0.role == .assistant && $0.status == .pending }
+    }
+
     @State private var isNearBottom = true
     /// 今の返事が始まってから、学習者が自分で動かしたか(読み返し中は引き戻さない)。
     @State private var learnerScrolled = false
@@ -61,6 +72,10 @@ struct ChatTimeline: View {
                         )
                             .id(message.id)
                     }
+                    if showsExampleLoupe, let exampleLoupeMath {
+                        StudyLoupe(mathematics: exampleLoupeMath, width: 156)
+                            .frame(maxWidth: .infinity)
+                    }
                     Color.clear.frame(height: 12 + bottomInset).id(Self.bottomAnchor)
                 }
                 .scrollTargetLayout()
@@ -96,6 +111,11 @@ struct ChatTimeline: View {
             .task {
                 await Task.yield()
                 scrollToEnd(reader, animated: false)
+            }
+            .onChange(of: showsExampleLoupe) { _, visible in
+                if visible, isNearBottom || !learnerScrolled {
+                    scrollToEnd(reader, animated: !reduceMotion)
+                }
             }
             .onChange(of: followToken) { _, token in
                 // 新しい段の返事が現れた(「先に進む」「例題に戻る」の後)。読み返しの途中でも、その返事まで送る。

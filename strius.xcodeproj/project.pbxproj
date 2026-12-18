@@ -300,6 +300,7 @@
 		F10909000000000000000002 /* PreparedImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20909000000000000000002 /* PreparedImage.swift */; };
 		F17C100727AA37687D6223C4 /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC56043C4829264E503A2805 /* OnboardingFlowView.swift */; };
 		F70BE33BB1E71B3B892FEF42 /* cacert.pem in Resources */ = {isa = PBXBuildFile; fileRef = A758AC2BFD20F6616C9CFDF0 /* cacert.pem */; };
+		F70C1494B69C05171CE78AAB /* StudyLoupe.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80C1494B69C05171CE78AAB /* StudyLoupe.swift */; };
 		F70C1494B69C05171CE78AAA /* StruisWaiting.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80C1494B69C05171CE78AAA /* StruisWaiting.swift */; };
 		F7330D024D4F51893CC88C35 /* WorkbookGradingStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8330D024D4F51893CC88C35 /* WorkbookGradingStage.swift */; };
 		F75B7A2C95EEFF1822723B65 /* WorkbookAnswerRegions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85B7A2C95EEFF1822723B65 /* WorkbookAnswerRegions.swift */; };
@@ -645,6 +646,7 @@
 		F20909000000000000000002 /* PreparedImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedImage.swift; sourceTree = "<group>"; };
 		F51E3ADEFFEC463598C12543 /* LearningErasure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningErasure.swift; sourceTree = "<group>"; };
 		F79C178D527204AAE2104431 /* UsageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageViews.swift; sourceTree = "<group>"; };
+		F80C1494B69C05171CE78AAB /* StudyLoupe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyLoupe.swift; sourceTree = "<group>"; };
 		F80C1494B69C05171CE78AAA /* StruisWaiting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StruisWaiting.swift; sourceTree = "<group>"; };
 		F8330D024D4F51893CC88C35 /* WorkbookGradingStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbookGradingStage.swift; sourceTree = "<group>"; };
 		F85B7A2C95EEFF1822723B65 /* WorkbookAnswerRegions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkbookAnswerRegions.swift; sourceTree = "<group>"; };
@@ -906,6 +908,7 @@
 				A2000000000000000000000C /* GlassSurface.swift */,
 				A2000000000000000000000D /* LiquidWallpaper.swift */,
 				F20909000000000000000001 /* StruisProgressViewStyle.swift */,
+				F80C1494B69C05171CE78AAB /* StudyLoupe.swift */,
 				F80C1494B69C05171CE78AAA /* StruisWaiting.swift */,
 				F20909000000000000000002 /* PreparedImage.swift */,
 				A2000000000000000000000E /* Theme.swift */,
@@ -1787,6 +1790,7 @@
 				A1000000000000000000000C /* GlassSurface.swift in Sources */,
 				A1000000000000000000000D /* LiquidWallpaper.swift in Sources */,
 				F10909000000000000000001 /* StruisProgressViewStyle.swift in Sources */,
+				F70C1494B69C05171CE78AAB /* StudyLoupe.swift in Sources */,
 				F70C1494B69C05171CE78AAA /* StruisWaiting.swift in Sources */,
 				F10909000000000000000002 /* PreparedImage.swift in Sources */,
 				A1000000000000000000000E /* Theme.swift in Sources */,
