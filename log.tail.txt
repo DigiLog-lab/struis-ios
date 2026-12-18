@@ -1,0 +1,36 @@
+note: Disabling hardened runtime with ad-hoc codesigning. (in target 'strius' from project 'strius')
+note: Run script build phase 'Package Python' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'strius' from project 'strius')
+warning: Skipping duplicate build file in Copy Bundle Resources build phase: /Users/runner/work/struis-ios/struis-ios/striusUITests/Fixtures/handwritten_eigenvalue.jpeg (in target 'striusUITests' from project 'strius')
+2026-12-18 08:52:01.340 xcodebuild[42814:130202] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:52:26.313 xcodebuild[42814:130202] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-18 08:52:26.314 xcodebuild[42814:130202] [MT] IDELaunchParametersSnapshot: no debugger version
+2026-12-18 08:52:28.408 xcodebuild[42814:130202] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Recording started
+Recording completed. Writing to disk.
+
+Wrote video to: /Users/runner/work/_temp/devbox/out-20261218T083438-313465-1c76c8/files/tour.mp4
+2026-12-18 08:53:48.186 xcodebuild[42814:130202] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:53:48.188 xcodebuild[42814:130202] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:53:48.190 xcodebuild[42814:130202] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:53:48.841 xcodebuild[42814:130202] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:53:48.841 xcodebuild[42814:130202] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:53:48.842 xcodebuild[42814:130202] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:53:49.286 xcodebuild[42814:130202] [MT] IDETestOperationsObserverDebug: 108.583 elapsed -- Testing started completed.
+2026-12-18 08:53:49.286 xcodebuild[42814:130202] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-18 08:53:49.286 xcodebuild[42814:130202] [MT] IDETestOperationsObserverDebug: 108.583 sec, +108.583 sec -- end
+Testing started
+[1]+  Done                    python3 -  <<'WATCH'
+import os,time,pathlib,subprocess,signal
+root=pathlib.Path(os.environ["DEVBOX_FILES"])
+while not (root/'press.start').exists() and not (root/'open.start').exists():
+    if (root/'done').exists(): quit()
+    time.sleep(.05)
+proc=subprocess.Popen(['xcrun','simctl','io',os.environ['device'],'recordVideo','--codec=h264',str(root/'tour.mp4')])
+time.sleep(5)
+(root/'go').touch()
+while not (root/'done').exists() and not (root/'outside.png').exists(): time.sleep(.2)
+proc.send_signal(signal.SIGINT)
+proc.wait(timeout=30)
+WATCH
+
