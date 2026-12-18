@@ -1,0 +1,17 @@
+      "failedTests" : 0,
+      "passedTests" : 33,
+      "skippedTests" : 0,
+  "failedTests" : 0,
+  "passedTests" : 33,
+  "result" : "Passed",
+  "skippedTests" : 0,
+  "totalTestCount" : 33
+                  "name" : "testLoupeMovesAtConstantSpeedAndLoopsAfterTwelveSeconds()",
+                  "nodeIdentifier" : "WaitingExperienceTests/testLoupeMovesAtConstantSpeedAndLoopsAfterTwelveSeconds()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/strius/striusTests/WaitingExperienceTests/testLoupeMovesAtConstantSpeedAndLoopsAfterTwelveSeconds",
+              "name" : "WaitingExperienceTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/strius/striusTests/WaitingExperienceTests",
+              "name" : "TurnActivityTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/strius/striusTests/TurnActivityTests",
+    iPad Pro 13-inch (M5) (2A4C13B2-DA79-4D93-9813-EFC7026E7A8C) (Booted) 
+    iPhone 17 (05C22DCA-6EC8-42A1-8643-809849D2E8EC) (Booted) 
