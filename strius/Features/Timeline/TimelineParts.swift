@@ -140,7 +140,12 @@ struct TimelineChip: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .foregroundStyle(Theme.primaryText.opacity(tinted ? 1 : 0.75))
-        .glassEffect(.regular.interactive(), in: Capsule())
+        // ガラス自身の押下による拡大を文字に重ねず、指の追跡と倍率はチップ全体で管理する。
+        .background {
+            Color.clear
+                .glassEffect(.regular.interactive(), in: Capsule())
+                .allowsHitTesting(false)
+        }
         .contentShape(Capsule())
         .timelineInkPassThrough()
         .scaleEffect(!reduceMotion && press == .down ? 1.10 : 1)

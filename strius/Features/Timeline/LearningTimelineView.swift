@@ -923,6 +923,8 @@ struct LearningTimelineView: View {
                     ScrollView {
                         solvingCard(card, height: proxy.size.height).frame(minHeight: proxy.size.height, alignment: .top)
                     }
+                    // 収まる時は先頭のチップが押下で広がる分を切り取らない。
+                    .scrollClipDisabled(!isProblemScrolling)
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(isProblemScrolling ? .visible : .hidden)
                     .scrollPosition($problemScroll)
