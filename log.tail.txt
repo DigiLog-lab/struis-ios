@@ -1,0 +1,52 @@
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk2s5   190Gi   142Gi    21Gi    88%    1.6M  221M    1%   /System/Volumes/Data
+== Devices ==
+-- iOS 27.0 --
+-- iOS 27.1 --
+-- iOS 27.2 --
+    iPhone 17 (05C22DCA-6EC8-42A1-8643-809849D2E8EC) (Booted) 
+-- iOS 27.2 --
+-- tvOS 27.0 --
+-- tvOS 27.2 --
+-- watchOS 27.0 --
+-- watchOS 27.2 --
+-- visionOS 27.0 --
+-- visionOS 27.2 --
+2026-12-18 09:08:33.523 xcodebuild[74771:214507] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:08:48.652 xcodebuild[74771:214507] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-18 09:08:48.666 xcodebuild[74771:214507] [MT] IDELaunchParametersSnapshot: no debugger version
+2026-12-18 09:08:49.222 xcodebuild[74771:214507] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+Note: No display specified. Defaulting to display: 88EC6F11-04E2-4112-8BA1-E1DEB2C4A777 (screenID: 1, name: LCD)
+Recording started
+Recording completed. Writing to disk.
+
+Wrote video to: /Users/runner/work/_temp/devbox/out-20261218T090651-867158-97a0c1/files/tour.mp4
+2026-12-18 09:10:58.310 xcodebuild[74771:214507] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:10:58.314 xcodebuild[74771:214507] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:10:58.319 xcodebuild[74771:214507] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:10:58.551 xcodebuild[74771:214507] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:10:58.551 xcodebuild[74771:214507] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:10:58.584 xcodebuild[74771:214507] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 09:11:32.588 xcodebuild[74771:214507] [MT] IDETestOperationsObserverDebug: 179.210 elapsed -- Testing started completed.
+2026-12-18 09:11:32.588 xcodebuild[74771:214507] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-18 09:11:32.588 xcodebuild[74771:214507] [MT] IDETestOperationsObserverDebug: 179.210 sec, +179.210 sec -- end
+Failing tests:
+	TimelinePageCaptureUITests.testScopeTourLocal()
+
+** TEST EXECUTE FAILED **
+
+Testing started
+[1]+  Done                    python3 -  <<'WATCH'
+import os,time,pathlib,subprocess,signal
+root=pathlib.Path(os.environ["DEVBOX_FILES"])
+while not (root/'press.start').exists() and not (root/'open.start').exists():
+    if (root/'done').exists(): quit()
+    time.sleep(.05)
+proc=subprocess.Popen(['xcrun','simctl','io',os.environ['device'],'recordVideo','--codec=h264',str(root/'tour.mp4')])
+time.sleep(5)
+(root/'go').touch()
+while not (root/'done').exists() and not (root/'outside.png').exists(): time.sleep(.2)
+proc.send_signal(signal.SIGINT)
+proc.wait(timeout=30)
+WATCH
+
