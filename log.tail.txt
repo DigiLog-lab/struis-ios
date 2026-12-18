@@ -1,0 +1,105 @@
+Cache miss
+/Users/runner/work/struis-ios/struis-ios/striusUITests/OnboardingScreenshotUITests.swift:189:16: warning: class method 'sleep' is unavailable from asynchronous contexts; Use Task.sleep(until:clock:) instead.; this is an error in the Swift 6 language mode
+        Thread.sleep(forTimeInterval: 1)
+               ^
+/Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSThread.h:69:1: note: 'sleep(forTimeInterval:)' declared here
++ (void)sleepForTimeInterval:(NSTimeInterval)ti NS_SWIFT_UNAVAILABLE_FROM_ASYNC("Use Task.sleep(until:clock:) instead.");
+^
+/Users/runner/work/struis-ios/struis-ios/striusUITests/OnboardingScreenshotUITests.swift:193:16: warning: class method 'sleep' is unavailable from asynchronous contexts; Use Task.sleep(until:clock:) instead.; this is an error in the Swift 6 language mode
+        Thread.sleep(forTimeInterval: 1)
+               ^
+/Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSThread.h:69:1: note: 'sleep(forTimeInterval:)' declared here
++ (void)sleepForTimeInterval:(NSTimeInterval)ti NS_SWIFT_UNAVAILABLE_FROM_ASYNC("Use Task.sleep(until:clock:) instead.");
+^
+/Users/runner/work/struis-ios/struis-ios/striusUITests/OnboardingScreenshotUITests.swift:206:16: warning: class method 'sleep' is unavailable from asynchronous contexts; Use Task.sleep(until:clock:) instead.; this is an error in the Swift 6 language mode
+        Thread.sleep(forTimeInterval: 1)
+               ^
+/Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSThread.h:69:1: note: 'sleep(forTimeInterval:)' declared here
++ (void)sleepForTimeInterval:(NSTimeInterval)ti NS_SWIFT_UNAVAILABLE_FROM_ASYNC("Use Task.sleep(until:clock:) instead.");
+^
+/Users/runner/work/struis-ios/struis-ios/striusUITests/OnboardingScreenshotUITests.swift:212:16: warning: class method 'sleep' is unavailable from asynchronous contexts; Use Task.sleep(until:clock:) instead.; this is an error in the Swift 6 language mode
+        Thread.sleep(forTimeInterval: 2)
+               ^
+/Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSThread.h:69:1: note: 'sleep(forTimeInterval:)' declared here
++ (void)sleepForTimeInterval:(NSTimeInterval)ti NS_SWIFT_UNAVAILABLE_FROM_ASYNC("Use Task.sleep(until:clock:) instead.");
+^
+/Users/runner/work/struis-ios/struis-ios/striusUITests/OnboardingScreenshotUITests.swift:217:16: warning: class method 'sleep' is unavailable from asynchronous contexts; Use Task.sleep(until:clock:) instead.; this is an error in the Swift 6 language mode
+        Thread.sleep(forTimeInterval: 2)
+               ^
+/Applications/Xcode_27.1.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSThread.h:69:1: note: 'sleep(forTimeInterval:)' declared here
++ (void)sleepForTimeInterval:(NSTimeInterval)ti NS_SWIFT_UNAVAILABLE_FROM_ASYNC("Use Task.sleep(until:clock:) instead.");
+^
+note: Disabling hardened runtime with ad-hoc codesigning. (in target 'strius' from project 'strius')
+note: Run script build phase 'Package Python' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'strius' from project 'strius')
+warning: Skipping duplicate build file in Copy Bundle Resources build phase: /Users/runner/work/struis-ios/struis-ios/striusUITests/Fixtures/handwritten_eigenvalue.jpeg (in target 'striusUITests' from project 'strius')
+2026-12-18 08:30:39.329 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:31:30.909 xcodebuild[18666:60471] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-18 08:31:30.910 xcodebuild[18666:60471] [MT] IDELaunchParametersSnapshot: no debugger version
+2026-12-18 08:31:31.816 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:32:39.345 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:32:39.347 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:32:39.414 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:32:39.599 xcodebuild[18666:60471] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-18 08:32:39.599 xcodebuild[18666:60471] [MT] IDELaunchParametersSnapshot: no debugger version
+2026-12-18 08:32:39.696 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/held.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/open1.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/open2.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/open3.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/open4.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/open5.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/open6.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/close1.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/close2.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/close3.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/close4.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6FCD378D-70CE-404B-9A57-0EB160E17072 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T082648-288565-334f0b/files/close5.png
+2026-12-18 08:33:24.736 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:33:24.737 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:33:24.741 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:33:25.009 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:33:25.009 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:33:25.013 xcodebuild[18666:60471] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:33:25.443 xcodebuild[18666:60471] [MT] IDETestOperationsObserverDebug: 168.524 elapsed -- Testing started completed.
+2026-12-18 08:33:25.443 xcodebuild[18666:60471] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-18 08:33:25.443 xcodebuild[18666:60471] [MT] IDETestOperationsObserverDebug: 168.524 sec, +168.524 sec -- end
+Testing started
+[1]+  Done                    ( while [ ! -f "$DEVBOX_FILES/press.start" ] && [ ! -f "$DEVBOX_FILES/open.start" ]; do
+    sleep 0.1;
+done; if [ -f "$DEVBOX_FILES/press.start" ]; then
+    sleep 1.4; xcrun simctl io "$device" screenshot "$DEVBOX_FILES/held.png";
+fi; while [ ! -f "$DEVBOX_FILES/open.start" ]; do
+    sleep 0.05;
+done; for i in 1 2 3 4 5 6;
+do
+    xcrun simctl io "$device" screenshot "$DEVBOX_FILES/open$i.png";
+done; while [ ! -f "$DEVBOX_FILES/close.start" ]; do
+    sleep 0.05;
+done; for i in 1 2 3 4 5;
+do
+    xcrun simctl io "$device" screenshot "$DEVBOX_FILES/close$i.png";
+done )
