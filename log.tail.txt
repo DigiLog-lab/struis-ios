@@ -1,0 +1,6 @@
+/Users/runner/work/_temp/DerivedData/Logs/Test/Test-strius-2026.12.18_09-08-33-+0000.xcresult
+Failed 1 1 0 [{'failureText': "Failed to get matching snapshot: No matches found for Descendants matching type Switch from input {(\n    Application, pid: 78043, label: 'Settings'\n)}", 'targetName': 'striusUITests', 'testIdentifier': 1, 'testIdentifierString': 'TimelinePageCaptureUITests/testScopeTourLocal()', 'testIdentifierURL': 'test://com.apple.xcode/strius/striusUITests/TimelinePageCaptureUITests/testScopeTourLocal', 'testName': 'testScopeTourLocal()'}]
+/Users/runner/work/_temp/DerivedData/Logs/Test/Test-strius-2026.12.18_09-11-55-+0000.xcresult
+Passed 50 0 0 []
+/Users/runner/work/_temp/DerivedData/Logs/Test/Test-strius-2026.12.18_09-17-21-+0000.xcresult
+Passed 2 0 0 []
