@@ -169,6 +169,13 @@ struct TimelineGoalResultScreen: View {
     private func run() async {
         guard !didStart else { return }
         didStart = true
+        #if DEBUG && targetEnvironment(simulator)
+        if SimulatorFixtures.previewScreen == "intro", intro != nil {
+            skip()
+            isIntro = true
+            return
+        }
+        #endif
         if reduceMotion {
             skip()
             return

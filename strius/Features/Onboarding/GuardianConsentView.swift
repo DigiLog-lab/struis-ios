@@ -84,8 +84,10 @@ struct SwipeToConfirm: View {
             let travel = max(1, geometry.size.width - knob - inset * 2)
             let progress = min(1, offset / travel)
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.accentColor.opacity(0.18))
-                Capsule().fill(Theme.accentColor.opacity(0.35))
+                // つまみと重なる部分でも、台とつまみのガラスが一体化しないようにする。
+                Color.clear
+                    .glassEffect(.clear.tint(Theme.accentColor.opacity(0.16)), in: Capsule())
+                Capsule().fill(Theme.accentColor.opacity(0.27))
                     .frame(width: knob + inset * 2 + offset)
                 Text(isConfirmed ? (confirmedTitle ?? title) : title)
                     .font(Typography.sans(size: 16, weight: .bold, relativeTo: .headline))
@@ -93,17 +95,13 @@ struct SwipeToConfirm: View {
                     .opacity(isConfirmed ? 1 : 1 - progress * 0.8)
                     .frame(maxWidth: .infinity)
                     .padding(.leading, knob)
-                Circle()
-                    .fill(Theme.accentColor)
-                    .overlay {
-                        Image(systemName: isConfirmed ? "checkmark" : "chevron.right.2")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(Theme.onAccent)
-                    }
+                Image(systemName: isConfirmed ? "checkmark" : "chevron.right.2")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Theme.onAccent)
                     .frame(width: knob, height: knob)
+                    .glassEffect(.regular.tint(Theme.accentColor).interactive(), in: Circle())
                     .offset(x: inset + offset)
             }
-            .overlay { Capsule().strokeBorder(Theme.accentColor.opacity(0.3), lineWidth: 1) }
             .contentShape(Capsule())
             .gesture(
                 DragGesture(minimumDistance: 4)

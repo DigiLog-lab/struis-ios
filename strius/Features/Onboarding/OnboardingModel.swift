@@ -1335,19 +1335,17 @@ final class OnboardingModel {
             selectedUnit = "二次方程式"
         }
         if [.pages, .planWait, .plan, .notify].contains(start), profile.untilTest == nil { profile.untilTest = "2週間くらい" }
-        if [.plan, .notify].contains(start), draft == nil {
-            let json = MockTurnRunner.onboardingPlan(["unit": profile.unit ?? "二次方程式", "trial": profile.trial.map { ["correct": $0.correct] }])
-            if let data = try? JSONSerialization.data(withJSONObject: json) { draft = try? JSONDecoder().decode(OnboardingPlanDraft.self, from: data) }
-        }
-        if [.check, .checkResult].contains(start), draft == nil {
-            let json = MockTurnRunner.onboardingPlan(["unit": profile.unit ?? "二次方程式", "trial": profile.trial.map { ["correct": $0.correct] }])
+        if [.plan, .notify, .check, .checkGrading, .checkResult].contains(start), draft == nil,
+           let request = planRequest().any as? JSONObject {
+            // 実際の計画作成と同じ要求で、大学の科目や選んだ単元を引き継ぐ。
+            let json = MockTurnRunner.onboardingPlan(request)
             if let data = try? JSONSerialization.data(withJSONObject: json) { draft = try? JSONDecoder().decode(OnboardingPlanDraft.self, from: data) }
         }
         // 「確認の1問だけ」にした小単元(1 から数えた番号をカンマで区切る。例: 2,3)。
         if let list = environment["STRUIS_ONBOARDING_CHECK"] {
             checkOnly = Set(list.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }.map { $0 - 1 })
         }
-        if [.check, .checkResult].contains(start), !checkOnly.isEmpty {
+        if [.check, .checkGrading, .checkResult].contains(start), !checkOnly.isEmpty {
             checkQueue = checkOnly.sorted()
             checkCursor = 0
             loadCheck()
@@ -1360,6 +1358,22 @@ final class OnboardingModel {
                 answerImagePath = Self.sampleAnswerImage().flatMap { try? Self.store($0, folder: "onboarding/trial") }
             }
         }
+        #if targetEnvironment(simulator)
+        if SimulatorFixtures.previewScreen != nil {
+            if [.reading, .readResult].contains(start), let data = Self.sampleAnswerImage() {
+                addMaterialPhotos([data])
+                if start == .readResult {
+                    let sample = MockTurnRunner.materialReading(["grade": profile.grade ?? "中3"])
+                    if let json = try? JSONSerialization.data(withJSONObject: sample) {
+                        reading = OnboardingTurns.parseReading(String(decoding: json, as: UTF8.self))
+                    }
+                }
+            }
+            if start == .checkGrading, let data = Self.sampleAnswerImage() {
+                answerImagePath = try? Self.store(data, folder: "onboarding/trial")
+            }
+        }
+        #endif
         if start == .grading { gradingStartedAt = Date().addingTimeInterval(-4) }
         if isClaudeAvailable() { step = start }
     }

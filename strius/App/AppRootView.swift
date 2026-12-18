@@ -28,6 +28,9 @@ struct AppRootView: View {
     #endif
     /// 単元ホームをタイムラインの上に重ねている。
     @State private var isUnitsPresented = Self.startsOnUnits
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var previewHomeAppeared = false
+    #endif
     /// 画面全体の大きさ(iPad の横向き・縦向きを、右の質問の欄を含めた幅で決める)。
     @State private var screenSize: CGSize = .zero
     /// 利用枠を使い切った時のシート(カードの切れ目で出す。#40 の 12、#62 のソフトリミット)。
@@ -116,7 +119,11 @@ struct AppRootView: View {
 
     var body: some View {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-problem-catalog-lab") {
+        if SimulatorFixtures.previewScreen == "signIn" {
+            SignInEntryView()
+        } else if SimulatorFixtures.previewScreen == "restoring" {
+            SessionRestoringView()
+        } else if ProcessInfo.processInfo.arguments.contains("-problem-catalog-lab") {
             ProblemCatalogLabView()
         } else if ProcessInfo.processInfo.arguments.contains("-offline-drill-lab") {
             // オフライン反復の画面のプロトタイプ(検討の材料。本番の画面からは開けない)。
@@ -203,6 +210,18 @@ struct AppRootView: View {
             await learnerData.prepare(client: apiClient)
             // Fixtures may have just seeded the ledger; re-read the thread list.
             await bootstrap.refreshThreads()
+            #if DEBUG && targetEnvironment(simulator)
+            if !Task.isCancelled, let screen = SimulatorFixtures.previewScreen {
+                if isUnitsPresented {
+                    if await openPreview(screen), !Task.isCancelled,
+                       !SimulatorFixtures.previewSettingsDetails.contains(screen) {
+                        SimulatorFixtures.previewReady()
+                    }
+                } else if screen.hasPrefix("on-") || ["usage", "limit"].contains(screen) {
+                    SimulatorFixtures.previewReady()
+                }
+            }
+            #endif
             // 途中で止まった学習記録の消去の続きと、別の端末で消された印(#78)。同期とターンの組み直しより先に。
             await learnerData.resumeErasure()
             await learnerData.turns.resumeUnfinished()
@@ -222,6 +241,48 @@ struct AppRootView: View {
             if Auth0Config.authenticationRequired { await learningFeedRuntime.restoreCachedUserID() }
         }
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    /// プレビュー専用のメモリ台帳を読み込んでから実際の遷移先を開く。
+    private func openPreview(_ screen: String) async -> Bool {
+        guard isUnitsPresented else { return false }
+        await workbook.refreshHome()
+        for _ in 0..<240 {
+            if Task.isCancelled || previewHomeAppeared { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard previewHomeAppeared, !Task.isCancelled else { return false }
+        try? await Task.sleep(for: .milliseconds(550))
+        guard isUnitsPresented, !Task.isCancelled else { return false }
+        switch screen {
+        case _ where screen == "settings" || SimulatorFixtures.previewSettingsDetails.contains(screen):
+            isSettingsPresented = true
+        case "unit": coordinator.open(.unit("unit-1"))
+        case "summary", "example", "practice", "long", "mathChat":
+            coordinator.path = [.unit("unit-1"), .subunit("sub-1")]
+        case "set", "problem", "count":
+            guard let set = try? await learnerData.ledger.read({ db in
+                try WorkbookMachine(loading: db).sets.values.first { $0.status == "open" }
+            }) else { return false }
+            coordinator.path = [.unit("unit-1"), .subunit("sub-1"), .set(set.id)]
+            if screen == "problem" {
+                guard let id = set.problemIds.first else { return false }
+                coordinator.open(.problem(id))
+            }
+        case "triage": coordinator.open(.triage("screens-triage"))
+        case "capture": coordinator.open(.capture("demo-cap-1"))
+        case "create", "university", "cost": coordinator.createUnit()
+        case "camera": coordinator.capture(context: nil)
+        case "papers":
+            guard let paper = ChatCameraPresentation.previewPaper else { return false }
+            coordinator.pendingPages = WorkbookPendingPages(pages: [.init(data: paper)], context: nil)
+        case "chat", "history", "export", "conversation": coordinator.ask()
+        case "units", "heavy", "empty", "recent": break
+        default: return false
+        }
+        return true
+    }
+    #endif
 
     private var timelineLayout: TimelineLayout { TimelineLayout.resolve(sizeClass: sizeClass, size: screenSize) }
 
@@ -279,6 +340,11 @@ struct AppRootView: View {
                     // 単元ホームは中身を変えずに、全画面で重ねる(画面の移り方・撮る・質問をそのまま持つ)。
                     .fullScreenCover(isPresented: $isUnitsPresented) {
                         WorkbookHomeView(onOpenSettings: { isSettingsPresented = true }, onCloseTimeline: { isUnitsPresented = false })
+                            #if DEBUG && targetEnvironment(simulator)
+                            .onAppear {
+                                if SimulatorFixtures.previewScreen != nil { previewHomeAppeared = true }
+                            }
+                            #endif
                             // 単元の画面の「タイムラインで解く」: その単元に固定して、タイムラインに戻る。
                             .environment(\.solveUnitInTimeline) { unitID in
                                 isUnitsPresented = false

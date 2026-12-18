@@ -274,7 +274,23 @@ struct LearningTimelineView: View {
             guard !needsGuardianConsent else { return }
             // iPhone は 1 ページ(5 問)ずつ撮る。iPad は 1 問ずつのまま(2026-12-14)。
             store.usesPages = !layout.isPad
+            #if DEBUG && targetEnvironment(simulator)
+            if SimulatorFixtures.previewScreen != nil {
+                // 初回の台帳の投入と画面の起動は別々の task で始まる。
+                for _ in 0..<100 {
+                    if (try? await store.ledger.read({ db in
+                        try !WorkbookMachine(loading: db).units.isEmpty
+                    })) == true || ProcessInfo.processInfo.arguments.contains("-workbook-empty") { break }
+                    try? await Task.sleep(for: .milliseconds(40))
+                }
+            }
+            #endif
             await store.start()
+            #if DEBUG && targetEnvironment(simulator)
+            if let screen = SimulatorFixtures.previewScreen, await openPreview(screen), !Task.isCancelled {
+                SimulatorFixtures.previewReady()
+            }
+            #endif
         }
         #if DEBUG || STRUIS_INTERNAL
         // ChatGPT に送る時: 答案を書いている間も api.openai.com への接続を温めておき、送った時に切れた接続に載らないようにする
@@ -1580,6 +1596,108 @@ struct LearningTimelineView: View {
         if wrong, !learner.isEmpty { lines.append("自分の答え(誤答): " + learner) }
         return lines.joined(separator: "\n")
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    // 3問目と4問目の間など、手元のカードが尽きる時は次の出題を待つ。
+    private func waitForProblem(number: Int? = nil) async -> Bool {
+        for _ in 0..<400 {
+            if Task.isCancelled { return false }
+            if let card = store.current, store.phase == .solving,
+               number == nil || store.pageNumber == number,
+               store.machine.cards[card.id]?.status == "shown" { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return false
+    }
+
+    /// 普段と同じ台帳更新、採点、次の問題への遷移を通し、選んだ場面で操作を渡す。
+    private func openPreview(_ screen: String) async -> Bool {
+        guard ProcessInfo.processInfo.environment["STRUIS_START_SCREEN"] == nil,
+              !screen.hasPrefix("on-") else { return false }
+        if ["guide", "settled", "shortcut", "warmup"].contains(screen) { return true }
+        guard await waitForProblem(), let card = store.current else { return false }
+        switch screen {
+        case "first", "returning": return true
+        case "finished": store.stopForToday(); return true
+        case "howto":
+            if let example = store.toyCard { store.show(example.id) }
+            store.openHowto()
+            return true
+        case "ask": ask(card); return true
+        case "explain": explain(card); return true
+        case "scope": store.isScopeSheetPresented = true; return true
+        case "stop": store.isStopSheetPresented = true; return true
+        default: break
+        }
+        if store.usesPages {
+            let target = ["second": 2, "third": 3, "fourth": 4, "later": 3][screen] ?? 5
+            for number in 1..<target {
+                guard !Task.isCancelled, store.pageNumber == number else { return false }
+                if number == 2 && !["second", "third", "fourth", "fifth", "shoot"].contains(screen) {
+                    await store.postponeInPage()
+                } else {
+                    await store.advanceInPage()
+                }
+                guard await waitForProblem(number: number + 1) else { return false }
+            }
+            if ["second", "third", "fourth", "fifth", "later"].contains(screen) { return true }
+            guard store.isPageReadyToCapture else { return false }
+        }
+        if screen == "shoot" { isCameraPresented = true; return true }
+        guard let paper = ChatCameraPresentation.previewPaper else { return false }
+        // 1問ずつ採点するiPadでは、最初の答えだけの照合ではスキルの判定が
+        // 付かないことがある。既存の画面テストと同じく、必要なら次の1問まで解く。
+        let wantsGoal = screen == "goal" || screen == "intro"
+        let submissions = wantsGoal && !store.usesPages ? 2 : 1
+        for index in 0..<submissions {
+            if index > 0 {
+                guard store.phase == .result, store.goalReached == nil else { break }
+                await store.goNext()
+                guard await waitForProblem() else { return false }
+            }
+            if store.usesPages { await store.submitPage(image: paper) }
+            else { await store.submit(image: paper) }
+            if screen == "grading" {
+                if case .grading = store.phase { return true }
+                return false
+            }
+            guard await waitForPreviewResult(retry: screen == "retry") else { return false }
+            if screen == "retry" { return true }
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return false }
+        }
+        if wantsGoal || screen == "next" {
+            await store.goNext()
+            if wantsGoal { return store.isGoalScreenPresented }
+            return await waitForProblem(number: 1)
+        } else if case .pageResult(let id) = store.phase, screen != "results" {
+            let number = screen == "correct" ? 1 : screen == "partial" ? 4 : 3
+            guard let attemptID = store.pageRows(id).first(where: { $0.number == number })?.attempt?.id else { return false }
+            pageDetailAttemptID = attemptID
+        }
+        if screen == "dispute" {
+            try? await Task.sleep(for: .milliseconds(620))
+            guard !Task.isCancelled else { return false }
+            isDisputePresented = true
+        }
+        return true
+    }
+
+    private func waitForPreviewResult(retry: Bool) async -> Bool {
+        for _ in 0..<240 {
+            if Task.isCancelled { return false }
+            if retry {
+                if store.phase == .solving && store.pageRetryStatus == "unreadable" { return true }
+            } else if store.usesPages {
+                if case .pageResult = store.phase { return true }
+            } else if store.phase == .result && store.decided != nil {
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return false
+    }
+    #endif
 
     private func ask(_ card: TimelineCardRecord) {
         coordinator.ask(questionContext(card))

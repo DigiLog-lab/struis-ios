@@ -113,6 +113,14 @@ struct WorkbookSetView: View {
         .workbookCaptureInset(context: WorkbookViewRef(subunitId: currentSet?.subunitId, setId: setID)) {
             coordinator.capture(context: $0)
         }
+        #if DEBUG && targetEnvironment(simulator)
+        .task {
+            if SimulatorFixtures.previewScreen == "count" {
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { isCountSheetPresented = true }
+            }
+        }
+        #endif
         .sheet(isPresented: $isCountSheetPresented) {
             if let subunit {
                 WorkbookCountSheet(subunit: subunit)

@@ -62,6 +62,9 @@ struct ChatAttachmentButton: UIViewRepresentable {
 /// The camera overlays the chat. While the keyboard is hidden, an equal safe
 /// area inset preserves the existing chat viewport and scroll position.
 struct ChatCameraPresentation: UIViewRepresentable {
+    #if DEBUG && targetEnvironment(simulator)
+    static var previewPaper: Data? { ChatCameraController.simulatorPaper }
+    #endif
     @Binding var isPresented: Bool
     /// まとめて撮る(一括採点)。シャッターの後もカメラを閉じずに撮った写真を束ね、「採点する」で全部を渡す。
     var batch: ChatCameraBatch? = nil
@@ -336,7 +339,7 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
     }
 
     /// 仮の答案: 罫線の入った紙に、⑴〜⑸ の答えを書いた体の画像(A4 の縦長)。モックの採点は中身を読まない。
-    private static let simulatorPaper: Data? = {
+    fileprivate static let simulatorPaper: Data? = {
         let size = CGSize(width: 1240, height: 1754)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -389,16 +392,13 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
         previewView.addSubview(focusIndicator)
 
         let close = UIButton(type: .system)
-        if batch != nil {
-            // まとめて撮る時は、写真を面いっぱいに出し、ボタンはその上にガラスで置く(黒い縁を作らない)。
-            var configuration = UIButton.Configuration.glass()
-            configuration.title = "キャンセル"
-            configuration.baseForegroundColor = .white
-            close.configuration = configuration
-        } else {
-            close.setTitle("キャンセル", for: .normal)
-        }
-        close.tintColor = .white
+        var configuration = UIButton.Configuration.glass()
+        configuration.title = "キャンセル"
+        // 明るい答案の上でも文字が白飛びしないよう、ボタンだけ明るいガラスと黒い文字に固定する。
+        close.overrideUserInterfaceStyle = .light
+        configuration.baseForegroundColor = .black
+        close.configuration = configuration
+        close.tintColor = .black
         close.addTarget(self, action: #selector(cancel), for: .touchUpInside)
         close.translatesAutoresizingMaskIntoConstraints = false
         panel.addSubview(close)
@@ -438,12 +438,10 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
             close.centerYAnchor.constraint(equalTo: shutter.centerYAnchor),
             close.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 16),
             close.heightAnchor.constraint(equalToConstant: 44),
-            previewView.topAnchor.constraint(equalTo: panel.topAnchor, constant: batch == nil ? 16 : 0),
-            previewView.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: batch == nil ? 4 : 0),
-            previewView.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: batch == nil ? -4 : 0),
-            batch == nil
-                ? previewView.bottomAnchor.constraint(equalTo: shutter.topAnchor, constant: -8)
-                : previewView.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
+            previewView.topAnchor.constraint(equalTo: panel.topAnchor),
+            previewView.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
+            previewView.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
+            previewView.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
             shutter.centerXAnchor.constraint(equalTo: panel.centerXAnchor),
             shutter.widthAnchor.constraint(equalToConstant: 64),
             shutter.heightAnchor.constraint(equalToConstant: 64),
@@ -452,7 +450,7 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
             message.leadingAnchor.constraint(equalTo: previewView.leadingAnchor, constant: 12),
             message.trailingAnchor.constraint(equalTo: previewView.trailingAnchor, constant: -12)
         ])
-        if batch != nil { layoutBatchControls() } else if let hint, !hint.isEmpty { layoutHint(hint) }
+        layoutCameraControls()
         ChatCameraWarmup.shared.isInUse = true
         NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground),
             name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -480,13 +478,24 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
         ])
     }
 
-    /// まとめて撮る時の、撮った写真の列・「採点する N」・何枚目かの表示。
-    private func layoutBatchControls() {
+    /// 撮影枚数によらず、映像の上に操作ボタンを重ねる。
+    private func layoutCameraControls() {
         // 写真の下端だけを暗くして、上に置いた白いシャッターと撮った写真を読めるようにする。
         let scrim = ChatCameraScrimView()
         scrim.isUserInteractionEnabled = false
         scrim.translatesAutoresizingMaskIntoConstraints = false
         panel.insertSubview(scrim, aboveSubview: previewView)
+        NSLayoutConstraint.activate([
+            scrim.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
+            scrim.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
+            scrim.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
+        ])
+        guard batch != nil else {
+            scrim.topAnchor.constraint(equalTo: shutter.topAnchor, constant: -40).isActive = true
+            if let hint, !hint.isEmpty { layoutHint(hint) }
+            return
+        }
+
         strip.axis = .horizontal
         strip.spacing = 8
         strip.alignment = .center
@@ -515,9 +524,6 @@ private final class ChatCameraController: UIViewController, AVCapturePhotoCaptur
         counter.translatesAutoresizingMaskIntoConstraints = false
         panel.addSubview(counter)
         NSLayoutConstraint.activate([
-            scrim.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
-            scrim.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
-            scrim.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
             scrim.topAnchor.constraint(equalTo: scroll.topAnchor, constant: -40),
             scroll.bottomAnchor.constraint(equalTo: shutter.topAnchor, constant: -14),
             scroll.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 16),
