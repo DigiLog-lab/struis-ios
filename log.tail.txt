@@ -1,0 +1,19 @@
+Monitoring boot status for iPad Pro 11-inch (M5) (1EEB425B-5A57-400D-A945-61577C0AC32F).
+Device already booted, nothing to do.
+
+note: Disabling hardened runtime with ad-hoc codesigning. (in target 'strius' from project 'strius')
+note: Run script build phase 'Package Python' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'strius' from project 'strius')
+warning: Skipping duplicate build file in Copy Bundle Resources build phase: /Users/runner/work/struis-ios/struis-ios/striusUITests/Fixtures/handwritten_eigenvalue.jpeg (in target 'striusUITests' from project 'strius')
+2026-12-18 08:43:22.308 xcodebuild[28915:90394] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:48:43.075 xcodebuild[28915:90394] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:48:43.127 xcodebuild[28915:90394] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:48:43.308 xcodebuild[28915:90394] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2026-12-18 08:49:39.704 xcodebuild[28915:90394] [MT] IDETestOperationsObserverDebug: 381.036 elapsed -- Testing started completed.
+2026-12-18 08:49:39.704 xcodebuild[28915:90394] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-18 08:49:39.704 xcodebuild[28915:90394] [MT] IDETestOperationsObserverDebug: 381.036 sec, +381.036 sec -- end
+Testing failed:
+	striusUITests-Runner (38026) encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Timed out waiting for AX loaded notification))
+
+** TEST FAILED **
+
+Testing started
