@@ -11,44 +11,6 @@ extension EnvironmentValues {
     }
 }
 
-/// 左から右へゆっくり光が流れ続ける文字(§7「考えています」、§6 の例題バーの文言)。
-/// 動かせない時は、ただの文字になる。
-struct StruisShimmerText: View {
-    let text: String
-    var font: Font = Typography.body
-    var color: Color = Theme.secondaryText
-    /// 光が 1 回通る秒数。
-    var period: Double = 2.4
-    @Environment(\.struisAnimatesWaiting) private var animates
-
-    var body: some View {
-        Text(text)
-            .font(font)
-            .foregroundStyle(color)
-            .overlay {
-                if animates {
-                    TimelineView(.animation) { context in
-                        let t = context.date.timeIntervalSinceReferenceDate
-                        let phase = CGFloat((t.truncatingRemainder(dividingBy: period)) / period)
-                        GeometryReader { proxy in
-                            let width = proxy.size.width
-                            let band = max(36, width * 0.45)
-                            LinearGradient(
-                                colors: [.clear, Theme.primaryText.opacity(0.85), .clear],
-                                startPoint: .leading, endPoint: .trailing
-                            )
-                            .frame(width: band)
-                            .offset(x: -band + (width + band) * phase)
-                        }
-                        .mask(Text(text).font(font))
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-            }
-    }
-}
-
 /// 状態の文言。少数の決まった文言だけを出し、切り替えはフェード(W4)。VoiceOver には読ませる(W7)。
 struct StruisWaitingStatus: View {
     let text: String

@@ -30,6 +30,11 @@ struct ChatTimeline: View {
     var highlight: (messageID: UUID, count: Int)?
     var onHighlightFrame: ((CGRect) -> Void)?
     @Environment(\.exampleLoupeMath) private var exampleLoupeMath
+    // 例題の本文が届き始めたら返信行に切り替え、虫眼鏡が重ならないようにする。
+    private var showsExampleLoupe: Bool {
+        exampleLoupeMath != nil && !messages.contains { $0.role == .assistant && $0.status == .pending }
+    }
+
     @State private var isNearBottom = true
     /// 今の返事が始まってから、学習者が自分で動かしたか(読み返し中は引き戻さない)。
     @State private var learnerScrolled = false
@@ -67,7 +72,7 @@ struct ChatTimeline: View {
                         )
                             .id(message.id)
                     }
-                    if let exampleLoupeMath, !messages.contains(where: { $0.role == .assistant && $0.status == .pending }) {
+                    if showsExampleLoupe, let exampleLoupeMath {
                         StudyLoupe(mathematics: exampleLoupeMath, width: 156)
                             .frame(maxWidth: .infinity)
                     }
@@ -106,6 +111,11 @@ struct ChatTimeline: View {
             .task {
                 await Task.yield()
                 scrollToEnd(reader, animated: false)
+            }
+            .onChange(of: showsExampleLoupe) { _, visible in
+                if visible, isNearBottom || !learnerScrolled {
+                    scrollToEnd(reader, animated: !reduceMotion)
+                }
             }
             .onChange(of: followToken) { _, token in
                 // 新しい段の返事が現れた(「先に進む」「例題に戻る」の後)。読み返しの途中でも、その返事まで送る。

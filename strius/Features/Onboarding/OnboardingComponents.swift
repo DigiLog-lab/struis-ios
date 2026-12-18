@@ -266,7 +266,6 @@ struct OnboardingScaffold<Content: View, Footer: View>: View {
     var isPad = false
     var columnWidth: CGFloat = OnboardingMetrics.padColumn
     var centersVertically = false
-    @State private var viewportHeight: CGFloat = 0
     @ViewBuilder let content: Content
     @ViewBuilder let footer: Footer
 
@@ -315,21 +314,16 @@ struct OnboardingScaffold<Content: View, Footer: View>: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if centersVertically { Spacer(minLength: 0) }
                     content
-                    if centersVertically { Spacer(minLength: 0) }
                 }
                 .frame(maxWidth: isPad ? columnWidth : .infinity, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, OnboardingMetrics.horizontal)
                 .padding(.top, isPad ? 40 : 28)
                 .padding(.bottom, 24)
-                .frame(minHeight: centersVertically ? viewportHeight : nil)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .onGeometryChange(for: CGFloat.self) { centersVertically ? $0.size.height : 0 } action: {
-                viewportHeight = $0
-            }
+            .defaultScrollAnchor(centersVertically ? .center : .top, for: .alignment)
 
             VStack(spacing: 10) { footer }
                 .frame(maxWidth: isPad ? min(columnWidth, 400) : .infinity)
