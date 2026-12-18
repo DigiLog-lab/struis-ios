@@ -1,0 +1,54 @@
+3938b5cf370e7513b311f0a10d65bfa4ad111f86
+Monitoring boot status for iPhone 17 (05C22DCA-6EC8-42A1-8643-809849D2E8EC).
+Device already booted, nothing to do.
+
+Note: No display specified. Defaulting to display: 25C46FD4-8546-4988-8FE3-C135C9580A60 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phonegrading.jpg
+IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+/Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phonegrading.jpg
+  /Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phonegrading.jpg
+Note: No display specified. Defaulting to display: 25C46FD4-8546-4988-8FE3-C135C9580A60 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phoneplanWait.jpg
+IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+/Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phoneplanWait.jpg
+  /Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phoneplanWait.jpg
+Note: No display specified. Defaulting to display: 25C46FD4-8546-4988-8FE3-C135C9580A60 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phonetrialMaking.jpg
+IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+/Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phonetrialMaking.jpg
+  /Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phonetrialMaking.jpg
+Note: No display specified. Defaulting to display: 25C46FD4-8546-4988-8FE3-C135C9580A60 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phonereading.jpg
+IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+/Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phonereading.jpg
+  /Users/runner/work/_temp/devbox/out-20261218T063049-935928-5c209f/files/phonereading.jpg
+Monitoring boot status for iPad Pro 13-inch (M5) (2A4C13B2-DA79-4D93-9813-EFC7026E7A8C).
+Device already booted, nothing to do.
+
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/Users/runner/work/struis-ios/struis-ios/scripts/dev/preview/screens.py", line 135, in open_scene
+    launch(device,udid,key,token)
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/struis-ios/struis-ios/scripts/dev/preview/screens.py", line 130, in launch
+    sim('launch','--terminate-running-process',udid,BUNDLE,*flags,*item['flags'],
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        env={**os.environ,**{'SIMCTL_CHILD_STRUIS_'+k:v for k,v in env.items()}})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/struis-ios/struis-ios/scripts/dev/preview/screens.py", line 105, in sim
+    return subprocess.run(['xcrun','simctl',*args],env=env,check=True,capture_output=True,text=True,timeout=55).stdout.strip()
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1221, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 2154, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1268, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['xcrun', 'simctl', 'launch', '--terminate-running-process', '2A4C13B2-DA79-4D93-9813-EFC7026E7A8C', 'com.digiloglab.strius', '-workbook-empty', '-reset-onboarding']' timed out after 55 seconds
