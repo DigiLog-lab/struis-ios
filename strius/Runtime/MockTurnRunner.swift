@@ -527,6 +527,14 @@ actor MockTurnRunner: TurnRunning {
 
     /// 最初の計画: 単元の名前に合わせた決まった小単元(二次方程式なら 6 つ、ほかは 3 つ)。
     nonisolated static func onboardingPlan(_ request: JSONObject) -> JSONObject {
+        if let units = request["units"] as? [String], units.count == 2 {
+            var single = request
+            single.removeValue(forKey: "units")
+            single["unit"] = units[0]
+            let first = onboardingPlan(single)
+            single["unit"] = units[1]
+            return ["first": first, "second": onboardingPlan(single)]
+        }
         func check(_ prompt: String, _ math: String, _ answer: String) -> JSONObject { ["prompt": prompt, "math": math, "answer_key": answer] }
         let unit = (request["unit"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (request["topic"] as? String) ?? "二次方程式"
         let trial = (request["trial"] as? [JSONObject]) ?? []
@@ -547,6 +555,15 @@ actor MockTurnRunner: TurnRunning {
                  "check": check("次の二次方程式を解きなさい。", "3x^2 = 12x", "x = 0, 4")],
                 ["title": "二次方程式の利用", "outcome": "文章題を式にして解ける", "n": 5, "scoring_unit": "1問ごとに正誤", "note": "",
                  "check": check("連続する 2 つの正の整数があり、それぞれを 2 乗した数の和は 85 です。2 つの整数を求めなさい。", "", "6 と 7")],
+            ]
+        } else if unit == "確率" {
+            subunits = [
+                ["title": "確率の基本", "outcome": "同様に確からしい場合を数えられる", "n": 4, "scoring_unit": "1問ごとに正誤", "note": "",
+                 "check": check("公平なさいころを1回投げて偶数が出る確率を求めなさい。", "", "1/2")],
+                ["title": "場合の数", "outcome": "すべての場合を数えられる", "n": 5, "scoring_unit": "1問ごとに正誤", "note": "",
+                 "check": check("硬貨を3回投げたとき、表と裏の出方は全部で何通りか求めなさい。", "", "8通り")],
+                ["title": "確率の応用", "outcome": "余事象で確率を求められる", "n": 5, "scoring_unit": "1問ごとに正誤", "note": "",
+                 "check": check("公平な硬貨を2回投げて少なくとも1回表が出る確率を求めなさい。", "", "3/4")],
             ]
         } else {
             subunits = [
@@ -577,7 +594,9 @@ actor MockTurnRunner: TurnRunning {
             "unit_title": unit, "outcome": "\(unit)の基本問題が自力で解ける",
             "heading": "\(unit)を\(subunits.count)つに分けて進めます", "lead": "",
             "subunits": subunitsWithRefs,
-            "first_problem": ["prompt": "$x = 3$ は、この方程式の解ですか。", "math": "x^2 - 9 = 0", "answer_key": "はい"],
+            "first_problem": unit == "確率"
+                ? ["prompt": "公平なさいころを1回投げて1が出る確率を求めなさい。", "math": "", "answer_key": "1/6"]
+                : ["prompt": "$x = 3$ は、この方程式の解ですか。", "math": "x^2 - 9 = 0", "answer_key": "はい"],
         ]
     }
 

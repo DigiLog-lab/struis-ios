@@ -455,10 +455,19 @@ struct LearningTimelineView: View {
         let unit = solved.flatMap { store.unitProgress(for: $0)?.title }
         let intro = TimelineGoalIntro(goal: goal, card: next, step: store.stepUp, machine: store.machine,
                                       unit: next.flatMap { store.unitProgress(for: $0)?.title })
+        let demo = showsReviewPreview && goal.skillID == "quad.vertex_form"
+        let reviewID = demo ? "quad.expand" : next.flatMap { store.reviewSkillID($0) }
+        let review = demo || (next.map { store.isReviewProblem($0) } ?? false)
         return TimelineGoalResultScreen(
-            goal: goal, unitTitle: unit, formula: TimelineGoalFormula(solved?.math ?? ""), intro: intro,
+            goal: goal, unitTitle: unit, formula: TimelineGoalFormula(solved?.math ?? ""), intro: review ? nil : intro,
+            announcesReview: review, reviewSkillID: reviewID, previewWater: demo,
             nextLine: next.map { stripSource(for: $0).replacingOccurrences(of: "\n", with: " ") } ?? ""
-        ) { Task { await store.goNext() } }
+        ) {
+            Task {
+                await store.goNext()
+                if store.isReviewWalkthrough { reviewStarted = true }
+            }
+        }
         .navigationTransition(.zoom(sourceID: Self.goalResultZoomID, in: goalResultZoom))
     }
 
@@ -1265,7 +1274,9 @@ struct LearningTimelineView: View {
     /// 押し込んだ式が崩れやすく、先の問題が見えているのも邪魔だった)。ここを上に送ると進む(結果の後と、⑴〜⑷)。
     private var nextStrip: some View {
         VStack(spacing: 4) {
-            if isPageLast {
+            if isPageLast && showsReviewPreview {
+                Text("採点して結果を見る")
+            } else if isPageLast {
                 // ⑸: 撮ると次のページへ。上に送っても進まない。
                 Label("撮ると次のページ", systemImage: TimelineSymbol.camera)
                     .accessibilityIdentifier("timeline-strip-capture-next")
@@ -1426,15 +1437,37 @@ struct LearningTimelineView: View {
         }
         ZStack {
             if isPageLast {
-                cameraPullButton(prominent: true)
-                    .transition(.scale(scale: TimelineLayout.buttonDiameter / TimelineLayout.prominentDiameter).combined(with: .opacity))
+                if showsReviewPreview {
+                    TimelineActionButton(symbol: "checkmark", label: "採点する", prominent: true, isEnabled: !submittingPreview,
+                                         identifier: "review-preview-submit") {
+                        #if DEBUG && targetEnvironment(simulator)
+                        guard !submittingPreview, let paper = ChatCameraPresentation.previewPaper else { return }
+                        submittingPreview = true
+                        Task {
+                            defer { submittingPreview = false }
+                            await store.submitPage(image: paper)
+                            if await waitForPreviewResult(retry: false), store.goalReached != nil {
+                                await store.goNext()
+                            }
+                        }
+                        #endif
+                    }
+                } else {
+                    cameraPullButton(prominent: true)
+                        .transition(.scale(scale: TimelineLayout.buttonDiameter / TimelineLayout.prominentDiameter).combined(with: .opacity))
+                }
             } else {
-                TimelinePageVessel(number: store.pageNumber ?? 1)
+                TimelinePageVessel(number: store.pageNumber ?? 1,
+                                   reviewLevel: store.reviewWaterLevel(card))
                     .transition(.opacity)
             }
         }
         .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.6), value: isPageLast)
     }
+
+    @State private var reviewStarted = false
+    @State private var submittingPreview = false
+    private var showsReviewPreview: Bool { store.isReviewWalkthrough && !reviewStarted }
 
     @ViewBuilder
     private func pageResultCover(_ pageID: String) -> some View {
@@ -1448,6 +1481,8 @@ struct LearningTimelineView: View {
             } else if let goal = presentedGoal {
                 goalResultScreen(goal)
                     .transition(.opacity)
+            } else if showsReviewPreview && store.goalReached != nil {
+                Theme.ground.ignoresSafeArea()
             } else {
                 TimelinePageResultScreen(
                     rows: store.pageRows(pageID),
@@ -1670,7 +1705,16 @@ struct LearningTimelineView: View {
         }
         if wantsGoal || screen == "next" {
             await store.goNext()
-            if wantsGoal { return store.isGoalScreenPresented }
+            if wantsGoal {
+                if showsReviewPreview && ProcessInfo.processInfo.environment["STRUIS_REVIEW_ENTRY"] == "problem" {
+                    guard store.isGoalScreenPresented else { return false }
+                    await store.goNext()
+                    reviewStarted = true
+                    guard await waitForProblem(number: 1) else { return false }
+                    return store.current?.origin == "review"
+                }
+                return store.isGoalScreenPresented
+            }
             return await waitForProblem(number: 1)
         } else if case .pageResult(let id) = store.phase, screen != "results" {
             let number = screen == "correct" ? 1 : screen == "partial" ? 4 : 3

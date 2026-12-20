@@ -108,19 +108,41 @@ struct OnboardingTrialView: View {
     }
 
     private var phoneGrading: some View {
-        VStack(spacing: 0) {
-            submittedAnswer
+        let image = answerPhoto
+        let scan = model.step == .grading && model.gradingStartedAt != nil && image != nil
+        return VStack(spacing: 0) {
+            if scan {
+                GradingStatus(startedAt: model.gradingStartedAt, mathematics: false, vertical: false, asHeading: true)
+                    .padding(.horizontal, OnboardingMetrics.horizontal)
+                    .padding(.top, 24)
+            }
+            submittedAnswer(image, scan: scan)
                 .frame(maxWidth: .infinity)
                 .frame(height: 300)
                 .struisSurface(radius: Theme.Radius.cardLarge)
                 .padding(.horizontal, OnboardingMetrics.horizontal)
                 .padding(.top, 20)
             Spacer()
-            GradingStatus(startedAt: model.gradingStartedAt, mathematics: model.problem?.label.contains("数学") == true, vertical: true)
-            Spacer()
-            Spacer()
+            if scan {
+                gradingProgress
+                    .padding(.horizontal, OnboardingMetrics.horizontal + 12)
+                    .padding(.vertical, 16)
+                Spacer()
+            } else {
+                GradingStatus(startedAt: model.gradingStartedAt, mathematics: model.problem?.label.contains("数学") == true, vertical: true)
+                Spacer()
+                Spacer()
+            }
         }
         .background(Theme.ground.ignoresSafeArea())
+    }
+
+    private var gradingProgress: some View {
+        TrialGradingProgress(replay: model.playsGradingPreview) {
+            if model.step == .grading, model.verdict != nil {
+                model.go(.result, remember: false)
+            }
+        }
     }
 
     private var phoneResult: some View {
@@ -165,10 +187,31 @@ struct OnboardingTrialView: View {
     }
 
     /// 送った答案(紙の写真)。iPad で書いた答案は、右の紙にそのまま残す。
-    @ViewBuilder
-    private var submittedAnswer: some View {
+    private var answerPhoto: UIImage? {
         if let path = model.answerImagePath, !model.answerFromInk, let image = UIImage(contentsOfFile: StruisPaths.captures.appendingPathComponent(path).path) {
-            Image(uiImage: image).resizable().scaledToFit().padding(12)
+            return image
+        }
+        return nil
+    }
+
+    @ViewBuilder
+    private func submittedAnswer(_ image: UIImage?, scan: Bool = false) -> some View {
+        if let image {
+            Image(uiImage: image).resizable().scaledToFit()
+                .overlay {
+                    if scan {
+                        GeometryReader { proxy in
+                            let size = proxy.size
+                            let scale = min(0.85, size.width / 320, size.height / 224)
+                            if scale > 0 {
+                                StudyLoupe(width: 320 * scale, photo: image,
+                                           photoSize: CGSize(width: size.width / scale, height: size.height / scale))
+                                    .position(x: size.width / 2, y: size.height / 2)
+                            }
+                        }
+                    }
+                }
+                .padding(12)
                 .accessibilityLabel("撮った答案")
         } else {
             Color.clear
@@ -217,8 +260,14 @@ struct OnboardingTrialView: View {
                 .padding(.top, 28)
                 Spacer()
             case .grading, .checkGrading:
-                if let problem = model.problem { TrialProblemCard(problem: problem, compact: true).padding(.top, 72) }
-                GradingStatus(startedAt: model.gradingStartedAt, mathematics: model.problem?.label.contains("数学") == true, vertical: false).padding(.top, 20)
+                if model.step == .grading, answerPhoto != nil {
+                    GradingStatus(startedAt: model.gradingStartedAt, mathematics: false, vertical: false, asHeading: true)
+                        .padding(.top, 40)
+                    gradingProgress.padding(.top, 32)
+                } else {
+                    if let problem = model.problem { TrialProblemCard(problem: problem, compact: true).padding(.top, 72) }
+                    GradingStatus(startedAt: model.gradingStartedAt, mathematics: model.problem?.label.contains("数学") == true, vertical: false).padding(.top, 20)
+                }
                 Spacer()
             default:
                 if let problem = model.problem { TrialProblemCard(problem: problem, compact: true).padding(.top, 72) }
@@ -249,7 +298,7 @@ struct OnboardingTrialView: View {
                     .allowsHitTesting(isSolving)
                     .accessibilityIdentifier("onboarding-ink")
             } else {
-                submittedAnswer.frame(maxWidth: .infinity, maxHeight: .infinity)
+                submittedAnswer(answerPhoto, scan: model.step == .grading).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if isSolving, !hasInk, !isInkZoomed {
                 VStack(spacing: 8) {
@@ -386,19 +435,103 @@ struct VerdictComment: View {
     }
 }
 
+private struct TrialGradingProgress: View {
+    @Environment(\.struisAnimatesWaiting) private var animates
+
+    let replay: Bool
+    let finish: () -> Void
+    @State private var phase = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            row(0, "tray.and.arrow.down", "答案を保存中", "答案を保存しました", "答案の保存")
+            connector
+            row(1, "pencil.and.list.clipboard", "採点中", "採点が完了しました", "採点")
+            connector
+            row(2, "doc.text", "結果を準備中", "結果を表示します", "結果の表示")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .task(id: replay) {
+            phase = 0
+            guard replay else { return }
+            do {
+                for delay in [1800, 4500, 1800, 900] {
+                    try await Task.sleep(for: .milliseconds(delay))
+                    withAnimation(animates ? .smooth(duration: 0.45) : nil) {
+                        if phase == 3 { finish() } else { phase += 1 }
+                    }
+                }
+            } catch { return }
+        }
+    }
+
+    private func row(_ index: Int, _ symbol: String, _ active: String, _ done: String, _ pending: String) -> some View {
+        let current = replay ? phase : 1
+        let focused = current == index
+        let completed = current > index
+        return HStack(spacing: 18) {
+            ZStack {
+                if focused {
+                    Image(systemName: symbol)
+                        .font(.system(size: 21, weight: .medium))
+                        .frame(width: 48, height: 48)
+                    .glassEffect(.regular.tint(Theme.accentColor.opacity(0.16)), in: .circle)
+                    .overlay {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animates)) { clock in
+                            let phase = clock.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3) / 3
+                            Circle()
+                                .strokeBorder(AngularGradient(colors: [.clear, .clear, Theme.accentColor, .clear],
+                                                              center: .center), lineWidth: 2)
+                                .rotationEffect(.degrees(animates ? phase * 360 : 0))
+                        }
+                    }
+                        .transition(.scale.combined(with: .opacity))
+                } else {
+                    Image(systemName: completed ? "checkmark.circle.fill" : symbol)
+                        .font(.system(size: completed ? 23 : 19, weight: .medium))
+                        .foregroundStyle(completed ? Theme.growthColor : Theme.secondaryText)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .frame(width: 48, height: replay ? 48 : (focused ? 48 : 26))
+            Text(verbatim: focused ? active : (completed ? done : pending))
+                .font(Typography.sans(size: focused ? 18 : 15, weight: focused ? .bold : .medium))
+                .contentTransition(.opacity)
+        }
+        .foregroundStyle(focused ? Theme.primaryText : Theme.secondaryText)
+    }
+
+    private var connector: some View {
+        Capsule().fill(Theme.hairline)
+            .frame(width: 1.5, height: replay ? 10 : 28)
+            .frame(width: 48)
+            .padding(.vertical, 6)
+    }
+}
+
 /// 「答えを読んでいます 4秒」。
 struct GradingStatus: View {
     let startedAt: Date?
     let mathematics: Bool
     let vertical: Bool
+    var asHeading = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let seconds = max(0, Int(context.date.timeIntervalSince(startedAt ?? context.date)))
             let layout = vertical ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                if startedAt != nil { StudyLoupe(mathematics: mathematics, width: vertical ? 160 : 100) }
-                if vertical {
+                if !asHeading, startedAt != nil { StudyLoupe(mathematics: mathematics, width: vertical ? 160 : 100) }
+                if asHeading {
+                    Text("答えを読んでいます")
+                        .font(Typography.sans(size: 22, weight: .bold))
+                        .foregroundStyle(Theme.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Text("\(seconds)秒").font(Typography.sans(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.secondaryText).monospacedDigit()
+                } else if vertical {
                     Text("答えを読んでいます").font(Typography.sans(size: 15, weight: .medium)).foregroundStyle(Theme.primaryText)
                     Text("\(seconds)秒").font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.tertiaryText).monospacedDigit()
                 } else {
@@ -439,15 +572,15 @@ struct OnboardingTrialDoneView: View {
                         Spacer()
                         Text("\(records.filter(\.correct).count) / \(OnboardingRecords.trialLimit)").font(Typography.sans(size: 16, weight: .bold)).foregroundStyle(Theme.primaryText)
                     }
+                    let answers = Array(records)
                     HStack(spacing: 8) {
                         ForEach(0..<OnboardingRecords.trialLimit, id: \.self) { index in
-                            let record = index < records.count ? Array(records)[index] : nil
+                            let record = index < answers.count ? answers[index] : nil
                             ZStack {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(record.map { $0.correct ? Theme.growthColor : Theme.regressColor.opacity(0.18) } ?? Theme.hairline)
+                                Color.clear
                                 if let record {
                                     if record.correct {
-                                        Circle().strokeBorder(Theme.card, lineWidth: 2.5).frame(width: 16, height: 16)
+                                        Circle().strokeBorder(.white, lineWidth: 2.5).frame(width: 16, height: 16)
                                     } else {
                                         RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.regressColor, lineWidth: 1)
                                         Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.primaryText)
@@ -455,8 +588,22 @@ struct OnboardingTrialDoneView: View {
                                 }
                             }
                             .frame(height: 56)
-                            .accessibilityLabel(record.map { $0.correct ? "正解" : "誤答" } ?? "記録なし")
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(index + 1)問目、" + (record.map { $0.correct ? "正解" : "誤答" } ?? "記録なし"))
                         }
+                    }
+                    .background {
+                        GlassEffectContainer(spacing: 4) {
+                            HStack(spacing: 8) {
+                                ForEach(0..<OnboardingRecords.trialLimit, id: \.self) { index in
+                                    let record = index < answers.count ? answers[index] : nil
+                                    Color.clear
+                                        .glassEffect(.regular.tint(record.map { $0.correct ? Theme.growthColor : Theme.regressColor.opacity(0.18) }),
+                                                     in: .rect(cornerRadius: 10))
+                                }
+                            }
+                        }
+                        .accessibilityHidden(true)
                     }
                     Text("解いた3問の記録は残ります。プランを選ぶと、この結果をもとに自分の範囲の計画を作ります。")
                         .font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText).lineSpacing(3)

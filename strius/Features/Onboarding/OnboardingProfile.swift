@@ -27,6 +27,7 @@ nonisolated struct OnboardingProfile: Codable, Hashable, Sendable {
     var route: Route?
     /// 選んだ単元(A・B)。
     var unit: String?
+    var secondWeakUnit: String?
     /// 次のテストまで(A)。
     var untilTest: String?
     /// 「いつまでに」から決めた期限の日付(「2027-01-07」。計画の画面で直した日付も)。途中で閉じても計画の画面に戻せるよう残す。

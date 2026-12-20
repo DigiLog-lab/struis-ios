@@ -107,6 +107,12 @@ nonisolated struct TimelineSkillDropGraph: Equatable, Sendable {
     /// 知識グラフの画面に出す粒の数の上限。
     static let wideLimit: Int = 40
 
+    /// 出題対象そのものが直接の前提のときだけ、線を逆向きにたどる。
+    func reviewTarget(after skillID: String, next: String?) -> TimelineSkillDrop? {
+        guard let next, next != skillID, links.contains(where: { $0.to == skillID && $0.from == next }) else { return nil }
+        return drops.first { $0.id == next }
+    }
+
     var layerCount: Int { (drops.map(\.layer).max() ?? 0) + 1 }
     var rowCount: Int { Dictionary(grouping: drops, by: \.layer).values.map(\.count).max() ?? 1 }
 

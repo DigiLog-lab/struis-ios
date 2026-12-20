@@ -99,9 +99,28 @@ struct TimelineProblemView: View {
             if let pageNumber {
                 TimelineChip(text: "(\(pageNumber))", tinted: true)
                     .monospacedDigit()
+                    .layoutPriority(1)
                     .accessibilityLabel("このページの \(pageNumber) 問目")
                     .accessibilityIdentifier("timeline-page-number")
             }
+            if store.isReviewProblem(card) {
+                TimelineChip(text: "復習", reviewAccent: true, symbol: "arrow.counterclockwise", tinted: true)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("復習")
+                    .accessibilityIdentifier("timeline-review-chip")
+                    .layoutPriority(1)
+            }
+            if pageNumber != nil || store.isReviewProblem(card) {
+                TimelineChip(text: store.unitChip(for: card) ?? card.typeName, tinted: true)
+                    .accessibilityIdentifier("timeline-unit-chip")
+            } else {
+                additionalChips
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder private var additionalChips: some View {
             if let returnedFrom {
                 TimelineChip(text: "前のページの (\(returnedFrom))", symbol: TimelineSymbol.past, tinted: true)
                     .monospacedDigit()
@@ -128,8 +147,6 @@ struct TimelineProblemView: View {
             if let number = TimelineCards.Kind(rawValue: card.kind)?.number {
                 TimelineChip(text: TimelineCards.Kind(rawValue: card.kind)?.title, symbol: nil).accessibilityLabel("カード \(number)")
             }
-            Spacer(minLength: 0)
-        }
     }
 }
 

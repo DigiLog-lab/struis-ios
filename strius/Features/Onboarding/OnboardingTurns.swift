@@ -104,6 +104,11 @@ nonisolated struct OnboardingPlanDraft: Codable, Hashable, Sendable {
         var math: String
         var answerKey: String
 
+        var isUsable: Bool {
+            !(prompt + math).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !answerKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
         enum CodingKeys: String, CodingKey {
             case prompt, math
             case answerKey = "answer_key"
@@ -116,11 +121,29 @@ nonisolated struct OnboardingPlanDraft: Codable, Hashable, Sendable {
     var lead: String
     var subunits: [Subunit]
     var firstProblem: FirstProblem?
+    var unitPlans: [OnboardingPlanDraft]?
 
     enum CodingKeys: String, CodingKey {
-        case outcome, heading, lead, subunits
+        case outcome, heading, lead, subunits, unitPlans
         case unitTitle = "unit_title"
         case firstProblem = "first_problem"
+    }
+
+    func unitTitle(forSubunit index: Int) -> String {
+        guard let plans = unitPlans, plans.count == 2 else { return unitTitle }
+        return plans[index < plans[0].subunits.count ? 0 : 1].unitTitle
+    }
+
+    /// 2件の下書きでは、表示・確認用の通し番号と保存先が一致することも確かめる。
+    func matchesSelection(_ units: [String]) -> Bool {
+        guard let plans = unitPlans else { return units.count < 2 }
+        guard units.count == 2, units[0] != units[1], plans.map(\.unitTitle) == units,
+              plans.flatMap(\.subunits) == subunits else { return false }
+        return plans.allSatisfy { plan in
+            plan.unitPlans == nil && (1...6).contains(plan.subunits.count)
+                && plan.firstProblem?.isUsable == true
+                && plan.subunits.allSatisfy { $0.check?.isUsable == true }
+        }
     }
 
     /// 見出しが無い時の既定(「二次方程式を6つに分けて進めます」)。
@@ -270,6 +293,18 @@ nonisolated enum OnboardingTurns {
                                     outputSchema: try await assets.json("schema:onboarding_plan"), sandboxPolicy: "dangerFullAccess"),
             workspace: TimelineTurns.workspace, delegation: nil, collect: [], limits: .structured
         )
+        if request["units"]?.arrayValue?.count == 2, let schema = plan.turn?.outputSchema {
+            plan.thread.developerText = """
+            Return one JSON object with first and second. Apply the plan instructions independently
+            to units[0] and units[1] in that order. Use each exact unit name as unit_title.
+            Each plan must have its own subunits, checks and first problem. Write in Japanese.
+            """
+            plan.turn?.outputSchema = .object([
+                "type": .string("object"), "additionalProperties": .bool(false),
+                "properties": .object(["first": schema, "second": schema]),
+                "required": .array([.string("first"), .string("second")])
+            ])
+        }
         plan.setup = setup
         return plan
     }
@@ -375,8 +410,28 @@ nonisolated enum OnboardingTurns {
         return try? JSONDecoder().decode(TrialVerdict.self, from: data)
     }
 
-    static func parsePlan(_ text: String) -> OnboardingPlanDraft? {
-        guard let data = JSONExtraction.object(in: text), var draft = try? JSONDecoder().decode(OnboardingPlanDraft.self, from: data) else { return nil }
+    static func parsePlan(_ text: String, units: [String] = []) -> OnboardingPlanDraft? {
+        guard let data = JSONExtraction.object(in: text) else { return nil }
+        if units.isEmpty {
+            guard let draft = try? JSONDecoder().decode(OnboardingPlanDraft.self, from: data) else { return nil }
+            return validated(draft)
+        }
+        guard units.count == 2, units[0] != units[1],
+              let pair = try? JSONDecoder().decode([String: OnboardingPlanDraft].self, from: data),
+              pair.count == 2, let first = pair["first"].flatMap(validated), let second = pair["second"].flatMap(validated),
+              [first.unitTitle, second.unitTitle] == units else { return nil }
+        var combined = first
+        combined.unitPlans = [first, second]
+        combined.unitTitle = units.joined(separator: "・")
+        combined.heading = combined.unitTitle
+        combined.lead = [first.lead, second.lead].filter { !$0.isEmpty }.joined(separator: "\n")
+        combined.subunits += second.subunits
+        return combined.matchesSelection(units) ? combined : nil
+    }
+
+    private static func validated(_ plan: OnboardingPlanDraft) -> OnboardingPlanDraft? {
+        var draft = plan
+        draft.unitPlans = nil
         draft.subunits = draft.subunits.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }.prefix(6).map { subunit in
             var subunit = subunit
             subunit.n = min(10, max(3, subunit.n))

@@ -166,6 +166,7 @@ final class OnboardingModel {
     private(set) var verdict: TrialVerdict?
     var trialError: String?
     private(set) var gradingStartedAt: Date?
+    private(set) var playsGradingPreview = false
 
     // 大学生・それ以外のお試し
     /// 分野の画面で選んだもの(一覧の分野・「高校の数学から」・「ほかを書く」)。
@@ -178,6 +179,21 @@ final class OnboardingModel {
 
     // ルート
     var selectedUnit: String?
+    private var secondWeakUnit: String?
+    var weakSelection: [String] { [selectedUnit, secondWeakUnit].compactMap { $0 } }
+
+    func toggleWeakUnit(_ unit: String) {
+        if unit == selectedUnit {
+            selectedUnit = secondWeakUnit
+            secondWeakUnit = nil
+        } else if unit == secondWeakUnit {
+            secondWeakUnit = nil
+        } else if selectedUnit == nil {
+            selectedUnit = unit
+        } else if secondWeakUnit == nil {
+            secondWeakUnit = unit
+        }
+    }
     /// 単元を作る時に選んだ学年(今の学年と違う学年の単元も選べる)。nil は今の学年。
     var unitGrade: String?
     /// 「いつまでに」から決めた期限(計画の画面で押すと直せる)。回答と一緒に残す(途中で閉じて計画の画面に戻った時も出す)。
@@ -270,6 +286,7 @@ final class OnboardingModel {
             profile.route = profile.isUniversity ? .university : nil
             profile.deadline = nil
             profile.unit = nil
+            profile.secondWeakUnit = nil
             profile.untilTest = nil
             profile.universityTopic = nil
             profile.universityGoal = nil
@@ -278,6 +295,7 @@ final class OnboardingModel {
         self.profile = profile
         selectedGrade = profile.grade
         selectedUnit = profile.unit
+        secondWeakUnit = profile.route == .weak ? profile.secondWeakUnit : nil
         universityTopic = profile.universityTopic ?? ""
         universityGoal = profile.universityGoal ?? ""
         deadline = profile.deadline.flatMap { StudyDeadline.day(from: $0) }
@@ -297,10 +315,12 @@ final class OnboardingModel {
             }
         }
         let saved = purpose == .unitCreation ? nil : UserDefaults.standard.data(forKey: Self.draftKey).flatMap { try? JSONDecoder().decode(OnboardingPlanDraft.self, from: $0) }
-        draft = saved
+        let selection = profile.route == .weak ? [profile.unit, profile.secondWeakUnit].compactMap { $0 } : []
+        let restored = saved?.matchesSelection(selection) == true ? saved : nil
+        draft = restored
         let resumed = reconsent ? .terms : start ?? (purpose == .unitCreation ? (profile.isUniversity ? OnboardingStep.capture : OnboardingStep.intent) : nil) ?? OnboardingResume.step(
             profile: profile, age: records.age, termsAccepted: records.termsAcceptedAt != nil, trialUsed: records.trialUsed,
-            hasPlan: hasPlan(), hasDraft: saved != nil, needsGuardianConsent: records.needsGuardianConsent(band: records.age?.band ?? profile.ageBand)
+            hasPlan: hasPlan(), hasDraft: restored != nil, needsGuardianConsent: records.needsGuardianConsent(band: records.age?.band ?? profile.ageBand)
         )
         step = isClaudeAvailable() ? resumed : .unsupported
         if step == .trial || step == .grading || step == .result { problem = nextProblem(after: nil) }
@@ -517,6 +537,7 @@ final class OnboardingModel {
         }
         answerImagePath = path
         answerFromInk = fromInk
+        playsGradingPreview = false
         gradingStartedAt = Date()
         go(checking ? .checkGrading : .grading)
         Task {
@@ -578,6 +599,11 @@ final class OnboardingModel {
     // MARK: - 何をするか
 
     func choose(route: OnboardingProfile.Route) {
+        if route != .weak || profile.route != .weak {
+            secondWeakUnit = nil
+            profile.secondWeakUnit = nil
+            if route == .weak { selectedUnit = nil }
+        }
         profile.route = route
         reading = nil
         lectureUpTo = nil
@@ -635,6 +661,8 @@ final class OnboardingModel {
 
     func commitWeakUnit() {
         guard let selectedUnit else { return }
+        profile.route = .weak
+        profile.secondWeakUnit = secondWeakUnit
         profile.unit = selectedUnit
         saveProfile()
         startPlanning()
@@ -955,6 +983,7 @@ final class OnboardingModel {
     /// 計画を作る前に購入を確かめる(途中から再開した時も、購入していなければ購入画面を挟む)。
     func startPlanning() {
         // 選び直した時は、前の計画の下書きを使わない。
+        resetChecks()
         draft = nil
         if purpose == .onboarding { UserDefaults.standard.removeObject(forKey: Self.draftKey) }
         if hasPlan() {
@@ -1014,6 +1043,10 @@ final class OnboardingModel {
         let grade = profile.route == .range ? unitGrade ?? profile.grade : profile.grade
         if let grade, grade != OnboardingProfile.universityGrade { request["grade"] = .string(grade) }
         if let unit = profile.unit, profile.route == .range || profile.route == .weak { request["unit"] = .string(unit) }
+        if profile.route == .weak, let first = profile.unit, let second = profile.secondWeakUnit {
+            request["units"] = .array([.string(first), .string(second)])
+            request.removeValue(forKey: "unit")
+        }
         if profile.route == .range, let until = profile.untilTest { request["until_test"] = .string(until) }
         if profile.route == .range || profile.route == .university, let deadline { request["deadline"] = .string(StudyDeadline.isoDay(deadline)) }
         if purpose == .unitCreation, !existingUnits.isEmpty { request["existing_units"] = .array(existingUnits.map(LedgerJSON.string)) }
@@ -1056,7 +1089,7 @@ final class OnboardingModel {
                 let plan = try await OnboardingTurns.planPlan(assets: assets, planID: LedgerID.make(), request: request, imagePaths: images,
                                                               setup: purpose == .unitCreation ? .unit : .plan)
                 let text = try await OnboardingTurns.run(plan, turns: turns, runner: runner, limit: OnboardingTurns.planTimeLimit)
-                guard let draft = OnboardingTurns.parsePlan(text) else { throw OnboardingTurns.Failure.malformed }
+                guard let draft = OnboardingTurns.parsePlan(text, units: request["units"]?.arrayValue?.compactMap(\.stringValue) ?? []) else { throw OnboardingTurns.Failure.malformed }
                 self.draft = draft
                 self.resetChecks()
                 self.revisionFrom = nil
@@ -1114,11 +1147,13 @@ final class OnboardingModel {
 
     private func loadCheck() {
         guard let draft, checkQueue.indices.contains(checkCursor) else { return }
-        let subunit = draft.subunits[checkQueue[checkCursor]]
+        let index = checkQueue[checkCursor]
+        guard draft.subunits.indices.contains(index) else { return }
+        let subunit = draft.subunits[index]
         guard let check = subunit.check else { return }
         problem = TrialProblem(id: "check-\(checkQueue[checkCursor])", grade: profile.grade ?? "", unit: subunit.title,
                                prompt: check.prompt, math: check.math, answer: check.answerKey, rubric: [subunit.outcome],
-                               customLabel: "\(MathPlainText.preview(draft.unitTitle))・\(MathPlainText.preview(subunit.title))")
+                               customLabel: "\(MathPlainText.preview(draft.unitTitle(forSubunit: index)))・\(MathPlainText.preview(subunit.title))")
         verdict = nil
         trialError = nil
         answerImagePath = nil
@@ -1210,36 +1245,47 @@ final class OnboardingModel {
         guard let draft, !isStarting else { return false }
         isStarting = true
         defer { isStarting = false }
-        let specs = draft.subunits.map { WorkbookMachine.SubunitSpec(title: $0.title, outcome: $0.outcome, n: $0.n, scoringUnit: $0.scoringUnit, ref: $0.ref ?? "") }
-        var overviewFields: [String: LedgerJSON] = [
-            "unit_title": .string(draft.unitTitle), "outcome": .string(draft.outcome), "source": .string(purpose == .unitCreation ? "unit_creation" : "onboarding"),
-            "subunits": .array(draft.subunits.map { .object(["title": .string($0.title), "outcome": .string($0.outcome), "n": .number(Double($0.n)), "scoring_unit": .string($0.scoringUnit), "note": .string($0.note), "ref": .string($0.ref ?? "")]) }),
-            // 撮り足す時に、大学の授業の単元として割り当てる(授業の回で小単元を足せる)。
-            "route": .string(profile.route?.rawValue ?? ""),
-        ]
-        if let deadline { overviewFields["deadline"] = .string(StudyDeadline.isoDay(deadline)) }
-        let overview: LedgerJSON = .object(overviewFields)
-        // 確認の1問で解けた小単元(位置の順)。
-        let passedIndices: [Int] = checkPassed.filter(\.value).map(\.key).sorted()
+        let plans = draft.unitPlans ?? [draft]
+        guard draft.matchesSelection(profile.route == .weak ? weakSelection : []) else { return false }
+        let creatingUnit = purpose == .unitCreation
+        let route = profile.route?.rawValue ?? ""
+        let deadline = self.deadline
+        let passed = checkPassed
         let createdUnitID: String
         do {
-            let (unitID, subunitID) = try await ledger.commit { db in
+            createdUnitID = try await ledger.commit { db in
                 var workbook = try WorkbookMachine(loading: db)
-                let unitID = workbook.createUnit(title: draft.unitTitle, outcome: draft.outcome, source: "consult", subunits: specs, overview: overview)
-                let ordered = workbook.orderedSubunits(unitID: unitID)
-                for index in passedIndices where ordered.indices.contains(index) {
-                    workbook.passByCheck(subunitID: ordered[index].id)
+                var timeline = try TimelineMachine(loading: db)
+                var ids: [String] = []
+                var offset = 0
+                var starters: [(OnboardingPlanDraft.FirstProblem, String, String)] = []
+                for draft in plans {
+                    let specs = draft.subunits.map { WorkbookMachine.SubunitSpec(title: $0.title, outcome: $0.outcome, n: $0.n, scoringUnit: $0.scoringUnit, ref: $0.ref ?? "") }
+                    var overviewFields: [String: LedgerJSON] = [
+                        "unit_title": .string(draft.unitTitle), "outcome": .string(draft.outcome), "source": .string(creatingUnit ? "unit_creation" : "onboarding"),
+                        "subunits": .array(draft.subunits.map { .object(["title": .string($0.title), "outcome": .string($0.outcome), "n": .number(Double($0.n)), "scoring_unit": .string($0.scoringUnit), "note": .string($0.note), "ref": .string($0.ref ?? "")]) }),
+                        // 撮り足す時に、大学の授業の単元として割り当てる(授業の回で小単元を足せる)。
+                        "route": .string(route),
+                    ]
+                    if let deadline { overviewFields["deadline"] = .string(StudyDeadline.isoDay(deadline)) }
+                    let overview: LedgerJSON = .object(overviewFields)
+                    let unitID = workbook.createUnit(title: draft.unitTitle, outcome: draft.outcome, source: "consult", subunits: specs, overview: overview)
+                    ids.append(unitID)
+                    let ordered = workbook.orderedSubunits(unitID: unitID)
+                    for index in ordered.indices where passed[offset + index] == true {
+                        workbook.passByCheck(subunitID: ordered[index].id)
+                    }
+                    if passed[offset] != true, let first = draft.firstProblem, let id = ordered.first?.id {
+                        starters.append((first, unitID, id))
+                    }
+                    offset += draft.subunits.count
                 }
-                return (workbook.events, (unitID, passedIndices.first == 0 ? nil : ordered.first?.id))
-            }
-            if let first = draft.firstProblem, let subunitID {
-                try await ledger.commit { db in
-                    var timeline = try TimelineMachine(loading: db)
+                // 先頭に追加するため、選択した順に解けるよう逆順で入れる。
+                for (first, unitID, subunitID) in starters.reversed() {
                     timeline.addStarterCard(prompt: first.prompt, math: first.math, answerKey: first.answerKey, unitID: unitID, subunitID: subunitID)
-                    return (timeline.events, ())
                 }
+                return (workbook.events + timeline.events, ids[0])
             }
-            createdUnitID = unitID
         } catch {
             onboardingLog.error("start plan failed: \(String(describing: error), privacy: .public)")
             planError = "計画を保存できませんでした。もう一度押してください。"
@@ -1313,14 +1359,16 @@ final class OnboardingModel {
             problem = nextProblem(after: nil)
         }
         if problem == nil { problem = TrialProblem.problems(grade: profile.grade ?? "中3").first(where: { $0.unit == "二次方程式" }) ?? TrialProblem.problems(grade: profile.grade ?? "中3").first }
-        if [.result, .trialDone, .intent, .unit, .untilTest, .pages, .weak, .planWait, .plan, .notify].contains(start), profile.trial.isEmpty, let problem {
+        playsGradingPreview = start == .grading && SimulatorFixtures.previewScreen == "on-grading"
+        let needsTrial = [OnboardingStep.result, .trialDone, .intent, .unit, .untilTest, .pages, .weak, .planWait, .plan, .notify].contains(start)
+        if playsGradingPreview || (needsTrial && profile.trial.isEmpty), let problem {
             let wrong = ProcessInfo.processInfo.environment["STRUIS_MOCK_TIMELINE_WRONG"] == "1"
             let verdictJSON = MockTurnRunner.onboardingGrading(["answer": problem.answer, "problem_id": problem.id])
             let verdict = TrialVerdict(readable: true, grade: wrong ? "wrong" : "correct", learnerAnswer: verdictJSON["learner_answer"] as? String ?? problem.answer,
                                        comment: verdictJSON["comment"] as? String ?? "", solution: verdictJSON["solution"] as? String ?? "")
             self.verdict = verdict
             let count = start == .trialDone ? 3 : 1
-            for index in 0..<count {
+            for index in 0..<(profile.trial.isEmpty ? count : 0) {
                 profile.trial.append(TrialRecord(problemID: problem.id, label: problem.label, correct: index == 1 ? false : !wrong, learnerAnswer: verdict.learnerAnswer, comment: verdict.comment))
             }
         }
@@ -1374,7 +1422,7 @@ final class OnboardingModel {
             }
         }
         #endif
-        if start == .grading { gradingStartedAt = Date().addingTimeInterval(-4) }
+        if start == .grading { gradingStartedAt = playsGradingPreview ? Date() : Date().addingTimeInterval(-4) }
         if isClaudeAvailable() { step = start }
     }
 

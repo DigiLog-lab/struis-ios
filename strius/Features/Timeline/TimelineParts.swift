@@ -124,6 +124,7 @@ struct TimelineMark: View {
 /// 上の段のチップ(単元・時計・鎖・↺)。
 struct TimelineChip: View {
     let text: String?
+    var reviewAccent = false
     var symbol: String? = nil
     var tinted = false
 
@@ -143,7 +144,7 @@ struct TimelineChip: View {
         // ガラス自身の押下による拡大を文字に重ねず、指の追跡と倍率はチップ全体で管理する。
         .background {
             Color.clear
-                .glassEffect(.regular.interactive(), in: Capsule())
+                .glassEffect(.regular.tint(reviewAccent ? Theme.accentColor.opacity(0.22) : nil).interactive(), in: Capsule())
                 .allowsHitTesting(false)
         }
         .contentShape(Capsule())
