@@ -48,7 +48,7 @@ add('初回設定','restoring','ログイン状態を確認中')
 add('初回設定','on-reconsent','規約への再同意','-reconsent-legacy')
 for k,t in [('first','1問目'),('second','2問目'),('third','3問目'),('fourth','4問目'),('fifth','5問目'),('later','あとで解く'),('shoot','ページを撮る')]:
     add('タイムライン', k, t, only=None if k=='first' else 'phone')
-add('タイムライン','review-problem','復習',PREVIEW_SCREEN='goal',REVIEW_ENTRY='problem')
+add('タイムライン','review-problem','復習')
 add('タイムライン','scope','解く範囲','-timeline-scope-demo')
 add('タイムライン','ask','問題について質問')
 add('タイムライン','explain','解説を読む')
@@ -65,7 +65,7 @@ for k,t in [('results','ページの結果'),('correct','正解'),('wrong','不�
     add('採点と解説',k,t,only='phone' if k in ['results','partial','next'] else None)
 for k,t in [('goal','スキルの達成'),('intro','次のスキルの予告')]:
     add('採点と解説',k,t, MOCK_TIMELINE_SEED_MARKS='quad.vertex_form:oxoo',MOCK_TIMELINE_GRADED_SKILL='quad.vertex_form')
-add('採点と解説','review-goal','復習の予告',PREVIEW_SCREEN='goal')
+add('採点と解説','review-goal','復習の予告')
 add('採点と解説','settled','スキルの定着',GOAL_PREVIEW='settled')
 
 add('単元と演習', 'units', '単元一覧', START_SCREEN='units')

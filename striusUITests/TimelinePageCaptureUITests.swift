@@ -207,7 +207,7 @@ extension TimelinePageCaptureUITests {
         let app = UITestSupport.deviceApp()
         app.launchEnvironment["STRUIS_START_SCREEN"] = nil
         app.launchEnvironment.merge([
-            "STRUIS_LEDGER": "memory", "STRUIS_IOS_USE_FIXTURES": "1", "STRUIS_PREVIEW_SCREEN": "goal",
+            "STRUIS_LEDGER": "memory", "STRUIS_IOS_USE_FIXTURES": "1", "STRUIS_PREVIEW_SCREEN": "review-goal",
             "STRUIS_REVIEW_INTRO": "1", "STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo",
             "STRUIS_MOCK_TIMELINE_GRADED_SKILL": "quad.vertex_form"
         ]) { _, new in new }

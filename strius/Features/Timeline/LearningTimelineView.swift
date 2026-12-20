@@ -1684,7 +1684,7 @@ struct LearningTimelineView: View {
         guard let paper = ChatCameraPresentation.previewPaper else { return false }
         // 1問ずつ採点するiPadでは、最初の答えだけの照合ではスキルの判定が
         // 付かないことがある。既存の画面テストと同じく、必要なら次の1問まで解く。
-        let wantsGoal = screen == "goal" || screen == "intro"
+        let wantsGoal = ["goal", "intro", "review-goal", "review-problem"].contains(screen)
         let submissions = wantsGoal && !store.usesPages ? 2 : 1
         for index in 0..<submissions {
             if index > 0 {
@@ -1706,7 +1706,7 @@ struct LearningTimelineView: View {
         if wantsGoal || screen == "next" {
             await store.goNext()
             if wantsGoal {
-                if showsReviewPreview && ProcessInfo.processInfo.environment["STRUIS_REVIEW_ENTRY"] == "problem" {
+                if showsReviewPreview && screen == "review-problem" {
                     guard store.isGoalScreenPresented else { return false }
                     await store.goNext()
                     reviewStarted = true
