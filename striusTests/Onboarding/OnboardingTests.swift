@@ -397,7 +397,55 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(result.2, [1, 1])
     }
 
+    func testRestoredPairPassesOnlyTheSecondStarterByCheck() async throws {
+        let defaults = UserDefaults.standard
+        let keys = [OnboardingProfile.profileKey, OnboardingModel.draftKey]
+        let prior = keys.map { defaults.data(forKey: $0) }
+        defer { for (key, value) in zip(keys, prior) { defaults.set(value, forKey: key) } }
+        var saved = profile()
+        saved.ageBand = .adult
+        saved.route = .weak
+        saved.unit = "確率"
+        saved.secondWeakUnit = "二次方程式"
+        let names = ["確率", "二次方程式"]
+        let data = try JSONSerialization.data(withJSONObject: MockTurnRunner.onboardingPlan(["units": names]))
+        let pair = try XCTUnwrap(OnboardingTurns.parsePlan(String(decoding: data, as: UTF8.self), units: names))
+        defaults.set(try JSONEncoder().encode(pair), forKey: OnboardingModel.draftKey)
+        let model = OnboardingModel(profile: saved, records: records(), hasPlan: { true },
+                                    isClaudeAvailable: { true }, start: .plan)
+        XCTAssertEqual(model.draft, pair)
+        let ledger = try Ledger.inMemory()
+        let runner = MockTurnRunner()
+        let assets = AssetCache()
+        let turns = TurnCoordinator(ledger: ledger, assets: assets, runner: runner)
+        model.toggleCheck(3)
+        let started = await model.begin(ledger: ledger)
+        XCTAssertFalse(started)
+        XCTAssertEqual(model.problem?.answer, pair.unitPlans?[1].subunits[0].check?.answerKey)
+        model.submitAnswer(try XCTUnwrap(OnboardingModel.sampleAnswerImage()), fromInk: false,
+                           assets: assets, turns: turns, runner: runner)
+        for _ in 0..<200 {
+            if model.step != .checkGrading { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(model.checkPassed, [3: true])
+        await model.advanceCheck(ledger: ledger)
+        XCTAssertEqual(model.step, .notify)
+        let result = try await ledger.read { db in
+            let workbook = try WorkbookMachine(loading: db)
+            let passed = workbook.orderedSubunits().filter { WorkbookMachine.passedByCheck($0) }
+            let cards = try TimelineMachine(loading: db).queue
+            return (passed.compactMap { workbook.units[$0.unitId]?.title }, cards.map(\.answerKey))
+        }
+        XCTAssertEqual(result.0, ["二次方程式"])
+        XCTAssertEqual(result.1, ["1/6"])
+    }
+
     func testWeakPlanSchemasAndSingleSelection() async throws {
+        let defaults = UserDefaults.standard
+        let keys = [OnboardingProfile.profileKey, OnboardingModel.draftKey]
+        let prior = keys.map { defaults.data(forKey: $0) }
+        defer { for (key, value) in zip(keys, prior) { defaults.set(value, forKey: key) } }
         var saved = profile()
         saved.route = .weak
         saved.unit = "確率"
