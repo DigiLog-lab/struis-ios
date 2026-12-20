@@ -556,6 +556,15 @@ actor MockTurnRunner: TurnRunning {
                 ["title": "二次方程式の利用", "outcome": "文章題を式にして解ける", "n": 5, "scoring_unit": "1問ごとに正誤", "note": "",
                  "check": check("連続する 2 つの正の整数があり、それぞれを 2 乗した数の和は 85 です。2 つの整数を求めなさい。", "", "6 と 7")],
             ]
+        } else if unit == "平方根" {
+            subunits = [
+                ["title": "平方根の基本", "outcome": "正負の平方根を求められる", "n": 4, "scoring_unit": "1問ごとに正誤", "note": "",
+                 "check": check("49の平方根をすべて求めなさい。", "", "7 と -7")],
+                ["title": "平方根の練習", "outcome": "根号の中を簡単にできる", "n": 5, "scoring_unit": "1問ごとに正誤", "note": "",
+                 "check": check("次の式を簡単にしなさい。", "\\sqrt{12}", "2\\sqrt{3}")],
+                ["title": "平方根の応用", "outcome": "根号のある足し算ができる", "n": 5, "scoring_unit": "1問ごとに正誤", "note": "",
+                 "check": check("次の式を計算しなさい。", "\\sqrt{8}+\\sqrt{18}", "5\\sqrt{2}")],
+            ]
         } else if unit == "確率" {
             subunits = [
                 ["title": "確率の基本", "outcome": "同様に確からしい場合を数えられる", "n": 4, "scoring_unit": "1問ごとに正誤", "note": "",
@@ -590,13 +599,17 @@ actor MockTurnRunner: TurnRunning {
             }
             return subunit
         }
+        let first: JSONObject
+        switch unit {
+        case "確率": first = check("公平なさいころを1回投げて1が出る確率を求めなさい。", "", "1/6")
+        case "平方根": first = check("25の正の平方根を求めなさい。", "", "5")
+        default: first = check("$x = 3$ は、この方程式の解ですか。", "x^2 - 9 = 0", "はい")
+        }
         return [
             "unit_title": unit, "outcome": "\(unit)の基本問題が自力で解ける",
             "heading": "\(unit)を\(subunits.count)つに分けて進めます", "lead": "",
             "subunits": subunitsWithRefs,
-            "first_problem": unit == "確率"
-                ? ["prompt": "公平なさいころを1回投げて1が出る確率を求めなさい。", "math": "", "answer_key": "1/6"]
-                : ["prompt": "$x = 3$ は、この方程式の解ですか。", "math": "x^2 - 9 = 0", "answer_key": "はい"],
+            "first_problem": first,
         ]
     }
 

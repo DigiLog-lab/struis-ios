@@ -1710,7 +1710,7 @@ struct LearningTimelineView: View {
                     guard store.isGoalScreenPresented else { return false }
                     await store.goNext()
                     reviewStarted = true
-                    guard await waitForProblem(number: 1) else { return false }
+                    guard await waitForProblem(number: store.usesPages ? 1 : nil) else { return false }
                     return store.current?.origin == "review"
                 }
                 return store.isGoalScreenPresented

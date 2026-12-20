@@ -142,7 +142,8 @@ struct TimelineGoalResultScreen: View {
                                 .opacity(step == Self.lastStep ? 1 : 0)
                         }
                         unitProgress.opacity(isBallShown && !returning ? 1 : 0)
-                        numbers.opacity(isBallShown && !returning ? 1 : 0)
+                        // 数字は到達したスキルの記録。復習先の成績としては見せない。
+                        if !atReview { numbers.opacity(isBallShown && !returning ? 1 : 0) }
                         if announcesReview {
                             Text("次は復習です")
                                 .font(Typography.sans(size: 20, weight: .bold))

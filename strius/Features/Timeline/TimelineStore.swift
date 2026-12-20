@@ -232,6 +232,13 @@ final class TimelineStore {
         #endif
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    private nonisolated static func addPreviewReview(to machine: inout TimelineMachine) -> String {
+        machine.addReviewCard(prompt: "次の式を展開しなさい。", math: "2(x-2)^2-5", question: "",
+                              answerKey: "2x^2-8x+3", skillIDs: ["quad.expand"], level: 2, note: "")
+    }
+    #endif
+
     func isReviewProblem(_ card: TimelineCardRecord) -> Bool {
         (card.origin == "review" && card.kind == "solve") || machine.surpriseSkill(of: card) != nil
     }
@@ -1066,6 +1073,16 @@ final class TimelineStore {
             isGoalScreenPresented = true
             return
         }
+        #if DEBUG && targetEnvironment(simulator)
+        if !usesPages, isReviewWalkthrough, isGoalScreenPresented, goalReached?.skillID == "quad.vertex_form",
+           let id = await commitValue({ machine in Self.addPreviewReview(to: &machine) }) {
+            goalReached = nil
+            isGoalScreenPresented = false
+            stepUp = nil
+            show(id)
+            return
+        }
+        #endif
         let next = decided
         // 解く時間がいつもの2倍を超えても2択カードは出さない(飛ばした時と同じ理由。`skip()` を見てください)。
         // 戻った時の計算練習(#155)の × は、続けての × に数えない。
@@ -1768,8 +1785,7 @@ final class TimelineStore {
             var priority = plan.priority
             #if DEBUG && targetEnvironment(simulator)
             if previewReview {
-                let review = machine.addReviewCard(prompt: "次の式を展開しなさい。", math: "2(x-2)^2-5", question: "",
-                                                   answerKey: "2x^2-8x+3", skillIDs: ["quad.expand"], level: 2, note: "")
+                let review = Self.addPreviewReview(to: &machine)
                 priority.insert(review, at: 0)
             }
             #endif

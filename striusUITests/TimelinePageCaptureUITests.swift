@@ -199,3 +199,45 @@ extension TimelinePageCaptureUITests {
         UITestSupport.saveProbe(app, name: "review-first")
     }
 }
+
+extension TimelinePageCaptureUITests {
+    @MainActor
+    func testReviewAnnouncementAndProblemOnPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        let app = UITestSupport.deviceApp()
+        app.launchEnvironment["STRUIS_START_SCREEN"] = nil
+        app.launchEnvironment.merge([
+            "STRUIS_LEDGER": "memory", "STRUIS_IOS_USE_FIXTURES": "1", "STRUIS_PREVIEW_SCREEN": "goal",
+            "STRUIS_REVIEW_INTRO": "1", "STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo",
+            "STRUIS_MOCK_TIMELINE_GRADED_SKILL": "quad.vertex_form"
+        ]) { _, new in new }
+        app.launch()
+        defer { app.terminate() }
+        func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+        XCTAssertTrue(element("timeline-review-next").appears(timeout: 80))
+        UITestSupport.saveProbe(app, name: "review-announced")
+        app.buttons["timeline-goal-next"].firstMatch.tap()
+        XCTAssertTrue(element("timeline-review-chip").appears(timeout: 25))
+        XCTAssertTrue(element("timeline-unit-chip").label.contains("展開"))
+        XCTAssertTrue(element("timeline-prompt").label.contains("展開"))
+        UITestSupport.saveProbe(app, name: "review-problem")
+    }
+
+    @MainActor
+    func testTrialPreviewFinishesWithTwoRemaining() throws {
+        let app = UITestSupport.deviceApp(arguments: ["-reset-onboarding", "-workbook-empty"])
+        app.launchEnvironment["STRUIS_START_SCREEN"] = nil
+        app.launchEnvironment.merge([
+            "STRUIS_LEDGER": "memory", "STRUIS_IOS_USE_FIXTURES": "1", "STRUIS_PREVIEW_SCREEN": "on-grading",
+            "STRUIS_AGE_RANGE": "adult", "STRUIS_ONBOARDING_START": "grading", "STRUIS_TRIAL_USED": "1"
+        ]) { _, new in new }
+        app.launch()
+        defer { app.terminate() }
+        let another = app.buttons["onboarding-another"].firstMatch
+        XCTAssertTrue(another.appears(timeout: 35))
+        XCTAssertTrue(another.label.contains("あと2問"), another.label)
+        UITestSupport.saveProbe(app, name: "trial-result")
+        another.tap()
+        XCTAssertTrue(app.buttons["onboarding-trial-capture"].firstMatch.appears(timeout: 10))
+    }
+}
