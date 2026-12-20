@@ -979,6 +979,7 @@ struct OnboardingFlowView: View {
                 .padding(.vertical, 14)
                 .glassEffect(.regular, in: .rect(cornerRadius: 24))
                 .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("onboarding-notification-example")
                 Text("知らせる時間").font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.secondaryText).padding(.top, 4)
                 OnboardingPillGrid(options: OnboardingCatalog.reminderHours.map { "\($0):00" }, selection: "\(model.reminderHour):00") { value in
                     model.reminderHour = Int(value.prefix { $0 != ":" }) ?? 20

@@ -156,3 +156,46 @@ extension XCTestCase {
         shot("6-next-page")
     }
 }
+
+extension TimelinePageCaptureUITests {
+    @MainActor
+    func testReviewWalkthroughSkipsToAnnouncedProblem() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = UITestSupport.deviceApp()
+        app.launchEnvironment["STRUIS_START_SCREEN"] = nil
+        app.launchEnvironment.merge([
+            "STRUIS_LEDGER": "memory", "STRUIS_IOS_USE_FIXTURES": "1", "STRUIS_PREVIEW_SCREEN": "first",
+            "STRUIS_REVIEW_INTRO": "1", "STRUIS_MOCK_TIMELINE_SEED_MARKS": "quad.vertex_form:oxoo",
+            "STRUIS_MOCK_TIMELINE_GRADED_SKILL": "quad.vertex_form",
+            "STRUIS_MOCK_TIMELINE_PAGE_GRADES": "correct,correct,wrong,partial,correct"
+        ]) { _, new in new }
+        app.launch()
+        defer { app.terminate() }
+        func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+        let number = element("timeline-page-number")
+        XCTAssertTrue(number.appears(timeout: 40))
+        XCTAssertTrue(element("timeline-unit-chip").exists)
+        XCTAssertFalse(element("timeline-review-chip").exists)
+        for index in 1...4 {
+            XCTAssertTrue(number.label.contains("\(index) 問目"), number.label)
+            element("timeline-next-strip").swipeUp()
+            let changed = NSPredicate(format: "label CONTAINS %@", "\(index + 1) 問目")
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: number)], timeout: 20), .completed)
+        }
+        let grade = app.buttons["review-preview-submit"]
+        XCTAssertTrue(grade.appears(timeout: 10))
+        grade.tap()
+        let next = app.buttons["timeline-goal-next"]
+        XCTAssertTrue(next.appears(timeout: 45))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+        XCTAssertTrue(element("timeline-review-next").appears(timeout: 5))
+        UITestSupport.saveProbe(app, name: "review-skipped")
+        next.tap()
+        XCTAssertTrue(element("timeline-review-chip").appears(timeout: 25))
+        XCTAssertTrue(number.label.contains("1 問目"))
+        XCTAssertTrue(element("timeline-unit-chip").label.contains("展開"))
+        XCTAssertTrue(element("timeline-prompt").label.contains("展開"))
+        XCTAssertTrue(element("timeline-page-vessel").exists)
+        UITestSupport.saveProbe(app, name: "review-first")
+    }
+}
