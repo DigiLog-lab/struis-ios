@@ -124,7 +124,7 @@ struct TimelineProblemPanel<Content: View>: View {
             .gesture(dragGesture)
             .onTapGesture { setHeight(nil) }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(MathPlainText.readable(collapsedLine))
+            .accessibilityLabel(MathPlainText.spoken(collapsedLine))
             .accessibilityHint("押すと問題を広げる")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { setHeight(nil) }

@@ -133,6 +133,8 @@ struct OnboardingPill: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(OnboardingCatalog.spokenLabel(title))
+        .accessibilityIdentifier(title)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }

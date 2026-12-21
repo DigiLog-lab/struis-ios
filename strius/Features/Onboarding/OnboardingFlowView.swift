@@ -840,9 +840,28 @@ struct OnboardingFlowView: View {
                 ForEach(OnboardingCatalog.weakGroups(grade: model.profile.grade ?? "中3"), id: \.grade) { group in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(group.grade).font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
-                        OnboardingFlow {
-                            ForEach(group.units, id: \.self) { unit in
-                                OnboardingChip(title: unit, isSelected: model.selectedUnit == unit) { model.selectedUnit = unit }
+                            .accessibilityLabel(OnboardingCatalog.spokenLabel(group.grade))
+                        GlassEffectContainer(spacing: 4) {
+                            OnboardingFlow {
+                                ForEach(group.units, id: \.self) { unit in
+                                    let selected = model.weakSelection.contains(unit)
+                                    Button {
+                                        model.toggleWeakUnit(unit)
+                                    } label: {
+                                        Text(unit)
+                                            .font(Typography.sans(size: 14, weight: selected ? .bold : .medium))
+                                            .foregroundStyle(selected ? Theme.onAccent : Theme.primaryText)
+                                            .padding(.horizontal, 15)
+                                            .frame(minHeight: 44)
+                                            .contentShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .glassEffect(.regular.tint(selected ? Theme.accentColor : nil).interactive(), in: Capsule())
+                                    .accessibilityLabel(OnboardingCatalog.spokenLabel(unit))
+                                    .accessibilityIdentifier(unit)
+                                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                                    .disabled(!selected && model.weakSelection.count == 2)
+                                }
                             }
                         }
                     }
@@ -942,16 +961,28 @@ struct OnboardingFlowView: View {
                 OnboardingTitle(title: "勉強する時間に知らせますか", detail: "選んだ時間に、その日にやることを1つ知らせます。")
                 Text("通知の例").font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.secondaryText)
                 HStack(spacing: 12) {
-                    StruisMark(size: 34)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Struis").font(Typography.sans(size: 14, weight: .bold)).foregroundStyle(Theme.primaryText)
-                        Text(model.reminderExample).font(Typography.sans(size: 14, weight: .medium)).foregroundStyle(Theme.primaryText)
+                    StruisMark(size: 40)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("Struis").font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 0)
+                            Text("\(model.reminderHour):00")
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                        Text(model.reminderExample)
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: 0)
                 }
-                .padding(14)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1) }
+                .foregroundStyle(Theme.primaryText)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .glassEffect(.regular, in: .rect(cornerRadius: 24))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("onboarding-notification-example")
                 Text("知らせる時間").font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.secondaryText).padding(.top, 4)
                 OnboardingPillGrid(options: OnboardingCatalog.reminderHours.map { "\($0):00" }, selection: "\(model.reminderHour):00") { value in
                     model.reminderHour = Int(value.prefix { $0 != ":" }) ?? 20

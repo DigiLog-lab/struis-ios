@@ -5,14 +5,79 @@ import Foundation
 /// - 数式の吹き出しが描き終わるまでの仮の文字と、VoiceOver の読み上げ(K1)
 /// 書式をすべて再現するものではない。区切り記号と命令を外し、上付き・下付き・分数・根号を普通の文字で表す。
 nonisolated enum MathPlainText {
+    /// 整数と変数からなる簡単な式だけを読む。未対応の記号があれば式全体を従来の表記に戻す。
+    static func spokenFormula(_ latex: String) -> String {
+        let source = latex.replacingOccurrences(of: "^{2}", with: "²")
+            .replacingOccurrences(of: "^2", with: "²")
+        let names: [Character: String] = ["a": "エー", "b": "ビー", "c": "シー", "x": "エックス", "y": "ワイ", "z": "ゼット"]
+        var words: [String] = []
+        var depth = 0
+        var expectsFactor = true
+        var digits = false
+        for char in source {
+            if char.isWhitespace { digits = false; continue }
+            if char.isASCII && char.isNumber {
+                if digits {
+                    words[words.count - 1].append(char)
+                } else {
+                    guard expectsFactor else { return convert(latex) }
+                    words.append(String(char))
+                }
+                digits = true
+                expectsFactor = false
+                continue
+            }
+            digits = false
+            if char == "(" || names[char] != nil {
+                if !expectsFactor { words.append("かける") }
+                if let name = names[char] {
+                    words.append(name)
+                    expectsFactor = false
+                } else {
+                    words.append("かっこ")
+                    depth += 1
+                    expectsFactor = true
+                }
+                continue
+            }
+            guard !expectsFactor else { return convert(latex) }
+            switch char {
+            case ")" where depth > 0:
+                depth -= 1
+                words.append("かっことじ")
+            case "²" where words.last != "の二乗":
+                words.append("の二乗")
+            case "+", "-", "−", "=", "×":
+                switch char {
+                case "+": words.append("たす")
+                case "=": words.append("イコール")
+                case "×": words.append("かける")
+                default: words.append("ひく")
+                }
+                expectsFactor = true
+            default: return convert(latex)
+            }
+        }
+        guard depth == 0, !expectsFactor else { return convert(latex) }
+        return words.joined(separator: " ")
+    }
+
     /// 本文中の数式区切り(`$…$`、`$$…$$`、`\(…\)`、`\[…\]`)の中だけを文字に直し、強調の `**` を外す。
     static func readable(_ text: String) -> String {
+        readable(text, formula: convert)
+    }
+
+    static func spoken(_ text: String) -> String {
+        readable(text, formula: spokenFormula)
+    }
+
+    private static func readable(_ text: String, formula: (String) -> String) -> String {
         guard !text.isEmpty else { return text }
         var output = ""
         var index = text.startIndex
         while index < text.endIndex {
             if let (body, end) = delimited(text, at: index) {
-                output += convert(body)
+                output += formula(body)
                 index = end
                 continue
             }

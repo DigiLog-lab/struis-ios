@@ -4,6 +4,13 @@ import XCTest
 /// オンボーディング(#40): 年齢の区分、端末に残す記録、お試しの見本、続きからの再開、AI の返事の読み取り、最初のカード。
 @MainActor
 final class OnboardingTests: XCTestCase {
+    func testSpokenSubjectAndGrade() {
+        XCTAssertEqual(OnboardingCatalog.spokenLabel("中3 数学・二次方程式"), "中学3年生 数学、二次方程式")
+        XCTAssertEqual(OnboardingCatalog.spokenLabel("高1"), "高校1年生")
+        XCTAssertEqual(OnboardingCatalog.spokenLabel("中30"), "中30")
+        XCTAssertEqual(OnboardingCatalog.spokenLabel("関数 y = ax²"), "関数 ワイ イコール エー かける エックス の二乗")
+    }
+
     private func records() -> OnboardingRecords {
         OnboardingRecords(values: MirroredValues(local: MemoryValueStore(), cloud: MemoryValueStore()))
     }
@@ -344,6 +351,152 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(plan.mentionsTrial)
         XCTAssertEqual(plan.firstProblem?.math, "x^2 - 9 = 0")
         XCTAssertNil(OnboardingTurns.parsePlan(#"{"unit_title":"","outcome":"","heading":"","lead":"","subunits":[],"first_problem":{"prompt":"","math":"","answer_key":""}}"#))
+    }
+
+    @MainActor private final class PlanCounter: TurnRunning {
+        let mock = MockTurnRunner()
+        private(set) var calls = 0
+        func run(_ plan: TurnPlan, progress: @escaping @Sendable (TurnProgressEvent) -> Void) async throws -> TurnOutcome {
+            calls += 1
+            return try await mock.run(plan, progress: progress)
+        }
+        func interrupt(planID: String) async { await mock.interrupt(planID: planID) }
+    }
+
+    func testTwoWeakUnits() async throws {
+        let model = OnboardingModel(profile: profile(), records: records(), hasPlan: { true },
+                                    isClaudeAvailable: { true }, start: .weak, purpose: .unitCreation)
+        model.toggleWeakUnit("平方根")
+        model.toggleWeakUnit("確率")
+        model.toggleWeakUnit("連立方程式")
+        XCTAssertEqual(model.weakSelection, ["平方根", "確率"])
+        model.toggleWeakUnit("平方根")
+        XCTAssertEqual(model.weakSelection, ["確率"])
+        model.toggleWeakUnit("二次方程式")
+        model.commitWeakUnit()
+        let names = ["確率", "二次方程式"]
+        XCTAssertEqual(model.planRequest()["units"]?.arrayValue?.compactMap(\.stringValue), names)
+        let ledger = try Ledger.inMemory()
+        let runner = PlanCounter()
+        let assets = AssetCache()
+        let turns = TurnCoordinator(ledger: ledger, assets: assets, runner: runner)
+        model.makePlan(assets: assets, turns: turns, runner: runner)
+        for _ in 0..<200 {
+            if model.draft != nil || model.planError != nil { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let calls = runner.calls
+        XCTAssertEqual(calls, 1)
+        let draft = try XCTUnwrap(model.draft, model.planError ?? "")
+        let restored = try JSONDecoder().decode(OnboardingPlanDraft.self, from: JSONEncoder().encode(draft))
+        XCTAssertEqual(restored.unitPlans?.map(\.unitTitle), names)
+        let saved = await model.startPlan(ledger: ledger)
+        XCTAssertTrue(saved, model.planError ?? "")
+        let result = try await ledger.read { db in
+            let workbook = try WorkbookMachine(loading: db)
+            let units = workbook.units.values.sorted { $0.position < $1.position }
+            let cards = try TimelineMachine(loading: db).cards.values
+            return (units.map(\.title), units.map { workbook.orderedSubunits(unitID: $0.id).count },
+                    units.map { unit in cards.filter { $0.unitId == unit.id }.count })
+        }
+        XCTAssertEqual(result.0, names)
+        XCTAssertEqual(result.1, [3, 6])
+        XCTAssertEqual(result.2, [1, 1])
+    }
+
+    func testRestoredPairPassesOnlyTheSecondStarterByCheck() async throws {
+        let defaults = UserDefaults.standard
+        let keys = [OnboardingProfile.profileKey, OnboardingModel.draftKey]
+        let prior = keys.map { defaults.data(forKey: $0) }
+        defer { for (key, value) in zip(keys, prior) { defaults.set(value, forKey: key) } }
+        var saved = profile()
+        saved.ageBand = .adult
+        saved.route = .weak
+        saved.unit = "確率"
+        saved.secondWeakUnit = "二次方程式"
+        let names = ["確率", "二次方程式"]
+        let data = try JSONSerialization.data(withJSONObject: MockTurnRunner.onboardingPlan(["units": names]))
+        let pair = try XCTUnwrap(OnboardingTurns.parsePlan(String(decoding: data, as: UTF8.self), units: names))
+        defaults.set(try JSONEncoder().encode(pair), forKey: OnboardingModel.draftKey)
+        let model = OnboardingModel(profile: saved, records: records(), hasPlan: { true },
+                                    isClaudeAvailable: { true }, start: .plan)
+        XCTAssertEqual(model.draft, pair)
+        let ledger = try Ledger.inMemory()
+        let runner = MockTurnRunner()
+        let assets = AssetCache()
+        let turns = TurnCoordinator(ledger: ledger, assets: assets, runner: runner)
+        model.toggleCheck(3)
+        let started = await model.begin(ledger: ledger)
+        XCTAssertFalse(started)
+        XCTAssertEqual(model.problem?.answer, pair.unitPlans?[1].subunits[0].check?.answerKey)
+        model.submitAnswer(try XCTUnwrap(OnboardingModel.sampleAnswerImage()), fromInk: false,
+                           assets: assets, turns: turns, runner: runner)
+        for _ in 0..<200 {
+            if model.step != .checkGrading { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(model.checkPassed, [3: true])
+        await model.advanceCheck(ledger: ledger)
+        XCTAssertEqual(model.step, .notify)
+        let result = try await ledger.read { db in
+            let workbook = try WorkbookMachine(loading: db)
+            let passed = workbook.orderedSubunits().filter { WorkbookMachine.passedByCheck($0) }
+            let cards = try TimelineMachine(loading: db).queue
+            return (passed.compactMap { workbook.units[$0.unitId]?.title }, cards.map(\.answerKey))
+        }
+        XCTAssertEqual(result.0, ["二次方程式"])
+        XCTAssertEqual(result.1, ["1/6"])
+    }
+
+    func testWeakPlanSchemasAndSingleSelection() async throws {
+        let defaults = UserDefaults.standard
+        let keys = [OnboardingProfile.profileKey, OnboardingModel.draftKey]
+        let prior = keys.map { defaults.data(forKey: $0) }
+        defer { for (key, value) in zip(keys, prior) { defaults.set(value, forKey: key) } }
+        var saved = profile()
+        saved.route = .weak
+        saved.unit = "確率"
+        saved.secondWeakUnit = "二次方程式"
+        let restored = try JSONDecoder().decode(OnboardingProfile.self, from: JSONEncoder().encode(saved))
+        let model = OnboardingModel(profile: restored, records: records(), hasPlan: { true },
+                                    isClaudeAvailable: { true }, start: .weak)
+        XCTAssertEqual(model.weakSelection, ["確率", "二次方程式"])
+        let assets = AssetCache()
+        let pair = try await OnboardingTurns.planPlan(assets: assets, planID: LedgerID.make(), request: model.planRequest(), imagePaths: [])
+        model.toggleWeakUnit("二次方程式")
+        model.commitWeakUnit()
+        XCTAssertNil(model.planRequest()["units"])
+        XCTAssertEqual(model.planRequest()["unit"]?.stringValue, "確率")
+        let single = try await OnboardingTurns.planPlan(assets: assets, planID: LedgerID.make(), request: model.planRequest(), imagePaths: [])
+        let schema = try XCTUnwrap(pair.turn?.outputSchema)
+        let original = try XCTUnwrap(single.turn?.outputSchema)
+        XCTAssertEqual(schema["required"]?.arrayValue?.compactMap(\.stringValue), ["first", "second"])
+        XCTAssertEqual(schema["properties"]?["first"], original)
+        XCTAssertEqual(schema["properties"]?["second"], original)
+        XCTAssertEqual(schema["additionalProperties"]?.boolValue, false)
+    }
+
+    func testWeakPairRejectsIncompleteOrSwappedPlans() throws {
+        let names = ["確率", "二次方程式"]
+        var pair = MockTurnRunner.onboardingPlan(["units": names])
+        func parse(_ object: [String: Any]) throws -> OnboardingPlanDraft? {
+            let text = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+            return OnboardingTurns.parsePlan(text, units: names)
+        }
+        let draft = try XCTUnwrap(parse(pair))
+        XCTAssertEqual(draft.unitTitle(forSubunit: 2), names[0])
+        XCTAssertEqual(draft.unitTitle(forSubunit: 3), names[1])
+        XCTAssertEqual(draft.subunits[3].check, draft.unitPlans?[1].subunits.first?.check)
+        XCTAssertEqual(draft.unitPlans?[0].firstProblem?.answerKey, "1/6")
+        XCTAssertEqual(draft.unitPlans?[1].firstProblem?.answerKey, "はい")
+        XCTAssertFalse(draft.matchesSelection(names.reversed().map { $0 }))
+        for key in ["first", "second"] {
+            XCTAssertNil(try parse(pair.filter { $0.key != key }))
+        }
+        var second = try XCTUnwrap(pair["second"] as? [String: Any])
+        second.removeValue(forKey: "first_problem")
+        pair["second"] = second
+        XCTAssertNil(try parse(pair))
     }
 
     func testPlanRequestCarriesTheChoicesAndTheTrialResults() {

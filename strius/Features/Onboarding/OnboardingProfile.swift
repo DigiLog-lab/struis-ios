@@ -27,6 +27,7 @@ nonisolated struct OnboardingProfile: Codable, Hashable, Sendable {
     var route: Route?
     /// 選んだ単元(A・B)。
     var unit: String?
+    var secondWeakUnit: String?
     /// 次のテストまで(A)。
     var untilTest: String?
     /// 「いつまでに」から決めた期限の日付(「2027-01-07」。計画の画面で直した日付も)。途中で閉じても計画の画面に戻せるよう残す。
@@ -90,9 +91,10 @@ nonisolated struct OnboardingProfile: Codable, Hashable, Sendable {
     /// モデルに渡す 1 段落。空なら nil。
     var promptSummary: String? {
         let trialText = trial.isEmpty ? nil : "お試しの問題: " + trial.map { "\($0.label) \($0.correct ? "○" : "×")" }.joined(separator: "、")
+        let units = [unit, route == .weak ? secondWeakUnit : nil].compactMap { $0 }
         let lines = [
             grade.map { "学年: \($0)" }, subject.map { "科目: \($0)" }, routeText.map { "いまやりたいこと: \($0)" },
-            unit.map { "単元: \($0)" }, untilTest.map { "次のテストまで: \($0)" }, trialText,
+            units.isEmpty ? nil : "単元: " + units.joined(separator: "・"), untilTest.map { "次のテストまで: \($0)" }, trialText,
             universityTopic.map { "勉強すること: \($0)" }, universityGoal.map { "できるようになりたいこと: \($0)" },
         ].compactMap { $0 }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")

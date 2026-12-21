@@ -4,6 +4,8 @@ import SwiftUI
 struct StudyLoupe: View {
     var mathematics = false
     var width: CGFloat = 320
+    var photo: UIImage? = nil
+    var photoSize: CGSize = .zero
     @Environment(\.struisAnimatesWaiting) private var animates
     @State private var start = Date()
 
@@ -108,7 +110,7 @@ struct StudyLoupe: View {
         TimelineView(.animation(paused: !animates)) { timeline in
             Artwork(math: mathematics, point: animates
                     ? route?.position(at: timeline.date.timeIntervalSince(start)) ?? Self.targets[0]
-                    : Self.targets[0])
+                    : Self.targets[0], photo: photo, photoSize: photoSize)
         }
         .frame(width: 320, height: 224)
         .scaleEffect(width / 320)
@@ -124,6 +126,8 @@ struct StudyLoupe: View {
     struct Artwork: View {
         let math: Bool
         let point: CGPoint
+        var photo: UIImage? = nil
+        var photoSize: CGSize = .zero
         private let copper = Color(red: 0.68, green: 0.36, blue: 0.15)
         private let ink = Color(red: 0.17, green: 0.13, blue: 0.10)
         private var targets: [CGPoint] { StudyLoupe.targets }
@@ -134,11 +138,19 @@ struct StudyLoupe: View {
             let angle = 40 - (y - 100) * 0.28 + (x - 150) * 0.04
             let zoom = 1.62
             ZStack(alignment: .topLeading) {
-                symbols(focused: false)
+                if photo == nil { symbols(focused: false) }
                 handle
                     .rotationEffect(.degrees(angle), anchor: .leading)
                     .position(x: x + 50, y: y)
-                symbols(focused: true)
+                Group {
+                    if let photo {
+                        Image(uiImage: photo).resizable()
+                            .frame(width: photoSize.width, height: photoSize.height)
+                            .frame(width: 320, height: 224)
+                    } else {
+                        symbols(focused: true)
+                    }
+                }
                     .scaleEffect(zoom, anchor: UnitPoint(x: x / 320, y: y / 224))
                     .offset(x: 160 - x, y: 112 - y)
                     .frame(width: diameter, height: diameter)

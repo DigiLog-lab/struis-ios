@@ -122,7 +122,7 @@ final class ComfortProbeUITests: XCTestCase {
         var seen: [String: Int] = [:]
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if vessel.exists, vessel.label.contains("1 / 5"), hasProblem(app) { return taps }
+            if vessel.exists, vessel.label.contains("現在1問目"), hasProblem(app) { return taps }
             let prompt = element(app, "timeline-prompt")
             if let answered = answerOutsideCard(app) {
                 taps += 1
