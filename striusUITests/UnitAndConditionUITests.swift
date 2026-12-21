@@ -1,0 +1,149 @@
+import XCTest
+
+/// 実際の画面で、使い捨ての台帳とモックの出題だけを使う。
+final class UnitAndConditionUITests: XCTestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+
+    @MainActor
+    private func shot(_ app: XCUIApplication, _ name: String) throws {
+        guard let path = ProcessInfo.processInfo.environment["STRUIS_PAGE_SHOTS"] else { return }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try app.screenshot().pngRepresentation.write(to: directory.appendingPathComponent(name + ".png"))
+    }
+
+    @MainActor
+    func testRangeSelection() throws { try selectRange(large: false) }
+
+    @MainActor
+    func testLargeRangeSelection() throws { try selectRange(large: true) }
+
+    @MainActor
+    private func selectRange(large: Bool) throws {
+        let app = UITestSupport.deviceApp(arguments: large ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
+        app.launchEnvironment["STRUIS_START_SCREEN"] = nil
+        app.launchEnvironment["STRUIS_LEDGER"] = "memory"
+        app.launchEnvironment["STRUIS_ONBOARDING_START"] = "intent"
+        app.launchEnvironment["STRUIS_ONBOARDING_GRADE"] = "中3"
+        app.launch()
+        let range = app.buttons["onboarding-intent-range"].firstMatch
+        XCTAssertTrue(range.appears(timeout: 20))
+        range.tap()
+        let next = app.buttons["onboarding-unit-next"].firstMatch
+        XCTAssertTrue(next.appears(timeout: 10))
+        XCTAssertFalse(next.isEnabled)
+        let prefix = large ? "large" : "on-unit"
+        try shot(app, prefix + "-empty")
+        var previous: XCUIElement?
+        for (index, title) in ["式の展開と因数分解", "相似な図形", "標本調査"].enumerated() {
+            let row = app.buttons[title].firstMatch
+            for _ in 0..<5 where !row.isHittable { app.swipeUp() }
+            XCTAssertTrue(row.isHittable)
+            row.tap()
+            XCTAssertTrue(row.isSelected)
+            if let previous, previous.exists { XCTAssertFalse(previous.isSelected) }
+            XCTAssertTrue(next.isEnabled)
+            try shot(app, prefix + "-\(index)")
+            previous = row
+        }
+        next.tap()
+        XCTAssertTrue(app.buttons["2週間くらい"].firstMatch.appears(timeout: 5))
+        app.buttons["onboarding-back"].firstMatch.tap()
+        XCTAssertTrue(next.appears(timeout: 5))
+        XCTAssertTrue(next.isEnabled)
+    }
+
+    @MainActor
+    func testHeavyScroll() throws {
+        let app = UITestSupport.deviceApp(arguments: ["-skip-onboarding", "-persona-heavy"])
+        app.launchEnvironment["STRUIS_LEDGER"] = "memory"
+        app.launch()
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workbook-unit-card-'"))
+        XCTAssertTrue(cards.firstMatch.appears(timeout: 25))
+        try shot(app, "heavy")
+        let y = cards.firstMatch.frame.minY
+        cards.firstMatch.swipeUp()
+        XCTAssertLessThan(cards.firstMatch.frame.minY, y)
+        try shot(app, "heavy-scroll")
+    }
+
+    @MainActor
+    func testSwipeBetweenListsAndDeleteParent() throws {
+        let app = UITestSupport.deviceApp()
+        app.launchEnvironment["STRUIS_LEDGER"] = "memory"
+        app.launchEnvironment["STRUIS_UNIT_DELETION_UI_TEST"] = "1"
+        app.launchEnvironment["STRUIS_IOS_USE_FIXTURES"] = "0"
+        app.launchEnvironment["STRUIS_DEV_AUTH_BYPASS"] = "1"
+        app.launch()
+        let card = app.buttons["workbook-unit-card-unit-1"].firstMatch
+        let now = app.buttons["workbook-subunit-sub-1"].firstMatch
+        let delete = app.buttons.matching(identifier: "削除")
+        let alert = app.alerts["単元を削除しますか？"]
+        XCTAssertTrue(card.appears(timeout: 20))
+        XCTAssertTrue(now.isHittable)
+        try shot(app, "swipe-0")
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -20, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertEqual(delete.count, 0)
+        card.swipeLeft()
+        XCTAssertTrue(delete.firstMatch.isHittable)
+        XCTAssertFalse(alert.exists)
+        try shot(app, "swipe-1")
+        card.swipeRight()
+        XCTAssertEqual(delete.count, 0)
+        try shot(app, "swipe-2")
+        card.swipeLeft()
+        now.swipeLeft()
+        XCTAssertEqual(delete.count, 1)
+        XCTAssertTrue(now.frame.contains(CGPoint(x: now.frame.midX, y: delete.firstMatch.frame.midY)))
+        try shot(app, "swipe-3")
+        delete.firstMatch.tap()
+        XCTAssertTrue(alert.appears(timeout: 5))
+        XCTAssertTrue(alert.staticTexts.element(matching: NSPredicate(format: "label CONTAINS '二次関数'")).exists)
+        try shot(app, "swipe-4")
+        alert.buttons["キャンセル"].tap()
+        XCTAssertTrue(card.exists && now.exists)
+        try shot(app, "swipe-5")
+        now.swipeLeft()
+        delete.firstMatch.tap()
+        alert.buttons["削除"].tap()
+        XCTAssertTrue(app.buttons["単元を作る"].firstMatch.appears(timeout: 20))
+        XCTAssertFalse(card.exists || now.exists)
+        try shot(app, "swipe-6")
+    }
+
+    @MainActor
+    func testNextProblemAndHowto() throws { try openHowto(number: 2) }
+
+    @MainActor
+    func testThirdProblemAndHowto() throws { try openHowto(number: 3) }
+
+    @MainActor
+    private func openHowto(number: Int) throws {
+        let app = UITestSupport.deviceApp()
+        app.launchEnvironment["STRUIS_START_SCREEN"] = nil
+        app.launchEnvironment["STRUIS_LEDGER"] = "memory"
+        app.launch()
+        func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+        XCTAssertTrue(element("timeline-prompt").appears(timeout: 40))
+        if number == 2 { try shot(app, "first") }
+        element("timeline-next-strip").swipeUp()
+        XCTAssertTrue(element("timeline-previous").appears(timeout: 10))
+        if number == 2 {
+            try shot(app, "second")
+        } else {
+            element("timeline-next-strip").swipeUp()
+            try shot(app, "third")
+        }
+        let open = app.buttons["timeline-howto-open"].firstMatch
+        XCTAssertTrue(open.appears(timeout: 5))
+        open.tap()
+        let solve = app.buttons["timeline-howto-solve"].firstMatch
+        XCTAssertTrue(solve.appears(timeout: 5))
+        try shot(app, "howto-\(number)")
+        solve.tap()
+        XCTAssertTrue(element("timeline-prompt").appears(timeout: 10))
+        XCTAssertFalse(solve.exists)
+        try shot(app, "same-form-\(number)")
+    }
+}
