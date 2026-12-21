@@ -527,6 +527,14 @@ struct WorkbookHomeView: View {
     }
 }
 
+/// 行と削除ボタンは幅が異なる。減速後の位置を、隠した位置か全開位置の近い方に揃える。
+private struct WorkbookSwipeTarget: ScrollTargetBehavior {
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        let travel = max(0, context.contentSize.width - context.containerSize.width)
+        target.rect.origin.x = target.rect.minX > travel / 2 ? travel : 0
+    }
+}
+
 /// 「いま」と「すべて」の行。最後までスワイプしても、削除の確認はボタンを押すまで開かない。
 private struct WorkbookSwipeRow<Content: View>: View {
     let destination: WorkbookDestination
@@ -555,17 +563,17 @@ private struct WorkbookSwipeRow<Content: View>: View {
                 .accessibilityHidden(revealedRow != destination)
                 .padding(.trailing, 20)
             }
-            .scrollTargetLayout()
         }
         .scrollIndicators(.hidden)
         // iPad の短い列が隣の列の高さまで伸びても、カードの上下に空きができないようにする。
         .fixedSize(horizontal: false, vertical: true)
-        .scrollTargetBehavior(.viewAligned)
+        .scrollTargetBehavior(WorkbookSwipeTarget())
         .scrollPosition($position)
         .scrollClipDisabled()
         .mask(Rectangle().padding(.vertical, -24))
         .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.x > 0
+            // 指がわずかに動いただけのときは、削除ボタンを読み上げ対象にしない。
+            geometry.contentOffset.x > (geometry.contentSize.width - geometry.containerSize.width) / 2
         } action: { _, revealed in
             if revealed { revealedRow = destination }
             else if revealedRow == destination { revealedRow = nil }
