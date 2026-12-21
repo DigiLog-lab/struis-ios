@@ -1,0 +1,21 @@
+phone
+8e729205e383ecbcb9c044ed4f968cb420e84fd7
+starting tests
+start 113503
+finish 114703
+Test Case '-[striusUITests.UnitAndConditionUITests testSwipeBetweenListsAndDeleteParent]' passed (141.735 seconds).
+** TEST SUCCEEDED **
+pad
+8e729205e383ecbcb9c044ed4f968cb420e84fd7
+starting tests
+start 114706
+finish 115129
+Test Case '-[striusUITests.UnitAndConditionUITests testSwipeBetweenListsAndDeleteParent]' passed (158.826 seconds).
+** TEST EXECUTE SUCCEEDED **
+phone2
+8e729205e383ecbcb9c044ed4f968cb420e84fd7
+starting tests
+start 115129
+finish 115413
+Test Case '-[striusUITests.UnitAndConditionUITests testSwipeBetweenListsAndDeleteParent]' passed (102.780 seconds).
+** TEST EXECUTE SUCCEEDED **
