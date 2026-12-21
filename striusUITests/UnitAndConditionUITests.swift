@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// 実際の画面で、使い捨ての台帳とモックの出題だけを使う。
@@ -125,14 +126,28 @@ final class UnitAndConditionUITests: XCTestCase {
         app.launchEnvironment["STRUIS_LEDGER"] = "memory"
         app.launch()
         func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+        func advance() {
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                let ink = element("timeline-ink")
+                XCTAssertTrue(ink.appears(timeout: 10))
+                ink.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.45))
+                    .press(forDuration: 0.05, thenDragTo: ink.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+                app.buttons["timeline-send"].pullUp()
+                let next = app.buttons["timeline-next"]
+                XCTAssertTrue(next.appears(timeout: 40))
+                next.tap()
+            } else {
+                element("timeline-next-strip").swipeUp()
+            }
+        }
         XCTAssertTrue(element("timeline-prompt").appears(timeout: 40))
         if number == 2 { try shot(app, "first") }
-        element("timeline-next-strip").swipeUp()
+        advance()
         XCTAssertTrue(element("timeline-previous").appears(timeout: 10))
         if number == 2 {
             try shot(app, "second")
         } else {
-            element("timeline-next-strip").swipeUp()
+            advance()
             try shot(app, "third")
         }
         let open = app.buttons["timeline-howto-open"].firstMatch
