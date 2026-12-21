@@ -10,6 +10,8 @@ final class UnitAndConditionUITests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["STRUIS_PAGE_SHOTS"] else { return }
         let directory = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // タイムラインのカード切替とガラスの動きが収まった画面を残す。
+        Thread.sleep(forTimeInterval: 1)
         try app.screenshot().pngRepresentation.write(to: directory.appendingPathComponent(name + ".png"))
     }
 
@@ -59,12 +61,16 @@ final class UnitAndConditionUITests: XCTestCase {
         let app = UITestSupport.deviceApp(arguments: ["-skip-onboarding", "-persona-heavy"])
         app.launchEnvironment["STRUIS_LEDGER"] = "memory"
         app.launch()
-        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workbook-unit-card-'"))
-        XCTAssertTrue(cards.firstMatch.appears(timeout: 25))
+        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'workbook-subunit-'"))
+        XCTAssertTrue(rows.firstMatch.appears(timeout: 35))
         try shot(app, "heavy")
-        let y = cards.firstMatch.frame.minY
-        cards.firstMatch.swipeUp()
-        XCTAssertLessThan(cards.firstMatch.frame.minY, y)
+        let first = app.descendants(matching: .any)[rows.firstMatch.identifier].firstMatch
+        let y = first.frame.minY
+        app.swipeUp()
+        XCTAssertTrue(!first.exists || first.frame.minY < y)
+        let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'workbook-unit-card-'"))
+        for _ in 0..<6 where !cards.firstMatch.isHittable { app.swipeUp() }
+        XCTAssertTrue(cards.firstMatch.isHittable)
         try shot(app, "heavy-scroll")
     }
 
