@@ -148,7 +148,10 @@ final class UnitAndConditionUITests: XCTestCase {
         now.swipeLeft()
         delete.firstMatch.tap()
         alert.buttons["削除"].tap()
-        XCTAssertTrue(app.buttons["単元を作る"].firstMatch.appears(timeout: 20))
+        // 「単元を作る」は削除前のヘッダーにもある。台帳更新による両方の行の消失を待つ。
+        XCTAssertTrue(card.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(now.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["単元を作る"].firstMatch.appears(timeout: 5))
         XCTAssertFalse(card.exists || now.exists)
         try shot(app, "swipe-6")
     }
