@@ -188,6 +188,15 @@ final class UnitAndConditionUITests: XCTestCase {
         let solve = app.buttons["timeline-howto-solve"].firstMatch
         XCTAssertTrue(solve.appears(timeout: 5))
         try shot(app, "howto-\(number)")
+        XCTAssertTrue(solve.isHittable)
+        XCTAssertLessThanOrEqual(solve.frame.maxY, app.frame.maxY)
+        if number == 3, app.frame.height < 750 {
+            let steps = app.scrollViews["timeline-howto-steps"].firstMatch
+            let before = solve.frame
+            steps.swipeUp()
+            XCTAssertEqual(solve.frame, before)
+            try shot(app, "howto-scrolled")
+        }
         solve.tap()
         XCTAssertTrue(element("timeline-prompt").appears(timeout: 10))
         XCTAssertFalse(solve.exists)

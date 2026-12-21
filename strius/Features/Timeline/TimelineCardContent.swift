@@ -200,7 +200,7 @@ struct TimelineHowtoView: View {
     private var cases: [LedgerJSON] { card.payload["howto"]?["diagram"]?["cases"]?.arrayValue ?? [] }
     private var steps: [String] { card.payload["steps"]?.arrayValue?.compactMap(\.stringValue) ?? [] }
 
-    var body: some View {
+    private var explanation: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 8) {
                 TimelineChip(text: "確認", symbol: TimelineSymbol.book, tinted: true)
@@ -259,7 +259,17 @@ struct TimelineHowtoView: View {
                     .background(Theme.hairline, in: Capsule())
                 }
             }
-            Spacer(minLength: 16)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            // 小さい画面では手順だけをスクロールし、次に進む操作は常に押せる位置に置く。
+            ScrollView {
+                explanation.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .accessibilityIdentifier("timeline-howto-steps")
             HStack(spacing: 12) {
                 Button { Task { await store.solveSameForm() } } label: {
                     Label("同じ形を 1 問解く", systemImage: TimelineSymbol.next)
