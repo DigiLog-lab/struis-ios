@@ -1,0 +1,14 @@
+reference
+8e729205e383ecbcb9c044ed4f968cb420e84fd7
+starting tests
+start 115429
+finish 115751
+Test Case '-[striusUITests.UnitAndConditionUITests testNextProblemAndHowto]' passed (57.482 seconds).
+** TEST SUCCEEDED **
+reference2
+8e729205e383ecbcb9c044ed4f968cb420e84fd7
+starting tests
+start 115751
+finish 115954
+Test Case '-[striusUITests.UnitAndConditionUITests testNextProblemAndHowto]' passed (64.551 seconds).
+** TEST EXECUTE SUCCEEDED **
