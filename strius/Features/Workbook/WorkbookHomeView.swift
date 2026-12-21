@@ -159,6 +159,7 @@ struct WorkbookHomeView: View {
     /// タイムラインの上に重ねている時、左上の「タイムライン」で閉じて戻る(Issue #46)。中身は変えない。
     var onCloseTimeline: (() -> Void)? = nil
     @State private var deletionTarget: WorkbookUnitDTO?
+    @State private var revealedRow: WorkbookDestination?
 
     private func remove(_ id: String) {
         Task {
@@ -367,13 +368,9 @@ struct WorkbookHomeView: View {
                 emptyLine("まだありません")
             } else {
                 ForEach(now) { subunit in
-                    Button {
-                        coordinator.open(.subunit(subunit.id))
-                    } label: {
+                    unitLink(.subunit(subunit.id), unit: store.units[subunit.unitId]) {
                         WorkbookSubunitRow(subunit: subunit, showsUnitTitle: true)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 20)
                 }
             }
         }
@@ -470,27 +467,44 @@ struct WorkbookHomeView: View {
                 emptyLine("まだありません")
             } else {
                 ForEach(units) { unit in
-                    Button {
-                        coordinator.open(.unit(unit.id))
-                    } label: {
+                    unitLink(.unit(unit.id), unit: unit) {
                         WorkbookUnitCard(unit: unit)
+                            .accessibilityIdentifier("workbook-unit-card-\(unit.id)")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(store.deletingUnitID == unit.id)
-                    .contextMenu {
-                        Button("削除", role: .destructive) { deletionTarget = unit }
-                    }
-                    .accessibilityAction(named: "削除") { deletionTarget = unit }
                     .overlay(alignment: .bottomTrailing) {
                         if store.deletingUnitID == unit.id {
                             HStack { ProgressView(); Text("削除中…") }
                                 .font(.callout).padding(12).background(.regularMaterial, in: Capsule()).padding(8)
                         }
                     }
-                    .accessibilityIdentifier("workbook-unit-card-\(unit.id)")
-                    .padding(.horizontal, 20)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func unitLink(_ destination: WorkbookDestination, unit: WorkbookUnitDTO?, @ViewBuilder label: () -> some View) -> some View {
+        let link = Button {
+            if revealedRow != nil { revealedRow = nil }
+            else { coordinator.open(destination) }
+        } label: { label() }
+        .buttonStyle(.plain)
+
+        if let unit {
+            let requestDeletion = {
+                revealedRow = nil
+                deletionTarget = unit
+            }
+            WorkbookSwipeRow(destination: destination, revealedRow: $revealedRow, requestDeletion: requestDeletion) {
+                link
+                    .contextMenu {
+                        Button("削除", role: .destructive) { requestDeletion() }
+                    }
+                    .accessibilityAction(named: "削除", requestDeletion)
+            }
+            .disabled(store.deletingUnitID == unit.id)
+        } else {
+            link.padding(.horizontal, 20)
         }
     }
 
@@ -510,6 +524,55 @@ struct WorkbookHomeView: View {
             .font(Typography.body)
             .foregroundStyle(Theme.tertiaryText)
             .padding(.horizontal, 20)
+    }
+}
+
+/// 「いま」と「すべて」の行。最後までスワイプしても、削除の確認はボタンを押すまで開かない。
+private struct WorkbookSwipeRow<Content: View>: View {
+    let destination: WorkbookDestination
+    @Binding var revealedRow: WorkbookDestination?
+    let requestDeletion: () -> Void
+    @ViewBuilder let content: Content
+    @State private var position = ScrollPosition(edge: .leading)
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+                content
+                    .padding(.horizontal, 20)
+                    .containerRelativeFrame(.horizontal)
+                Button {
+                    requestDeletion()
+                } label: {
+                    Text("削除")
+                        .font(Typography.bodyEmphasized)
+                        .foregroundStyle(.white)
+                        .frame(width: 76)
+                        .frame(maxHeight: .infinity)
+                        .background(.red, in: .rect(cornerRadius: Theme.Radius.card))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(revealedRow != destination)
+                .padding(.trailing, 20)
+            }
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition($position)
+        .scrollClipDisabled()
+        .mask(Rectangle().padding(.vertical, -24))
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.x > 0
+        } action: { _, revealed in
+            if revealed { revealedRow = destination }
+            else if revealedRow == destination { revealedRow = nil }
+        }
+        .onChange(of: revealedRow) { old, new in
+            if old == destination, new != destination {
+                withAnimation(.snappy) { position.scrollTo(edge: .leading) }
+            }
+        }
     }
 }
 

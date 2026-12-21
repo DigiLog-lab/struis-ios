@@ -76,7 +76,7 @@ struct TimelineProblemView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: TimelineSymbol.past).font(.system(size: 12, weight: .semibold))
                     Text("前は").font(Typography.sans(size: 13, weight: .medium))
-                    TimelineRichText(text: previous, size: 13, color: Theme.secondaryText)
+                    TimelineRichText(text: TimelinePlainMath.inlineConditions(previous), size: 13, color: Theme.secondaryText)
                 }
                 .foregroundStyle(Theme.secondaryText)
                 .accessibilityIdentifier("timeline-previous")
@@ -215,7 +215,8 @@ struct TimelineHowtoView: View {
             }
             if !card.math.isEmpty { TimelineMath(latex: card.math, size: 22) }
             if !card.question.isEmpty || card.math.isEmpty {
-                TimelineRichText(text: card.question.isEmpty ? card.prompt : card.question, size: 17, weight: .bold)
+                let question = TimelinePlainMath.inlineConditions(card.question.isEmpty ? card.prompt : card.question)
+                TimelineRichText(text: TimelineLineGlue.apply(question), size: 17, weight: .bold)
             }
             ForEach(Array(card.skills.enumerated()), id: \.offset) { index, skill in
                 if store.isNewSkill(skill) {
