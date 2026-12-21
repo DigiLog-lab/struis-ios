@@ -4,6 +4,19 @@ import Foundation
 nonisolated enum OnboardingCatalog {
     static let grades = ["中1", "中2", "中3", "高1", "高2", "高3"]
 
+    /// 表示・保存する短い学年名は変えず、読み上げだけを展開する。
+    static func spokenLabel(_ label: String) -> String {
+        var subject = label
+        if let grade = grades.first(where: { label == $0 || label.hasPrefix($0 + " ") }) {
+            let school = grade.hasPrefix("中") ? "中学" : "高校"
+            subject = school + String(grade.dropFirst()) + "年生" + String(label.dropFirst(grade.count))
+        }
+        if subject.contains("y = ax²") {
+            subject = subject.replacingOccurrences(of: "y = ax²", with: MathPlainText.spokenFormula("y = ax²"))
+        }
+        return subject.replacingOccurrences(of: "・", with: "、")
+    }
+
     /// 学年ごとの単元(A:「どの単元ですか」)。
     static func units(grade: String) -> [String] {
         switch grade {

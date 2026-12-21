@@ -308,6 +308,7 @@ extension UnitCreationUITests {
         let third = button("相似な図形")
         let next = button("onboarding-weak-next")
         XCTAssertTrue(first.appears(timeout: 10))
+        XCTAssertEqual(button("関数 y = ax²").label, "関数 ワイ イコール エー かける エックス の二乗")
         XCTAssertFalse(next.isEnabled)
         first.tap()
         second.tap()

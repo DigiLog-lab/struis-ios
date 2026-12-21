@@ -345,6 +345,7 @@ struct TrialProblemCard: View {
     var body: some View {
         VStack(alignment: compact ? .center : .leading, spacing: compact ? 8 : 14) {
             Text(problem.label).font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.secondaryText)
+                .accessibilityLabel(OnboardingCatalog.spokenLabel(problem.label))
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !compact || problem.math.isEmpty {
                 TimelineRichText(text: problem.prompt, size: compact ? 13 : 15, color: compact ? Theme.secondaryText : Theme.primaryText)
@@ -568,9 +569,13 @@ struct OnboardingTrialDoneView: View {
                 OnboardingTitle(title: "お試しの3問を解き終えました")
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        Text(records.last?.label ?? "\(model.profile.grade ?? "") 数学").font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.secondaryText)
+                        let subject = records.last?.label ?? "\(model.profile.grade ?? "") 数学"
+                        let correct = records.filter(\.correct).count
+                        Text(subject).font(Typography.sans(size: 12, weight: .medium)).foregroundStyle(Theme.secondaryText)
+                            .accessibilityLabel(OnboardingCatalog.spokenLabel(subject))
                         Spacer()
-                        Text("\(records.filter(\.correct).count) / \(OnboardingRecords.trialLimit)").font(Typography.sans(size: 16, weight: .bold)).foregroundStyle(Theme.primaryText)
+                        Text("\(correct) / \(OnboardingRecords.trialLimit)").font(Typography.sans(size: 16, weight: .bold)).foregroundStyle(Theme.primaryText)
+                            .accessibilityLabel("\(OnboardingRecords.trialLimit)問中、\(correct)問正解")
                     }
                     let answers = Array(records)
                     HStack(spacing: 8) {

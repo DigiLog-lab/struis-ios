@@ -43,7 +43,7 @@ extension XCTestCase {
         // ⑴: ページの器(1 / 5)と「あとで」。自分で丸付けの「答え」は出ない。
         let vessel = element("timeline-page-vessel")
         XCTAssertTrue(vessel.appears(timeout: 40), "ページの器が出ない")
-        XCTAssertEqual(vessel.label, "このページの 1 / 5 問目")
+        XCTAssertEqual(vessel.label, "このページは全5問、現在1問目")
         XCTAssertTrue(app.buttons["timeline-later"].exists, "「あとで」が出ない")
         XCTAssertFalse(app.buttons["timeline-answer"].exists, "iPhone のページの間に自分で丸付けの「答え」が出た")
         XCTAssertTrue(element("timeline-page-number").exists, "番号のチップが出ない")
@@ -59,12 +59,12 @@ extension XCTestCase {
             if app.buttons["timeline-capture"].exists { break }
             if vessel.exists {
                 // ⑵〜⑷ の画面も撮る(⑴ は上で撮った)。
-                if let number = (2...4).first(where: { vessel.label.contains("\($0) / 5") }), !shotNumbers.contains(number) {
+                if let number = (2...4).first(where: { vessel.label.contains("現在\($0)問目") }), !shotNumbers.contains(number) {
                     shotNumbers.insert(number)
                     sleep(1)
                     shot("1-page-\(number)")
                 }
-                if !postponed, vessel.label.contains("2 / 5") {
+                if !postponed, vessel.label.contains("現在2問目") {
                     app.buttons["timeline-later"].tap()
                     postponed = true
                 } else {
@@ -152,7 +152,7 @@ extension XCTestCase {
             if let out { try? app.debugDescription.write(toFile: out + "/6-tree.txt", atomically: true, encoding: .utf8) }
         }
         XCTAssertTrue(advanced, "次のページに進まない")
-        XCTAssertEqual(vessel.label, "このページの 1 / 5 問目")
+        XCTAssertEqual(vessel.label, "このページは全5問、現在1問目")
         shot("6-next-page")
     }
 }
@@ -193,9 +193,10 @@ extension TimelinePageCaptureUITests {
         next.tap()
         XCTAssertTrue(element("timeline-review-chip").appears(timeout: 25))
         XCTAssertTrue(number.label.contains("1 問目"))
-        XCTAssertTrue(element("timeline-unit-chip").label.contains("展開"))
+        XCTAssertEqual(element("timeline-unit-chip").label, "二次関数、展開")
+        XCTAssertEqual(element("timeline-math").label, "2 かける かっこ エックス ひく 2 かっことじ の二乗 ひく 5")
         XCTAssertTrue(element("timeline-prompt").label.contains("展開"))
-        XCTAssertTrue(element("timeline-page-vessel").exists)
+        XCTAssertEqual(element("timeline-page-vessel").value as? String, "復習の水位、50パーセント")
         UITestSupport.saveProbe(app, name: "review-first")
     }
 }
@@ -218,7 +219,8 @@ extension TimelinePageCaptureUITests {
         UITestSupport.saveProbe(app, name: "review-announced")
         app.buttons["timeline-goal-next"].firstMatch.tap()
         XCTAssertTrue(element("timeline-review-chip").appears(timeout: 25))
-        XCTAssertTrue(element("timeline-unit-chip").label.contains("展開"))
+        XCTAssertEqual(element("timeline-unit-chip").label, "二次関数、展開")
+        XCTAssertEqual(element("timeline-math").label, "2 かける かっこ エックス ひく 2 かっことじ の二乗 ひく 5")
         XCTAssertTrue(element("timeline-prompt").label.contains("展開"))
         UITestSupport.saveProbe(app, name: "review-problem")
     }

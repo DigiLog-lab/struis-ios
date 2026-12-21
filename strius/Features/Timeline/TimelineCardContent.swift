@@ -111,7 +111,9 @@ struct TimelineProblemView: View {
                     .layoutPriority(1)
             }
             if pageNumber != nil || store.isReviewProblem(card) {
-                TimelineChip(text: store.unitChip(for: card) ?? card.typeName, tinted: true)
+                let unit = store.unitChip(for: card) ?? card.typeName
+                TimelineChip(text: unit, tinted: true)
+                    .accessibilityLabel(unit.replacingOccurrences(of: "・", with: "、"))
                     .accessibilityIdentifier("timeline-unit-chip")
             } else {
                 additionalChips
@@ -139,7 +141,9 @@ struct TimelineProblemView: View {
             } else if card.origin == "variant" {
                 TimelineChip(text: "数値を変えて", symbol: TimelineSymbol.variant, tinted: true)
             } else if let unit = store.unitChip(for: card) {
-                TimelineChip(text: unit, tinted: true).accessibilityIdentifier("timeline-unit-chip")
+                TimelineChip(text: unit, tinted: true)
+                    .accessibilityLabel(unit.replacingOccurrences(of: "・", with: "、"))
+                    .accessibilityIdentifier("timeline-unit-chip")
             }
             if card.level <= 1 || card.origin == "rapid" || card.origin == "history" {
                 TimelineChip(text: "\(card.estimatedSeconds)秒", symbol: TimelineSymbol.clock)

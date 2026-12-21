@@ -4,6 +4,13 @@ import XCTest
 /// オンボーディング(#40): 年齢の区分、端末に残す記録、お試しの見本、続きからの再開、AI の返事の読み取り、最初のカード。
 @MainActor
 final class OnboardingTests: XCTestCase {
+    func testSpokenSubjectAndGrade() {
+        XCTAssertEqual(OnboardingCatalog.spokenLabel("中3 数学・二次方程式"), "中学3年生 数学、二次方程式")
+        XCTAssertEqual(OnboardingCatalog.spokenLabel("高1"), "高校1年生")
+        XCTAssertEqual(OnboardingCatalog.spokenLabel("中30"), "中30")
+        XCTAssertEqual(OnboardingCatalog.spokenLabel("関数 y = ax²"), "関数 ワイ イコール エー かける エックス の二乗")
+    }
+
     private func records() -> OnboardingRecords {
         OnboardingRecords(values: MirroredValues(local: MemoryValueStore(), cloud: MemoryValueStore()))
     }

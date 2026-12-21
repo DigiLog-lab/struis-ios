@@ -65,7 +65,11 @@ struct TimelinePageVessel: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("このページの \(number) / \(TimelinePageRules.size) 問目")
+        .accessibilityLabel("このページは全\(TimelinePageRules.size)問、現在\(number)問目")
+        .accessibilityValue(reviewLevel.map { level in
+            let percent = Int((100 * level / TimelineGoalResultScreen.fullLevel).rounded())
+            return Text("復習の水位、\(percent)パーセント")
+        } ?? Text(""))
         .accessibilityIdentifier("timeline-page-vessel")
     }
 }

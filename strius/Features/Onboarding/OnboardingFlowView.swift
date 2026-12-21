@@ -840,6 +840,7 @@ struct OnboardingFlowView: View {
                 ForEach(OnboardingCatalog.weakGroups(grade: model.profile.grade ?? "中3"), id: \.grade) { group in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(group.grade).font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
+                            .accessibilityLabel(OnboardingCatalog.spokenLabel(group.grade))
                         GlassEffectContainer(spacing: 4) {
                             OnboardingFlow {
                                 ForEach(group.units, id: \.self) { unit in
@@ -856,6 +857,8 @@ struct OnboardingFlowView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .glassEffect(.regular.tint(selected ? Theme.accentColor : nil).interactive(), in: Capsule())
+                                    .accessibilityLabel(OnboardingCatalog.spokenLabel(unit))
+                                    .accessibilityIdentifier(unit)
                                     .accessibilityAddTraits(selected ? [.isSelected] : [])
                                     .disabled(!selected && model.weakSelection.count == 2)
                                 }
