@@ -368,7 +368,7 @@ struct WorkbookHomeView: View {
                 emptyLine("まだありません")
             } else {
                 ForEach(now) { subunit in
-                    unitLink(.subunit(subunit.id), unit: store.units[subunit.unitId]) {
+                    unitLink(.subunit(subunit.id), unit: store.units[subunit.unitId], identifier: "workbook-subunit-\(subunit.id)") {
                         WorkbookSubunitRow(subunit: subunit, showsUnitTitle: true)
                     }
                 }
@@ -467,15 +467,8 @@ struct WorkbookHomeView: View {
                 emptyLine("まだありません")
             } else {
                 ForEach(units) { unit in
-                    unitLink(.unit(unit.id), unit: unit) {
+                    unitLink(.unit(unit.id), unit: unit, identifier: "workbook-unit-card-\(unit.id)") {
                         WorkbookUnitCard(unit: unit)
-                            .accessibilityIdentifier("workbook-unit-card-\(unit.id)")
-                    }
-                    .overlay(alignment: .bottomTrailing) {
-                        if store.deletingUnitID == unit.id {
-                            HStack { ProgressView(); Text("削除中…") }
-                                .font(.callout).padding(12).background(.regularMaterial, in: Capsule()).padding(8)
-                        }
                     }
                 }
             }
@@ -483,7 +476,7 @@ struct WorkbookHomeView: View {
     }
 
     @ViewBuilder
-    private func unitLink(_ destination: WorkbookDestination, unit: WorkbookUnitDTO?, @ViewBuilder label: () -> some View) -> some View {
+    private func unitLink(_ destination: WorkbookDestination, unit: WorkbookUnitDTO?, identifier: String, @ViewBuilder label: () -> some View) -> some View {
         let link = Button {
             if revealedRow != nil { revealedRow = nil }
             else { coordinator.open(destination) }
@@ -501,10 +494,17 @@ struct WorkbookHomeView: View {
                         Button("削除", role: .destructive) { requestDeletion() }
                     }
                     .accessibilityAction(named: "削除", requestDeletion)
+                    .accessibilityIdentifier(identifier)
             }
             .disabled(store.deletingUnitID == unit.id)
+            .overlay(alignment: .bottomTrailing) {
+                if store.deletingUnitID == unit.id {
+                    HStack { ProgressView(); Text("削除中…") }
+                        .font(.callout).padding(12).background(.regularMaterial, in: Capsule()).padding(8)
+                }
+            }
         } else {
-            link.padding(.horizontal, 20)
+            link.accessibilityIdentifier(identifier).padding(.horizontal, 20)
         }
     }
 
