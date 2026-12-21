@@ -1,0 +1,31 @@
+repeat
+79d8f23aea9e763a1a07bf421c985342358256b3
+starting tests
+start 111614
+finish 111918
+Test Case '-[striusUITests.UnitAndConditionUITests testSwipeBetweenListsAndDeleteParent]' passed (122.717 seconds).
+** TEST EXECUTE SUCCEEDED **
+repeat-pad
+79d8f23aea9e763a1a07bf421c985342358256b3
+starting tests
+start 111918
+finish 112344
+~/work/struis-ios/struis-ios/striusUITests/UnitAndConditionUITests.swift:148: error: -[striusUITests.UnitAndConditionUITests testSwipeBetweenListsAndDeleteParent] : XCTAssertFalse failed
+Test Case '-[striusUITests.UnitAndConditionUITests testSwipeBetweenListsAndDeleteParent]' failed (119.275 seconds).
+Failing tests:
+** TEST EXECUTE FAILED **
+repeat-pad-failed
+narrow iPhone-SE-3rd-generation
+small
+79d8f23aea9e763a1a07bf421c985342358256b3
+starting tests
+start 113100
+finish 113423
+Test Case '-[striusUITests.UnitAndConditionUITests testLargeRangeSelection]' passed (44.520 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testNextProblemAndHowto]' passed (22.683 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testRangeSelection]' passed (20.094 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testThirdProblemAndHowto]' passed (27.247 seconds).
+	 Executed 4 tests, with 0 failures (0 unexpected) in 114.545 (114.565) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 114.545 (114.568) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 114.545 (114.576) seconds
+** TEST EXECUTE SUCCEEDED **
