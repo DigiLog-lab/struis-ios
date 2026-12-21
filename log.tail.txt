@@ -1,0 +1,64 @@
+phone
+79d8f23aea9e763a1a07bf421c985342358256b3
+starting tests
+start 103135
+finish 105905
+Test Case '-[striusUITests.OnboardingFlowUITests testLegacyConsentWithoutAVersionAsksForTheTermsAgain]' passed (77.919 seconds).
+Test Case '-[striusUITests.OnboardingFlowUITests testOnboardingTrialPurchaseAndPlanLeadToTimelineAndAreNotShownAgain]' passed (88.608 seconds).
+	 Executed 2 tests, with 0 failures (0 unexpected) in 166.526 (166.568) seconds
+Test Case '-[striusUITests.TimelineUITests testAskRequiresPullAndScopeOpensByTapOrPull]' passed (30.728 seconds).
+Test Case '-[striusUITests.TimelineUITests testLaunchShowsTimelineAndUnitsHomeCoversIt]' passed (27.345 seconds).
+	 Executed 2 tests, with 0 failures (0 unexpected) in 58.073 (58.081) seconds
+Test Case '-[striusUITests.UnitAndConditionUITests testHeavyScroll]' passed (49.776 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testHeavySwipeUsesSelectedParent]' passed (31.853 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testLargeRangeSelection]' passed (23.169 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testNextProblemAndHowto]' passed (26.959 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testRangeSelection]' passed (21.749 seconds).
+~/work/struis-ios/struis-ios/striusUITests/UnitAndConditionUITests.swift:121: error: -[striusUITests.UnitAndConditionUITests testSwipeBetweenListsAndDeleteParent] : XCTAssertEqual failed: ("1") is not equal to ("0")
+Test Case '-[striusUITests.UnitAndConditionUITests testSwipeBetweenListsAndDeleteParent]' failed (33.565 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testThirdProblemAndHowto]' passed (23.933 seconds).
+	 Executed 7 tests, with 1 failure (0 unexpected) in 211.003 (211.033) seconds
+Test Case '-[striusUITests.UnitDeletionUITests testLargeTextConfirmationAndCancel]' passed (48.934 seconds).
+Test Case '-[striusUITests.UnitDeletionUITests testLongPressCancelDeleteLastUnitAndEmptyState]' passed (46.652 seconds).
+	 Executed 2 tests, with 0 failures (0 unexpected) in 95.586 (95.599) seconds
+Test Case '-[striusUITests.WorkbookHomeUITests testRecentRowsStageAndCaptureButton]' passed (25.038 seconds).
+	 Executed 14 tests, with 1 failure (0 unexpected) in 556.226 (556.336) seconds
+	 Executed 14 tests, with 1 failure (0 unexpected) in 556.226 (556.339) seconds
+Failing tests:
+** TEST FAILED **
+phone-failed
+pad
+79d8f23aea9e763a1a07bf421c985342358256b3
+starting tests
+start 105906
+finish 110812
+Test Case '-[striusUITests.UnitAndConditionUITests testHeavyScroll]' passed (82.981 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testHeavySwipeUsesSelectedParent]' passed (46.318 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testLargeRangeSelection]' passed (28.598 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testNextProblemAndHowto]' passed (36.840 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testRangeSelection]' passed (22.673 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testSwipeBetweenListsAndDeleteParent]' passed (82.701 seconds).
+Test Case '-[striusUITests.UnitAndConditionUITests testThirdProblemAndHowto]' passed (36.355 seconds).
+	 Executed 7 tests, with 0 failures (0 unexpected) in 336.466 (336.504) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 336.466 (336.510) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 336.466 (336.515) seconds
+** TEST EXECUTE SUCCEEDED **
+counts
+79d8f23aea9e763a1a07bf421c985342358256b3
+starting tests
+start 110813
+finish 110938
+** TEST EXECUTE SUCCEEDED **
+2026.12.21_10-59-34-+0000 {'result': 'Passed', 'passedTests': 7, 'failedTests': 0, 'skippedTests': 0, 'totalTestCount': 7}
+UnitAndConditionUITests Passed 7
+2026.12.21_11-08-42-+0000 {'result': 'Passed', 'passedTests': 93, 'failedTests': 0, 'skippedTests': 0, 'totalTestCount': 93}
+OnboardingTests Passed 38
+TimelineLineGlueTests Passed 6
+TimelineLinePhraseTests Passed 5
+TimelinePageTests Passed 14
+TimelinePlainMathTests Passed 7
+TimelineProblemSplitTests Passed 5
+UnitDeletionTests Passed 18
+79d8f23aea9e763a1a07bf421c985342358256b3
+** BUILD SUCCEEDED **
+ Mach-O 64-bit executable arm64
