@@ -63,7 +63,7 @@ struct TimelineProblemView: View {
             // 「理由を選ぶ」「2つの解き方を比べる」は、問いの文(`reason.question`・`compare.question`)を問題文として上に出している。
             // カードの `question` も出すと、同じ問いが 2 回並ぶ(2026-11-12 の実使用テスト)。
             if !card.question.isEmpty, card.kind != TimelineCards.Kind.reason.rawValue, card.kind != TimelineCards.Kind.compare.rawValue {
-                TimelineQuestionText(text: card.question, size: compact ? 15 : 20)
+                TimelineQuestionText(text: card.question, changed: card.chain?["changed"]?.stringValue, size: compact ? 15 : 20)
             }
             // 図形の問題の図・グラフ。問題文・式・問いの下に置く。上に置くと、その下の長い式が右下のボタンの列(質問・飛ばす・
             // 答え・撮る)の高さに入って切れた(2026-11-19 の画面の確かめ)。図は右にボタンの列の幅を空ける。
