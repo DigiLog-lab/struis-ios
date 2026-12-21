@@ -64,14 +64,40 @@ final class UnitAndConditionUITests: XCTestCase {
         let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'workbook-subunit-'"))
         XCTAssertTrue(rows.firstMatch.appears(timeout: 35))
         try shot(app, "heavy")
-        let first = app.descendants(matching: .any)[rows.firstMatch.identifier].firstMatch
-        let y = first.frame.minY
-        app.swipeUp()
-        XCTAssertTrue(!first.exists || first.frame.minY < y)
+        // iPad は中央が 2 列の間。見えている小単元の上を縦に動かし、同じ行の移動量を測る。
+        let gap = rows.element(boundBy: 1).frame.minY - rows.firstMatch.frame.maxY
+        XCTAssertEqual(gap, 10, accuracy: 1)
+        let fourth = rows.element(boundBy: 3)
+        XCTAssertTrue(fourth.isHittable)
+        let anchor = app.descendants(matching: .any)[fourth.identifier].firstMatch
+        let y = anchor.frame.midY
+        let start = anchor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)),
+                    withVelocity: 400, thenHoldForDuration: 0.3)
+        XCTAssertLessThan(anchor.frame.midY, y - 80)
         let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'workbook-unit-card-'"))
-        for _ in 0..<6 where !cards.firstMatch.isHittable { app.swipeUp() }
-        XCTAssertTrue(cards.firstMatch.isHittable)
+        func visibleCard() -> Bool { cards.allElementsBoundByIndex.contains { $0.isHittable } }
+        for _ in 0..<6 where !visibleCard() { app.swipeUp() }
+        XCTAssertTrue(visibleCard())
         try shot(app, "heavy-scroll")
+    }
+
+    @MainActor
+    func testHeavySwipeUsesSelectedParent() throws {
+        let app = UITestSupport.deviceApp(arguments: ["-skip-onboarding", "-persona-heavy"])
+        app.launchEnvironment["STRUIS_LEDGER"] = "memory"
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS '微分法の小単元1'")).firstMatch
+        XCTAssertTrue(row.appears(timeout: 35))
+        row.swipeLeft()
+        try shot(app, "heavy-swipe")
+        app.buttons["削除"].firstMatch.tap()
+        let alert = app.alerts["単元を削除しますか？"]
+        XCTAssertTrue(alert.appears(timeout: 5))
+        XCTAssertTrue(alert.staticTexts.element(matching: NSPredicate(format: "label CONTAINS '「微分法」'")).exists)
+        try shot(app, "heavy-confirm")
+        alert.buttons["キャンセル"].tap()
+        XCTAssertTrue(row.exists)
     }
 
     @MainActor

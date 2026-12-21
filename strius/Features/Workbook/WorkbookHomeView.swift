@@ -558,6 +558,8 @@ private struct WorkbookSwipeRow<Content: View>: View {
             .scrollTargetLayout()
         }
         .scrollIndicators(.hidden)
+        // iPad の短い列が隣の列の高さまで伸びても、カードの上下に空きができないようにする。
+        .fixedSize(horizontal: false, vertical: true)
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition($position)
         .scrollClipDisabled()
