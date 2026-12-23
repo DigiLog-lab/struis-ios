@@ -50,10 +50,15 @@ final class UnitDeletionUITests: XCTestCase {
         app.launch()
         let card = app.buttons["workbook-unit-card-unit-1"].firstMatch
         XCTAssertTrue(card.appears(timeout: 20))
-        for _ in 0..<8 where !card.isHittable { app.swipeUp() }
+        // 大きな文字では下端に一部だけ見えたカードも isHittable になる。ツールバーを避けて長押しする。
+        for _ in 0..<8 where !card.isHittable || card.frame.midY > app.frame.height * 0.75 { app.swipeUp() }
         XCTAssertTrue(card.isHittable)
+        record(app, "大きい文字の長押し前")
         card.press(forDuration: 1)
-        app.buttons["削除"].firstMatch.tap()
+        let delete = app.buttons["削除"].firstMatch
+        XCTAssertTrue(delete.appears(timeout: 5))
+        record(app, "大きい文字の削除メニュー")
+        delete.tap()
         let alert = app.alerts["単元を削除しますか？"]
         XCTAssertTrue(alert.appears(timeout: 5))
         XCTAssertTrue(alert.buttons["キャンセル"].isHittable)

@@ -244,11 +244,12 @@ struct TimelineRichText: View {
     var color: Color = Theme.primaryText
     /// 答えの欄: 計算機向けに書かれた式(`pi^2/8+1`・`1/3`)も数式に直して組む。
     var plainMath = false
+    var highlightCount = 0
 
     var body: some View {
         let source = plainMath ? TimelineRichText.answerSource(text) : TimelineRichText.source(text)
         if source.containsCatalogLaTeX {
-            KaTeXMathText(source, foregroundColor: UIColor(color), fontSize: size, fontWeight: weight == .bold ? 700 : 500)
+            KaTeXMathText(source, foregroundColor: UIColor(color), fontSize: size, fontWeight: weight == .bold ? 700 : 500, highlightCount: highlightCount)
                 .fixedSize(horizontal: false, vertical: true)
                 .allowsHitTesting(false)
         } else {
@@ -389,6 +390,11 @@ enum TimelineLineGlue {
         for span in spans.reversed() {
             let after: Int = span.close + 1
             if after < chars.count {
+                // 「式の変数 + の + 名詞」は、助詞の直後でも行を折らない。
+                let particle = chars[after] == " " ? after + 1 : after
+                if particle + 1 < chars.count, chars[particle] == "の", isKanji(chars[particle + 1]) {
+                    chars.insert(wordJoiner, at: particle + 1)
+                }
                 if chars[after] == " ", after + 1 < chars.count, !breakable.contains(chars[after + 1]) {
                     chars[after] = noBreakSpace
                 } else if !breakable.contains(chars[after]) {
@@ -439,10 +445,11 @@ struct TimelineQuestionText: View {
     var size: CGFloat = 20
 
     var body: some View {
-        if text.containsCatalogLaTeX {
-            // 文の中の式(`$\sin\frac{5\pi}{2}$`)は数式として組む。変えたところの色は付けない(式の中の位置を文字では指せない)。
-            // 「点 B に」と式の間では行を折らない(#176)。
-            TimelineRichText(text: TimelineLineGlue.apply(text), size: size, weight: .bold)
+        let condition = TimelinePlainMath.conditions(text, changed: changed)
+        if condition.source.containsCatalogLaTeX {
+            // 行中の数式は画像 1 枚。変更を含む先頭の条件式だけに既存の強調を付ける。
+            TimelineRichText(text: TimelineLineGlue.apply(condition.source), size: size, weight: .bold,
+                             highlightCount: condition.highlightFirst ? 1 : 0)
                 .accessibilityIdentifier("timeline-question")
         } else {
             // 文節の途中で折らない(#176)。変えたところに色を付ける時は、元の文で探すので付けない。
@@ -1300,6 +1307,50 @@ struct TimelineFunctionPlot: View {
 /// 組むと `pi` が斜体の p・i になり(実機 2026-10-26)、文字のまま出すと `1/3` が分数に見えない。日本語を含む文や、
 /// 読めない記号を含む文は直さない(`nil`)。
 nonisolated enum TimelinePlainMath {
+    /// 区切りのない不等式と、その条件で使う変数を行中の数式にする。
+    static func inlineConditions(_ text: String) -> String {
+        conditions(text, changed: nil).source
+    }
+
+    static func conditions(_ text: String, changed: String?) -> (source: String, highlightFirst: Bool) {
+        let relations = "≤≥≦≧≠<>"
+        guard !text.contains("$"), !text.contains("\\"), text.contains(where: relations.contains) else { return (text, false) }
+        let parts = text.split { isJapaneseText($0) || "（）？！：，".contains($0) || $0.isNewline }
+        var variables = Set<Character>()
+        var formulas: [Range<String.Index>: String] = [:]
+        for part in parts {
+            let core = part.trimmingCharacters(in: .whitespaces)
+            guard core.contains(where: relations.contains),
+                  core.range(of: "[A-Za-z]{2,}", options: .regularExpression) == nil,
+                  let tokens = tokenize(core) else { continue }
+            var parser = Parser(tokens: tokens)
+            guard let piece = parser.parseList(), parser.atEnd, let range = part.range(of: core) else { continue }
+            formulas[range] = piece.latex
+            variables.formUnion(core.filter { $0.isASCII && $0.isLetter })
+        }
+        guard !formulas.isEmpty else { return (text, false) }
+        for part in parts {
+            let core = part.trimmingCharacters(in: .whitespaces)
+            if core.count == 1, let letter = core.first, variables.contains(letter), let range = part.range(of: core) {
+                formulas[range] = core
+            }
+        }
+        // 元の文字列の添字を使い続けるため、書き換えは別の文字列に行う。
+        var result = ""
+        var cursor = text.startIndex
+        var highlightFirst = false
+        for (range, latex) in formulas.sorted(by: { $0.key.lowerBound < $1.key.lowerBound }) {
+            if cursor == text.startIndex, let changed, !changed.isEmpty, let match = text.range(of: changed) {
+                highlightFirst = range.lowerBound <= match.lowerBound && match.upperBound <= range.upperBound
+            }
+            result += text[cursor..<range.lowerBound]
+            result += "$\(latex)$"
+            cursor = range.upperBound
+        }
+        result += text[cursor...]
+        return (result, highlightFirst)
+    }
+
     /// 直した LaTeX(区切りなし)。直すところが無い(`0`・`x` だけ)か、読めなければ nil。
     static func latex(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -3,6 +3,25 @@ import XCTest
 
 /// 答えの欄: 計算機向けに書かれた式を LaTeX に直す(実機 2026-10-26: `pi^2/8+1` の pi が斜体の p・i になった)。
 final class TimelinePlainMathTests: XCTestCase {
+    func testInlineRangesAndRepeatedVariables() {
+        let second = TimelinePlainMath.conditions("0 ≤ x ≤ a（a > 0）のとき、最小値は？", changed: "a")
+        XCTAssertEqual(second.source, #"$0 \le x \le a$（$a > 0$）のとき、最小値は？"#)
+        XCTAssertTrue(second.highlightFirst)
+        let third = TimelinePlainMath.conditions("a ≤ x ≤ a + 1 のとき、最小値は？（a の式で）", changed: "a ≤ x ≤ a + 1")
+        XCTAssertEqual(third.source, #"$a \le x \le a+1$ のとき、最小値は？（$a$ の式で）"#)
+        XCTAssertTrue(third.highlightFirst)
+        XCTAssertEqual(TimelinePlainMath.inlineConditions(third.source), third.source)
+        XCTAssertEqual(TimelinePlainMath.inlineConditions("0 ≤ x ≤ 3"), #"$0 \le x \le 3$"#)
+        XCTAssertEqual(TimelinePlainMath.inlineConditions("b ≥ y のとき、b と c"), #"$b \ge y$ のとき、$b$ と c"#)
+    }
+
+    func testInlineConditionsLeaveProseAndExistingMathAlone() {
+        for source in [#"$0 \le x$（a > 0）"#, #"x \le y"#, "勉強する", "Find x < y", "a ≤", "x < > y"] {
+            XCTAssertEqual(TimelinePlainMath.inlineConditions(source), source)
+        }
+        XCTAssertFalse(TimelinePlainMath.conditions("0 ≤ x ≤ a（a > 0）", changed: "a > 0").highlightFirst)
+    }
+
     func testSpokenFormulaLeavesDisplayAndUnsupportedMathAlone() {
         let phrase = "2 かける かっこ エックス ひく 2 かっことじ の二乗 ひく 5"
         XCTAssertEqual(MathPlainText.spokenFormula("2(x-2)^2-5"), phrase)

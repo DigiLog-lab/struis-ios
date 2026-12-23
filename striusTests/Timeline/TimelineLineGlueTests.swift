@@ -6,6 +6,11 @@ final class TimelineLineGlueTests: XCTestCase {
     private let nbsp: String = "\u{00A0}"
     private let joiner: String = "\u{2060}"
 
+    func testConditionVariableStaysWithItsNoun() {
+        XCTAssertEqual(TimelineLineGlue.joinMath("（$a$ の式で）"), "（$a$\(nbsp)の\(joiner)式で）")
+        XCTAssertEqual(TimelineLineGlue.joinMath("$b$の値"), "$b$\(joiner)の\(joiner)値")
+    }
+
     func testSpacesAroundInlineMathDoNotBreak() {
         let source: String = "点 $B$ に $q_B=-3.0\\times10^{-9}\\,\\mathrm{C}$ があります。"
         XCTAssertEqual(TimelineLineGlue.joinMath(source),

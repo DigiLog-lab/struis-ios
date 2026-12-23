@@ -63,7 +63,7 @@ struct TimelineProblemView: View {
             // 「理由を選ぶ」「2つの解き方を比べる」は、問いの文(`reason.question`・`compare.question`)を問題文として上に出している。
             // カードの `question` も出すと、同じ問いが 2 回並ぶ(2026-11-12 の実使用テスト)。
             if !card.question.isEmpty, card.kind != TimelineCards.Kind.reason.rawValue, card.kind != TimelineCards.Kind.compare.rawValue {
-                TimelineQuestionText(text: card.question, size: compact ? 15 : 20)
+                TimelineQuestionText(text: card.question, changed: card.chain?["changed"]?.stringValue, size: compact ? 15 : 20)
             }
             // 図形の問題の図・グラフ。問題文・式・問いの下に置く。上に置くと、その下の長い式が右下のボタンの列(質問・飛ばす・
             // 答え・撮る)の高さに入って切れた(2026-11-19 の画面の確かめ)。図は右にボタンの列の幅を空ける。
@@ -76,7 +76,7 @@ struct TimelineProblemView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: TimelineSymbol.past).font(.system(size: 12, weight: .semibold))
                     Text("前は").font(Typography.sans(size: 13, weight: .medium))
-                    TimelineRichText(text: previous, size: 13, color: Theme.secondaryText)
+                    TimelineRichText(text: TimelinePlainMath.inlineConditions(previous), size: 13, color: Theme.secondaryText)
                 }
                 .foregroundStyle(Theme.secondaryText)
                 .accessibilityIdentifier("timeline-previous")
@@ -221,7 +221,7 @@ struct TimelineHowtoView: View {
     private var cases: [LedgerJSON] { card.payload["howto"]?["diagram"]?["cases"]?.arrayValue ?? [] }
     private var steps: [String] { card.payload["steps"]?.arrayValue?.compactMap(\.stringValue) ?? [] }
 
-    var body: some View {
+    private var explanation: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 8) {
                 TimelineChip(text: "確認", symbol: TimelineSymbol.book, tinted: true)
@@ -236,7 +236,8 @@ struct TimelineHowtoView: View {
             }
             if !card.math.isEmpty { TimelineMath(latex: card.math, size: 22) }
             if !card.question.isEmpty || card.math.isEmpty {
-                TimelineRichText(text: card.question.isEmpty ? card.prompt : card.question, size: 17, weight: .bold)
+                let question = TimelinePlainMath.inlineConditions(card.question.isEmpty ? card.prompt : card.question)
+                TimelineRichText(text: TimelineLineGlue.apply(question), size: 17, weight: .bold)
             }
             ForEach(Array(card.skills.enumerated()), id: \.offset) { index, skill in
                 if store.isNewSkill(skill) {
@@ -279,7 +280,17 @@ struct TimelineHowtoView: View {
                     .background(Theme.hairline, in: Capsule())
                 }
             }
-            Spacer(minLength: 16)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            // 小さい画面では手順だけをスクロールし、次に進む操作は常に押せる位置に置く。
+            ScrollView {
+                explanation.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .accessibilityIdentifier("timeline-howto-steps")
             HStack(spacing: 12) {
                 Button { Task { await store.solveSameForm() } } label: {
                     Label("同じ形を 1 問解く", systemImage: TimelineSymbol.next)

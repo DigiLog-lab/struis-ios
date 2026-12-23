@@ -311,12 +311,20 @@ struct OnboardingFlowView: View {
                         ForEach(units, id: \.self) { unit in unitRow(unit, card: true) }
                     }
                 } else {
-                    OnboardingListCard {
+                    let panel = RoundedRectangle(cornerRadius: Theme.Radius.cardLarge, style: .continuous)
+                    VStack(spacing: 0) {
                         ForEach(Array(units.enumerated()), id: \.element) { index, unit in
                             unitRow(unit, card: false)
-                            if index < units.count - 1 { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, 16) }
+                                .overlay(alignment: .bottom) {
+                                    if index < units.count - 1 {
+                                        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, 16)
+                                    }
+                                }
                         }
                     }
+                    .clipShape(panel)
+                    .glassEffect(.regular, in: panel)
+                    .shadow(color: .black.opacity(0.18), radius: 12, y: 7)
                 }
             }
         } footer: {
@@ -333,13 +341,13 @@ struct OnboardingFlowView: View {
                 if selected { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.primaryText) }
             }
             .padding(.horizontal, 16)
-            .frame(minHeight: card ? 44 : 48)
+            .frame(minHeight: card ? 44 : 53)
             .background {
                 if card {
                     RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? Theme.accentColor.opacity(0.18) : Theme.card)
                         .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? Theme.accentColor : Theme.hairline, lineWidth: 1) }
                 } else if selected {
-                    Theme.accentColor.opacity(0.18)
+                    Theme.accentColor.opacity(0.24)
                 }
             }
             .contentShape(Rectangle())
