@@ -24,7 +24,8 @@ struct OnboardingPlanView: View {
     }
 
     private var subject: String {
-        model.profile.route == .university ? (model.profile.universityTopic ?? "") : (model.profile.unit ?? "\(model.profile.grade ?? "") 数学")
+        if model.profile.route == .weak { return model.weakSelection.joined(separator: "・") }
+        return model.profile.route == .university ? (model.profile.universityTopic ?? "") : (model.profile.unit ?? "\(model.profile.grade ?? "") 数学")
     }
 
     // MARK: - 待つ
@@ -244,11 +245,16 @@ struct OnboardingPlanView: View {
     private func subunitList(_ draft: OnboardingPlanDraft) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(draft.subunits.enumerated()), id: \.offset) { index, subunit in
+                if let plans = draft.unitPlans, plans.count == 2, index == 0 || index == plans[0].subunits.count {
+                    Text(draft.unitTitle(forSubunit: index))
+                        .font(Typography.sans(size: 16, weight: .bold))
+                        .padding(.top, 12)
+                }
                 let checked = model.checkOnly.contains(index)
                 Button { model.toggleCheck(index) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 14) {
                         Text("\(index + 1)").font(Typography.sans(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText).monospacedDigit()
-                            .frame(width: 14, alignment: .leading)
+                            .frame(width: draft.subunits.count >= 10 ? 22 : 14, alignment: .leading)
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 TimelineRichText(text: subunit.title, size: 15, weight: .medium, color: checked ? Theme.secondaryText : Theme.primaryText)

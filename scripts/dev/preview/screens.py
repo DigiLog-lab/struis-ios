@@ -37,6 +37,7 @@ for key, title in [('grade','学年を選ぶ'),('birthdate','生年月日'),('te
     if key=='weakPlan': env.update(ONBOARDING_ROUTE='weak')
     if key=='unsurePlan': env.update(ONBOARDING_ROUTE='unsure')
     if key=='wrongTrial': env.update(MOCK_TIMELINE_WRONG='1')
+    if key in ('grading','result','wrongTrial'): env.update(TRIAL_USED='1')
     if key=='trialDone': env.update(TRIAL_USED='3')
     if key=='unsupported': env.update(CLAUDE_AVAILABLE='0')
     if key == 'intent': group = '学習計画'
@@ -47,6 +48,7 @@ add('初回設定','restoring','ログイン状態を確認中')
 add('初回設定','on-reconsent','規約への再同意','-reconsent-legacy')
 for k,t in [('first','1問目'),('second','2問目'),('third','3問目'),('fourth','4問目'),('fifth','5問目'),('later','あとで解く'),('shoot','ページを撮る')]:
     add('タイムライン', k, t, only=None if k=='first' else 'phone')
+add('タイムライン','review-problem','復習')
 add('タイムライン','scope','解く範囲','-timeline-scope-demo')
 add('タイムライン','ask','問題について質問')
 add('タイムライン','explain','解説を読む')
@@ -63,6 +65,7 @@ for k,t in [('results','ページの結果'),('correct','正解'),('wrong','不�
     add('採点と解説',k,t,only='phone' if k in ['results','partial','next'] else None)
 for k,t in [('goal','スキルの達成'),('intro','次のスキルの予告')]:
     add('採点と解説',k,t, MOCK_TIMELINE_SEED_MARKS='quad.vertex_form:oxoo',MOCK_TIMELINE_GRADED_SKILL='quad.vertex_form')
+add('採点と解説','review-goal','復習の予告')
 add('採点と解説','settled','スキルの定着',GOAL_PREVIEW='settled')
 
 add('単元と演習', 'units', '単元一覧', START_SCREEN='units')
@@ -120,6 +123,10 @@ def launch(device,udid,key,token=None):
     if item['only'] not in [None,device]: raise ValueError(key)
     env=dict(PREVIEW_SCREEN=key,LEDGER='memory',IOS_USE_FIXTURES='1',DEVICE_TURNS='mock',DEVICE_RUNTIME='0',ICLOUD_SYNC='off',GUARDIAN_CONSENT_STORE='ok',AGE_RANGE='adult',MOCK_TURN_DELAY_MS='130')
     env.update(item['env'])
+    walkthrough = os.environ.get('STRUIS_REVIEW_INTRO') == '1' and key in ('first','second','third','fourth','fifth')
+    if (device=='phone' and walkthrough) or key in ('review-goal','review-problem'):
+        env.update(REVIEW_INTRO='1',MOCK_TIMELINE_SEED_MARKS='quad.vertex_form:oxoo',
+                   MOCK_TIMELINE_GRADED_SKILL='quad.vertex_form',MOCK_TIMELINE_PAGE_GRADES='correct,correct,wrong,partial,correct')
     if key=='on-reconsent': env.pop('AGE_RANGE')
     if token: env.update(PREVIEW_CAPTURE=token)
     if device=='phone' and key in ['results','correct','wrong','partial','dispute']:
@@ -147,6 +154,7 @@ def open_scene(device, udid, key, interrupted=lambda: False, *, snapshot=False):
         # 設定の詳細では単元一覧、設定シート、詳細画面の順に遷移する。
         detail = key in ('icloud','records','developer','account','files','model')
         delay = 5.5 if detail else {'goal':7, 'settled':7, 'intro':2.4, 'retry':3.0, 'next':2.0, 'camera':4, 'shoot':4, 'history':3, 'export':3}.get(key,1.65)
+        if key=='review-goal': delay=18.5
         end = time.monotonic()+delay
         while time.monotonic()<end:
             if interrupted(): raise InterruptedError()

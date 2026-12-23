@@ -22,6 +22,17 @@ final class TimelinePlainMathTests: XCTestCase {
         XCTAssertFalse(TimelinePlainMath.conditions("0 ≤ x ≤ a（a > 0）", changed: "a > 0").highlightFirst)
     }
 
+    func testSpokenFormulaLeavesDisplayAndUnsupportedMathAlone() {
+        let phrase = "2 かける かっこ エックス ひく 2 かっことじ の二乗 ひく 5"
+        XCTAssertEqual(MathPlainText.spokenFormula("2(x-2)^2-5"), phrase)
+        XCTAssertEqual(MathPlainText.spoken("式 $2(x-2)^{2}-5$"), "式 " + phrase)
+        XCTAssertEqual(MathPlainText.readable("式 $2(x-2)^2-5$"), "式 " + MathPlainText.convert("2(x-2)^2-5"))
+        XCTAssertEqual(MathPlainText.spokenFormula("12x+3"), "12 かける エックス たす 3")
+        for raw in ["sin(x)", #"\frac{x}{2}"#, "x^20", "x^2.5", "(x+2", "x++y", "x²²", "2 3"] {
+            XCTAssertEqual(MathPlainText.spokenFormula(raw), MathPlainText.convert(raw))
+        }
+    }
+
     func testWrittenFormulasBecomeLaTeX() {
         XCTAssertEqual(TimelinePlainMath.latex("pi^2/8+1"), "\\frac{\\pi^{2}}{8}+1")
         XCTAssertEqual(TimelinePlainMath.latex("π²/8 + 1"), "\\frac{\\pi^{2}}{8}+1")

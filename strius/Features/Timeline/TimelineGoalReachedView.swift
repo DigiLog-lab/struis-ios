@@ -10,6 +10,9 @@ struct TimelineGoalResultScreen: View {
     let unitTitle: String?
     let formula: TimelineGoalFormula?
     let intro: TimelineGoalIntro?
+    var announcesReview = false
+    var reviewSkillID: String?
+    var previewWater = false
     let nextLine: String
     let onNext: () -> Void
 
@@ -43,13 +46,28 @@ struct TimelineGoalResultScreen: View {
     @State private var viewHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion: Bool
 
+    @State private var returning = false
+    @State private var tracing = false
+    @State private var atReview = false
+    @State private var reviewReady = false
+
+    private var reviewDrop: TimelineSkillDrop? {
+        guard announcesReview,
+              var drop = goal.graph.reviewTarget(after: goal.skillID, next: reviewSkillID) else { return nil }
+        // この試作の見本台帳に前提スキルの記録がない場合は、確かめ待ちの水位で見せる。
+        #if DEBUG && targetEnvironment(simulator)
+        if previewWater && SimulatorFixtures.previewScreen != nil && TimelineSkillFill.level(drop.state) == 0 { drop.state = .waiting }
+        #endif
+        return drop
+    }
+
     private static let ballSize: CGFloat = 150
     private static let dotSize: CGFloat = 14
     private static let dotPitch: CGFloat = 26
     private static let heroHeight: CGFloat = 301
     private static let lastStep: Int = 6
     /// 満ちた時の液体の量。上に空気を少し残す(全部埋めると水面が消えて、傾けても何も変わらない)。
-    private static var fullLevel: Double {
+    static var fullLevel: Double {
         #if DEBUG
         // 画面の確かめ用(`STRUIS_GOAL_FULL_LEVEL=0.8`): 空気の量を変えて見比べる。
         if let text: String = ProcessInfo.processInfo.environment["STRUIS_GOAL_FULL_LEVEL"], let value: Double = Double(text), (0.5...1).contains(value) { return value }
@@ -61,10 +79,14 @@ struct TimelineGoalResultScreen: View {
     private var preLanded: Int { max(0, goal.dots.count - 1) }
     private var landedCount: Int { max(landed, preLanded) }
     private var fallingCount: Int { max(falling, preLanded) }
-    private var shownLevel: Double { max(level, level(afterLanding: preLanded)) }
+    private var shownLevel: Double {
+        if atReview, let drop = reviewDrop { return TimelineSkillFill.level(drop.state) * Self.fullLevel }
+        return max(level, level(afterLanding: preLanded))
+    }
 
     /// 動きを遅くする倍率(画面の確かめ用。`STRUIS_GOAL_SCREEN_SLOW=3` で 3 倍の時間をかける)。
     private var slow: Double {
+        if announcesReview { return 1.5 }
         #if DEBUG
         if let text: String = ProcessInfo.processInfo.environment["STRUIS_GOAL_SCREEN_SLOW"], let value: Double = Double(text), value > 0 { return value }
         #endif
@@ -119,9 +141,18 @@ struct TimelineGoalResultScreen: View {
                                 .padding(.top, -12)
                                 .opacity(step == Self.lastStep ? 1 : 0)
                         }
-                        unitProgress.opacity(isBallShown ? 1 : 0)
-                        numbers.opacity(isBallShown ? 1 : 0)
-                        if intro == nil && !nextLine.isEmpty { next.reveal(step >= Self.lastStep) }
+                        unitProgress.opacity(isBallShown && !returning ? 1 : 0)
+                        // 数字は到達したスキルの記録。復習先の成績としては見せない。
+                        if !atReview { numbers.opacity(isBallShown && !returning ? 1 : 0) }
+                        if announcesReview {
+                            Text("次は復習です")
+                                .font(Typography.sans(size: 20, weight: .bold))
+                                .foregroundStyle(Theme.primaryText)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 8)
+                                .reveal(reviewReady)
+                                .accessibilityIdentifier("timeline-review-next")
+                        } else if intro == nil && !nextLine.isEmpty { next.reveal(step >= Self.lastStep) }
                     }
                 }
                 .padding(.horizontal, 24)
@@ -135,6 +166,7 @@ struct TimelineGoalResultScreen: View {
         .background(Theme.ground.ignoresSafeArea())
         .contentShape(Rectangle())
         .onTapGesture { skip() }
+        .accessibilityAction(named: "アニメーションをスキップ") { skip() }
         // 操作の層: 「次へ」を Liquid Glass で浮かせる(中身が長い時は、この下を流れる)。
         .safeAreaInset(edge: .bottom, spacing: 0) {
             nextButton.padding(.horizontal, 24).padding(.bottom, 8)
@@ -219,13 +251,46 @@ struct TimelineGoalResultScreen: View {
             guard await wait(pause) else { return }
             withAnimation(.easeOut(duration: 0.35 * slow)) { step = index + 1 }
         }
+        guard announcesReview else { return }
+        guard reviewDrop != nil else { reviewReady = true; return }
+        guard await wait(0.65) else { return }
+        isTreeGone = false
+        guard await wait(0.05) else { return }
+        withAnimation(.easeInOut(duration: 0.32 * slow)) {
+            returning = true
+            isTreeFading = false
+            isBallShown = false
+        }
+        guard await wait(0.34) else { return }
+        withAnimation(.smooth(duration: 0.85 * slow)) { isZoomed = false }
+        guard await wait(1.05) else { return }
+        withAnimation(.easeInOut(duration: 0.92 * slow)) { tracing = true }
+        guard await wait(1.05) else { return }
+        withAnimation(.easeInOut(duration: 0.24 * slow)) { atReview = true }
+        guard await wait(0.32) else { return }
+        withAnimation(.smooth(duration: 0.85 * slow)) { isZoomed = true }
+        guard await wait(0.82) else { return }
+        isCalm = false
+        withAnimation(.easeInOut(duration: 0.36 * slow)) {
+            isTreeFading = true
+            isBallShown = true
+            returning = false
+        }
+        guard await wait(0.4) else { return }
+        isTreeGone = true
+        withAnimation(.easeOut(duration: 0.5 * slow)) { reviewReady = true; isCalm = true }
     }
 
     /// 動きを飛ばして、全部出す。
     private func skip() {
-        guard !isIntro, step < Self.lastStep else { return }
+        guard !isIntro, step < Self.lastStep || (announcesReview && !reviewReady) else { return }
         isSkipped = true
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            if announcesReview {
+                atReview = reviewDrop != nil
+                reviewReady = true
+                returning = false
+            }
             isCurveGone = true
             falling = goal.dots.count
             landed = goal.dots.count
@@ -271,7 +336,7 @@ struct TimelineGoalResultScreen: View {
                     Text(intro.name)
                         .matchedGeometryEffect(id: "skill", in: glass)
                 } else {
-                    Text(MathPlainText.preview(goal.skillName))
+                    Text(MathPlainText.preview(atReview ? reviewDrop?.name ?? goal.skillName : goal.skillName))
                         .transition(.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.22)))
                 }
             }
@@ -301,7 +366,7 @@ struct TimelineGoalResultScreen: View {
                             .opacity(drawn ? 1 : 0)
                     }
                     liquid.frame(width: Self.ballSize, height: Self.ballSize).position(center)
-                    dots(middle: middle, center: center)
+                    if !atReview { dots(middle: middle, center: center) }
                 }
                 if intro != nil {
                     TimelineGoalSkillLink(tip: isIntro ? target : CGPoint(x: small.x, y: small.y - 24),
@@ -338,7 +403,7 @@ struct TimelineGoalResultScreen: View {
     private func tree(width: CGFloat, ballCenter: CGPoint) -> some View {
         let layout: TimelineSkillDropsView = TimelineSkillDropsView(graph: shownGraph, style: .tree(width: width))
         let size: CGSize = layout.treeContentSize
-        if let node: CGPoint = layout.treeCenter(of: goal.skillID), size.width > 0, size.height > 0 {
+        if let node: CGPoint = layout.treeCenter(of: atReview ? reviewDrop?.id ?? goal.skillID : goal.skillID), size.width > 0, size.height > 0 {
             // 知識グラフを置ける高さ: 見出しの下から「次へ」の上まで。
             let room: CGFloat = max(240, viewHeight - 250)
             let fit: CGFloat = min(1, width / size.width, room / size.height)
@@ -347,6 +412,27 @@ struct TimelineGoalResultScreen: View {
             let near: CGSize = CGSize(width: ballCenter.x - node.x * big, height: ballCenter.y - node.y * big)
             layout
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .overlay {
+                    if returning, let drop = reviewDrop,
+                       let source = layout.treeCenter(of: goal.skillID),
+                       let target = layout.treeCenter(of: drop.id) {
+                        let radius = layout.treeDropSize / 2
+                        let line = TimelineDropLine(from: source, to: target, inset: radius + 3)
+                        ZStack(alignment: .topLeading) {
+                            line.trim(from: 0, to: tracing ? 1 : 0)
+                                .stroke(Theme.accentColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            line.trim(from: tracing ? 0.89 : 0, to: tracing ? 1 : 0.01)
+                                .stroke(.white, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                                .shadow(color: Theme.accentColor, radius: 5)
+                                .shadow(color: Theme.accentColor, radius: 2)
+                            Circle().stroke(Theme.accentColor, lineWidth: 2)
+                                .frame(width: radius * 2 + 8, height: radius * 2 + 8)
+                                .position(target)
+                                .opacity(atReview ? 1 : 0)
+                        }
+                        .opacity(isZoomed ? 0 : 1)
+                    }
+                }
                 .scaleEffect(isZoomed ? big : fit, anchor: .topLeading)
                 .offset(isZoomed ? near : rest)
                 .opacity(isTreeFading ? 0 : 1)
@@ -359,7 +445,13 @@ struct TimelineGoalResultScreen: View {
         #if DEBUG
         if ProcessInfo.processInfo.environment["STRUIS_GOAL_GRAPH_DEMO"] == "big" { return Self.bigGraph(focus: goal.skillID, name: goal.skillName) }
         #endif
-        return goal.graph
+        guard let target = reviewDrop else { return goal.graph }
+        var graph = goal.graph
+        for i in graph.drops.indices {
+            if graph.drops[i].id == target.id { graph.drops[i].state = target.state }
+            if graph.drops[i].id == goal.skillID && isFull { graph.drops[i].state = goal.kind == .settled ? .settled : .waiting }
+        }
+        return graph
     }
 
     #if DEBUG
@@ -505,7 +597,7 @@ struct TimelineGoalResultScreen: View {
 private extension View {
     /// 順に出す欄: 出るまでは、場所だけを取って見せない。
     func reveal(_ shown: Bool) -> some View {
-        opacity(shown ? 1 : 0).offset(y: shown ? 0 : 10)
+        opacity(shown ? 1 : 0).offset(y: shown ? 0 : 10).accessibilityHidden(!shown)
     }
 }
 

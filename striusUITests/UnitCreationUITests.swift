@@ -290,3 +290,66 @@ final class UnitCreationUITests: XCTestCase {
         UITestSupport.saveProbe(app, name: "real-syllabus-plan")
     }
 }
+
+extension UnitCreationUITests {
+    @MainActor
+    func testTwoWeakUnitsAndSelectionLimit() throws {
+        continueAfterFailure = false
+        let app = app()
+        app.launch()
+        defer { app.terminate() }
+        func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
+        XCTAssertTrue(button("workbook-create-unit").appears(timeout: 30))
+        button("workbook-create-unit").tap()
+        XCTAssertTrue(button("onboarding-intent-weak").appears(timeout: 10))
+        button("onboarding-intent-weak").tap()
+        let first = button("平方根")
+        let second = button("二次方程式")
+        let third = button("相似な図形")
+        let next = button("onboarding-weak-next")
+        XCTAssertTrue(first.appears(timeout: 10))
+        XCTAssertEqual(button("関数 y = ax²").label, "関数 ワイ イコール エー かける エックス の二乗")
+        XCTAssertFalse(next.isEnabled)
+        first.tap()
+        second.tap()
+        UITestSupport.saveProbe(app, name: "weak-selected")
+        XCTAssertTrue(first.isSelected && second.isSelected && !third.isEnabled)
+        first.tap()
+        XCTAssertTrue(third.isEnabled && !first.isSelected && second.isSelected)
+        first.tap()
+        next.tap()
+        let start = button("onboarding-plan-start")
+        XCTAssertTrue(start.appears(timeout: 40))
+        UITestSupport.saveProbe(app, name: "weak-plan")
+        let check = button("onboarding-plan-subunit-7")
+        if !check.isHittable { app.swipeUp() }
+        XCTAssertTrue(check.exists)
+        check.tap()
+        XCTAssertTrue(check.isSelected)
+        check.tap()
+        XCTAssertFalse(check.isSelected)
+        start.tap()
+        XCTAssertTrue(button("workbook-unit-add-material").appears(timeout: 25))
+        UITestSupport.saveProbe(app, name: "weak-created")
+    }
+
+    @MainActor
+    func testNotificationExampleTracksHour() throws {
+        continueAfterFailure = false
+        let app = UITestSupport.deviceApp(arguments: ["-reset-onboarding", "-workbook-empty"])
+        app.launchEnvironment["STRUIS_START_SCREEN"] = nil
+        app.launchEnvironment["STRUIS_LEDGER"] = "memory"
+        app.launchEnvironment["STRUIS_ONBOARDING_START"] = "notify"
+        app.launchEnvironment["STRUIS_AGE_RANGE"] = "adult"
+        app.launch()
+        defer { app.terminate() }
+        let hour = app.buttons["17:00"].firstMatch
+        XCTAssertTrue(hour.appears(timeout: 20))
+        hour.tap()
+        let example = app.descendants(matching: .any)["onboarding-notification-example"].firstMatch
+        XCTAssertTrue(example.label.contains("17:00"), example.label)
+        UITestSupport.saveProbe(app, name: "notification-17")
+        app.buttons["21:00"].firstMatch.tap()
+        XCTAssertTrue(example.label.contains("21:00"), example.label)
+    }
+}

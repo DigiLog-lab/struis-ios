@@ -176,6 +176,8 @@
     "onboarding": {
       "property": "オンボーディング: 学年・年齢・規約・同意からお試しの1問を採点し、購入(StoreKit の設定ファイル)・計画・通知を経てタイムラインに着き、再起動で繰り返さない。規約の版の記録が無い利用者には、規約と送る内容の同意を取り直す",
       "tests": [
+        "TimelinePageCaptureUITests/testTrialPreviewFinishesWithTwoRemaining",
+        "UnitCreationUITests/testNotificationExampleTracksHour",
         "OnboardingFlowUITests/testOnboardingTrialPurchaseAndPlanLeadToTimelineAndAreNotShownAgain",
         "OnboardingFlowUITests/testLegacyConsentWithoutAVersionAsksForTheTermsAgain"
       ],
@@ -196,6 +198,7 @@
       "tests": [
         "UnitCreationUITests/testACountedUnitAsksBeforeStarting",
         "UnitCreationUITests/testACountedUnitFromAQuestionAsksBeforeBuilding",
+        "UnitCreationUITests/testTwoWeakUnitsAndSelectionLimit",
         "UnitCreationUITests/testChoosingAUnitAndDeadlineCreatesTheUnitAndOpensIt",
         "UnitCreationUITests/testShootingARangeSheetReadsTheRangeAndMakesThePlan",
         "UnitCreationUITests/testUniversityShootsTheSyllabusAndChoosesHowFarTheLecturesWent",
@@ -238,6 +241,7 @@
       "tests": [
         "TimelineUITests/testLaunchShowsTimelineAndUnitsHomeCoversIt",
         "TimelineUITests/testAskRequiresPullAndScopeOpensByTapOrPull",
+        "TimelinePageCaptureUITests/testReviewWalkthroughSkipsToAnnouncedProblem",
         "TimelinePageCaptureUITests/testFivePagesProblemsThenOnePhotoShowsThePageResult",
         "TimelineSkillDropsShotsUITests/testGoalScreenOpensAndItsNextGoesToTheNextProblem"
       ],
@@ -334,6 +338,7 @@
     "strius.xcodeproj/**"
   ],
   "manual": {
+    "TimelinePageCaptureUITests/testReviewAnnouncementAndProblemOnPad": "iPad 専用の復習予告から次問への遷移を Dev Box で実行する。CI の iPhone ではスキップされる",
     "ChatPhysicalImageSendUITests/testPhysicalCameraImmediateSend": "実機のカメラが要る",
     "ChatTypingExperienceUITests/testJapaneseCandidateSelection": "日本語入力の候補はSimulatorで再現できない",
     "ChatTypingExperienceUITests/testJapaneseMultilineAndSend": "日本語入力の候補はSimulatorで再現できない",
@@ -389,6 +394,7 @@
     "ComfortProbeUITests/testHeavy": "「待ち」と「手数」の計測の道具で、回帰テストではない(scripts/dev/comfort.sh で手元で流す)"
   },
   "durations": {
+    "TimelinePageCaptureUITests/testReviewAnnouncementAndProblemOnPad": 55,
     "ChatCameraUITests/testCameraAndChatPreservation": 95,
     "ChatCameraUITests/testCameraRotationAndReopening": 67,
     "ChatImmediateImageSendUITests/testCancelWhileCaptureIsFinishing": 23,
@@ -442,7 +448,10 @@
     "striusUITestsLaunchTests/testLaunch": 15,
     "TimelineUITests/testLaunchShowsTimelineAndUnitsHomeCoversIt": 40,
     "TimelineUITests/testAskRequiresPullAndScopeOpensByTapOrPull": 50,
+    "TimelinePageCaptureUITests/testReviewWalkthroughSkipsToAnnouncedProblem": 33,
     "TimelinePageCaptureUITests/testFivePagesProblemsThenOnePhotoShowsThePageResult": 45,
+    "TimelinePageCaptureUITests/testTrialPreviewFinishesWithTwoRemaining": 23,
+    "UnitCreationUITests/testNotificationExampleTracksHour": 15,
     "OnboardingFlowUITests/testOnboardingTrialPurchaseAndPlanLeadToTimelineAndAreNotShownAgain": 55,
     "OnboardingScreenshotUITests/testIPhoneScreens": 0,
     "OnboardingScreenshotUITests/testIPadLandscapeScreens": 0,
@@ -457,6 +466,7 @@
     "UsageResetUITests/testUpgradingAfterThePlanRunsOutResetsTheGaugeToZero": 30,
     "UnitCreationUITests/testACountedUnitAsksBeforeStarting": 60,
     "UnitCreationUITests/testACountedUnitFromAQuestionAsksBeforeBuilding": 90,
+    "UnitCreationUITests/testTwoWeakUnitsAndSelectionLimit": 37,
     "UnitCreationUITests/testChoosingAUnitAndDeadlineCreatesTheUnitAndOpensIt": 60,
     "UnitCreationUITests/testShootingARangeSheetReadsTheRangeAndMakesThePlan": 60,
     "UnitCreationUITests/testUniversityShootsTheSyllabusAndChoosesHowFarTheLecturesWent": 60,

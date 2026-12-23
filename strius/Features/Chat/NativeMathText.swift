@@ -376,15 +376,16 @@ private struct MathDisplayRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(MathPlainText.convert(latex))
+                .accessibilityLabel(MathPlainText.spokenFormula(latex))
                 .accessibilityIdentifier("math-display")
             } else {
-                MathDisplayView(glyph: glyph, readable: MathPlainText.convert(latex))
+                MathDisplayView(glyph: glyph, readable: MathPlainText.spokenFormula(latex))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("math-display")
             }
         } else {
             Text(MathPlainText.convert(latex))
+                .accessibilityLabel(MathPlainText.spokenFormula(latex))
                 .font(Typography.sans(size: style.fontSize, weight: .medium))
                 .foregroundStyle(Color(style.color))
         }

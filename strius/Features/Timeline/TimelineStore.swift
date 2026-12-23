@@ -223,7 +223,39 @@ final class TimelineStore {
         return !card.skills.isEmpty && card.skills.allSatisfy { machine.skills[$0]?.status == "mastered" }
     }
 
-    /// 単元のチップ(「数学I・平方完成」)。混ぜて出す復習のカードでは隠す(どの解き方を使うかが見えてしまうため)。
+    /// メモリ台帳を使うシミュレータのプレビューだけで見本を使う。
+    var isReviewWalkthrough: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        SimulatorFixtures.previewScreen != nil && ProcessInfo.processInfo.environment["STRUIS_REVIEW_INTRO"] == "1"
+        #else
+        false
+        #endif
+    }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private nonisolated static func addPreviewReview(to machine: inout TimelineMachine) -> String {
+        machine.addReviewCard(prompt: "次の式を展開しなさい。", math: "2(x-2)^2-5", question: "",
+                              answerKey: "2x^2-8x+3", skillIDs: ["quad.expand"], level: 2, note: "")
+    }
+    #endif
+
+    func isReviewProblem(_ card: TimelineCardRecord) -> Bool {
+        (card.origin == "review" && card.kind == "solve") || machine.surpriseSkill(of: card) != nil
+    }
+
+    func reviewSkillID(_ card: TimelineCardRecord) -> String? {
+        guard isReviewProblem(card) else { return nil }
+        return machine.surpriseSkill(of: card) ?? card.skills.first
+    }
+
+    func reviewWaterLevel(_ card: TimelineCardRecord) -> Double? {
+        guard isReviewProblem(card) else { return nil }
+        guard let id = reviewSkillID(card),
+              let drop = machine.skillDropGraph(for: card)?.drops.first(where: { $0.id == id }) else { return 0 }
+        let fill = TimelineSkillFill.level(drop.state)
+        return (isReviewWalkthrough && id == "quad.expand" && fill == 0 ? TimelineSkillFill.clearedLevel : fill) * TimelineGoalResultScreen.fullLevel
+    }
+
     func unitChip(for card: TimelineCardRecord) -> String? {
         // オンボーディングの計画の 1 枚目: 「二次方程式 1 / 6」。
         if card.payload["starter"]?.boolValue == true, let subunit = card.subunitId.flatMap({ workbook.subunits[$0] }), let unit = workbook.units[subunit.unitId] {
@@ -231,10 +263,10 @@ final class TimelineStore {
             let index = workbook.orderedSubunits(unitID: subunit.unitId).firstIndex { $0.id == subunit.id } ?? 0
             return "\(unit.title) \(index + 1) / \(count)"
         }
-        if hidesSkillIdentity(of: card) { return nil }
+
         let unitID = card.unitId ?? card.subunitId.flatMap { workbook.subunits[$0]?.unitId } ?? card.skills.compactMap { machine.skills[$0].flatMap { TimelineGraphSchedule.unitID(of: $0, workbook: workbook) } }.first
         let unit = unitID.flatMap { workbook.units[$0]?.title } ?? card.payload["unit_title"]?.stringValue
-        let skill = card.skills.first.flatMap { machine.skills[$0]?.name }
+        let skill = (reviewSkillID(card) ?? card.skills.first).flatMap { machine.skills[$0]?.name }
         return Self.chipLabel(unit: unit, skill: skill, typeName: card.typeName)
     }
 
@@ -1041,6 +1073,16 @@ final class TimelineStore {
             isGoalScreenPresented = true
             return
         }
+        #if DEBUG && targetEnvironment(simulator)
+        if !usesPages, isReviewWalkthrough, isGoalScreenPresented, goalReached?.skillID == "quad.vertex_form",
+           let id = await commitValue({ machine in Self.addPreviewReview(to: &machine) }) {
+            goalReached = nil
+            isGoalScreenPresented = false
+            stepUp = nil
+            show(id)
+            return
+        }
+        #endif
         let next = decided
         // 解く時間がいつもの2倍を超えても2択カードは出さない(飛ばした時と同じ理由。`skip()` を見てください)。
         // 戻った時の計算練習(#155)の × は、続けての × に数えない。
@@ -1718,6 +1760,10 @@ final class TimelineStore {
             isGoalScreenPresented = true
             return
         }
+        #if DEBUG && targetEnvironment(simulator)
+        let previewReview = isReviewWalkthrough && isGoalScreenPresented && goalReached?.skillID == "quad.vertex_form"
+        #endif
+        let announced = isGoalScreenPresented ? goalUpcoming : nil
         goalReached = nil
         isGoalScreenPresented = false
         // 左下のウォームアップのカプセル(× が残っていた回)は、次のページの結果を閉じた時に消す。
@@ -1725,13 +1771,25 @@ final class TimelineStore {
             warmupPillDismissed.insert(warmup)
             warmupPageID = nil
         }
-        let plan = nextPagePlan(after: pageID)
+        var opening = nextPagePlan(after: pageID)
+        // 補充でキューの先頭が変わっても、予告した問題を先に出す。
+        if let announced, !opening.priority.contains(announced.id) {
+            opening.priority.append(announced.id)
+        }
+        let plan = opening
         let counted = machine.orderedAttempts.filter { machine.cards[$0.cardId]?.origin != TimelineWarmup.origin && TimelineRules.countsTowardWrongStreak($0) }
         let wantsBatch: Bool = pageWantsBatch || TimelineRules.twoWrongInARow(counted)
         pageWantsBatch = false
         await commit { machine in
             machine.closePage(pageID: pageID)
-            machine.openPage(returnCardID: plan.returnID, priorityIDs: plan.priority)
+            var priority = plan.priority
+            #if DEBUG && targetEnvironment(simulator)
+            if previewReview {
+                let review = Self.addPreviewReview(to: &machine)
+                priority.insert(review, at: 0)
+            }
+            #endif
+            machine.openPage(returnCardID: plan.returnID, priorityIDs: priority)
         }
         if wantsBatch || machine.queue.count < TimelinePageRules.size { await requestBatch(force: wantsBatch) }
         stepUp = nil

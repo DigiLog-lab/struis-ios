@@ -7,6 +7,18 @@ import XCTest
 final class TimelineProgressTests: XCTestCase {
     typealias F = TimelineFixture
 
+    func testReviewUsesOnlyTheRequestedPrerequisite() {
+        let a = TimelineSkillDrop(id: "a", name: "A", state: .waiting, isFocus: false, layer: 0, row: 0)
+        let b = TimelineSkillDrop(id: "b", name: "B", state: .closed, isFocus: false, layer: 0, row: 1)
+        var graph = TimelineSkillDropGraph(drops: [a, b], links: [.init(from: "a", to: "c"), .init(from: "b", to: "c")], caption: nil)
+        XCTAssertEqual(graph.reviewTarget(after: "c", next: "b"), b)
+        XCTAssertEqual(TimelineSkillFill.level(b.state), 0)
+        XCTAssertNil(graph.reviewTarget(after: "c", next: nil))
+        XCTAssertNil(graph.reviewTarget(after: "c", next: "x"))
+        graph.links = []
+        XCTAssertNil(graph.reviewTarget(after: "c", next: "a"))
+    }
+
     private func answer(_ machine: inout TimelineMachine, _ id: String, skill: String, correct: Bool, at: String, level: Int = 2,
                         grade: String? = nil, typeName: String = "型") {
         var card = F.card("c-\(id)", level: level, status: "answered", skills: [skill], createdAt: at)

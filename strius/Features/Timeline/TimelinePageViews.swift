@@ -12,6 +12,7 @@ import UIKit
 struct TimelinePageVessel: View {
     /// 今の番号(1...5)。液体は ⑴ で 0.2、⑸ で 1.0。
     let number: Int
+    var reviewLevel: Double? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shownLevel: Double = 0
     @State private var dropY: CGFloat = -40
@@ -26,7 +27,7 @@ struct TimelinePageVessel: View {
             // ガラスを後ろに置き、液体としずくをその上に描く。
             ZStack {
                 Color.clear.glassEffect(Glass.clear.interactive(), in: Circle())
-                TimelineGoalLiquid(level: shownLevel, amplitude: 1.5)
+                TimelineGoalLiquid(level: reviewLevel ?? shownLevel, amplitude: 1.5)
                     .fill(Theme.accentColor.opacity(TimelineDropSwatch.liquidOpacity))
                     .clipShape(Circle())
                 Circle()
@@ -46,7 +47,8 @@ struct TimelinePageVessel: View {
         .onAppear { shownLevel = TimelinePageRules.level(number: number) }
         .onChange(of: number) { old, new in
             let target = TimelinePageRules.level(number: new)
-            guard new > old, !reduceMotion else {
+            guard reviewLevel == nil, new > old, !reduceMotion else {
+                isDropShown = false
                 shownLevel = target
                 return
             }
@@ -56,13 +58,18 @@ struct TimelinePageVessel: View {
             withAnimation(.easeIn(duration: 0.5)) { dropY = Self.diameter / 2 - Self.diameter * target + 6 }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(500))
+                guard isDropShown else { return }
                 isDropShown = false
                 dropTrigger += 1
                 withAnimation(.spring(response: 1.0, dampingFraction: 0.7)) { shownLevel = target }
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("このページの \(number) / \(TimelinePageRules.size) 問目")
+        .accessibilityLabel("このページは全\(TimelinePageRules.size)問、現在\(number)問目")
+        .accessibilityValue(reviewLevel.map { level in
+            let percent = Int((100 * level / TimelineGoalResultScreen.fullLevel).rounded())
+            return Text("復習の水位、\(percent)パーセント")
+        } ?? Text(""))
         .accessibilityIdentifier("timeline-page-vessel")
     }
 }
