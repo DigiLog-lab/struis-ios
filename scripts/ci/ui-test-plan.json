@@ -132,6 +132,9 @@
       "property": "ホームと単元の削除: 最近の行と撮影ボタン、削除の確認と取消、空の状態。設定からすべての学習記録を消す(確認と取消、消した後は空の状態)",
       "tests": [
         "WorkbookHomeUITests/testRecentRowsStageAndCaptureButton",
+        "UnitAndConditionUITests/testHeavyScroll",
+        "UnitAndConditionUITests/testHeavySwipeUsesSelectedParent",
+        "UnitAndConditionUITests/testSwipeBetweenListsAndDeleteParent",
         "UnitDeletionUITests/testLargeTextConfirmationAndCancel",
         "UnitDeletionUITests/testLongPressCancelDeleteLastUnitAndEmptyState",
         "LearningRecordErasureUITests/testEraseAllFromSettingsAsksFirstThenLeavesNoUnit"
@@ -179,6 +182,8 @@
         "TimelinePageCaptureUITests/testTrialPreviewFinishesWithTwoRemaining",
         "UnitCreationUITests/testNotificationExampleTracksHour",
         "OnboardingFlowUITests/testOnboardingTrialPurchaseAndPlanLeadToTimelineAndAreNotShownAgain",
+        "UnitAndConditionUITests/testRangeSelection",
+        "UnitAndConditionUITests/testLargeRangeSelection",
         "OnboardingFlowUITests/testLegacyConsentWithoutAVersionAsksForTheTermsAgain"
       ],
       "paths": [
@@ -240,6 +245,8 @@
       "property": "学習タイムライン: 起動したらタイムラインが出る、単元ホームを重ねて戻る、撮る・指で書く・飛ばす・2択カード・やめどき、誤答の画面の2つの答えと判定への申し出、書く面の誤答で判定と一緒に出る赤ペンと結果の画面のスクロール、入りきらない結果の列のスクロール、質問と単元のチップは押しただけでは開かず引くと開く、初回のカメラの許可は枠が開いてから、iPhone は答えを見て自分で丸付けし、× の問題だけを見直しで撮る、並び替えカードの手順が切れずに収まり、数式入りのお知らせは問題が変わると消え、飛ばした理由に「問題がおかしい」がある、スキルが区切りに届いた時の結果の画面は「次へ」で閉じて次の問題へ進む",
       "tests": [
         "TimelineUITests/testLaunchShowsTimelineAndUnitsHomeCoversIt",
+        "UnitAndConditionUITests/testNextProblemAndHowto",
+        "UnitAndConditionUITests/testThirdProblemAndHowto",
         "TimelineUITests/testAskRequiresPullAndScopeOpensByTapOrPull",
         "TimelinePageCaptureUITests/testReviewWalkthroughSkipsToAnnouncedProblem",
         "TimelinePageCaptureUITests/testFivePagesProblemsThenOnePhotoShowsThePageResult",
@@ -425,6 +432,13 @@
     "ReplyTailUITests/testAdvanceAppearsWhileReadyReplyIsRecording": 86,
     "ReplyTailUITests/testQuestionSheetSendsWhileRecordingWithRealClaude": 0,
     "ReplyTailUITests/testQuestionSheetSendsWhileReplyIsRecording": 72,
+    "UnitAndConditionUITests/testHeavyScroll": 50,
+    "UnitAndConditionUITests/testHeavySwipeUsesSelectedParent": 32,
+    "UnitAndConditionUITests/testLargeRangeSelection": 21,
+    "UnitAndConditionUITests/testNextProblemAndHowto": 27,
+    "UnitAndConditionUITests/testRangeSelection": 22,
+    "UnitAndConditionUITests/testSwipeBetweenListsAndDeleteParent": 122,
+    "UnitAndConditionUITests/testThirdProblemAndHowto": 24,
     "UnitDeletionUITests/testLargeTextConfirmationAndCancel": 29,
     "UnitDeletionUITests/testLongPressCancelDeleteLastUnitAndEmptyState": 31,
     "WorkbookE2EFixesUITests/testIntroductionStartsWithoutTypingAndExampleIsPinned": 78,
